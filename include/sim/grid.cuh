@@ -93,7 +93,7 @@ __global__ void assign_and_count_cells_kernel(ParticleSoAView p, GridView g) {
 
     const int cid = compute_cell_id(p.x[i], p.y[i], p.z[i], g.cfg);
     p.cell_id[i] = cid;
-    p.collided[i] = 0;
+    if (p.collided[i] > 0) p.collided[i] = 0;
     if (cid >= 0) {
         atomicAdd(&g.cell_counts[cid], 1);
     }
@@ -249,7 +249,7 @@ public:
             }
             const int cid = detail::compute_cell_id(pview.x[i], pview.y[i], pview.z[i], cfg_);
             pview.cell_id[i] = cid;
-            pview.collided[i] = 0;
+            if (pview.collided[i] > 0) pview.collided[i] = 0;
             if (cid >= 0) {
                 counts[cid] += 1;
             }

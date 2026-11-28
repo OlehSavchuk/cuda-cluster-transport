@@ -60,9 +60,13 @@ ENERGY_TIME_GRID = {
 
 def eos_label(eos_flag: str) -> str:
     if eos_flag in ("sm", "md-soft", "SM"):
-        return "SM ($K_0 = 215\\;\\mathrm{MeV}$)"
+        return "SM-MD ($K_0 = 215\\;\\mathrm{MeV}$)"
     if eos_flag in ("hm", "md-stiff", "HM"):
-        return "HM ($K_0 = 380\\;\\mathrm{MeV}$)"
+        return "HM-MD ($K_0 = 380\\;\\mathrm{MeV}$)"
+    if eos_flag in ("sm_nomd", "sm-nomd", "skyrme-soft"):
+        return "SM no-MD ($K_0 = 200\\;\\mathrm{MeV}$)"
+    if eos_flag in ("hm_nomd", "hm-nomd", "skyrme-stiff"):
+        return "HM no-MD ($K_0 = 380\\;\\mathrm{MeV}$)"
     if eos_flag in ("casc", "cascade", "none"):
         return "Cascade ($U = 0$)"
     return eos_flag
@@ -238,37 +242,43 @@ def interp_v2_at_ut0(ut0, v2, mask, target=1.0):
     return float(np.interp(target, um, vm))
 
 
-def style_legend_handles(has_sm: bool, has_hm: bool, has_casc: bool, include_fopi: bool = False):
+LS_HM_NOMD = (0, (4.2, 1.3, 1.0, 1.3, 1.0, 1.3))
+
+
+def style_legend_handles(present_keys, include_fopi: bool = False):
     hs = []
-    if has_sm:
-        hs.append(Line2D([0], [0], color="#333", ls="-", lw=2.1, label="SM ($K_0=215$)"))
-    if has_hm:
-        hs.append(Line2D([0], [0], color="#333", ls="--", lw=1.7, label="HM ($K_0=380$)"))
-    if has_casc:
-        hs.append(Line2D([0], [0], color="#333", ls=":", lw=1.9, label="Cascade ($U=0$)"))
+    spec = [
+        ("sm",      "-",        2.1, "SM-MD ($K_0=215$)"),
+        ("hm",      "--",       1.7, "HM-MD ($K_0=380$)"),
+        ("sm_nomd", "-.",       1.7, "SM no-MD ($K_0=200$)"),
+        ("hm_nomd", LS_HM_NOMD, 1.7, "HM no-MD ($K_0=380$)"),
+        ("casc",    ":",        1.9, "Cascade ($U=0$)"),
+    ]
+    for k, ls, lw, lbl in spec:
+        if k in present_keys:
+            hs.append(Line2D([0], [0], color="#333", linestyle=ls, lw=lw, label=lbl))
     if include_fopi:
         hs.append(Line2D([0], [0], color="#333", marker="o", ls="none", ms=4.8, mfc="none", mew=1.3, label="FOPI Exp."))
     return hs
 
 
-def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
+def plot_energy_comparison(elab: int, pack_by_model: dict, fopi_e: dict,
                            ntest: int, m_over: int, n_c1: int, n_c2: int, out_png: Path):
     """
     Plot 6-panel FOPI comparison at energy `elab` across available models:
-    SM (K0=215 MeV), HM (K0=380 MeV), and pure Cascade (U=0, no potentials).
+    SM-MD, HM-MD, SM no-MD, HM no-MD, and pure Cascade (U=0).
     """
-    models = []
-    if sm_pack is not None:
-        models.append(("sm", "SM ($K_0=215$ MeV)", "#c0392b", "-", 2.1, sm_pack))
-    if hm_pack is not None:
-        models.append(("hm", "HM ($K_0=380$ MeV)", "#1f618d", "--", 1.7, hm_pack))
-    if casc_pack is not None:
-        models.append(("casc", "Cascade ($U=0$)", "#16a085", ":", 1.9, casc_pack))
-
-    has_sm = sm_pack is not None
-    has_hm = hm_pack is not None
-    has_casc = casc_pack is not None
-    primary = (sm_pack or hm_pack or casc_pack)
+    model_defs = [
+        ("sm",      "SM-MD ($K_0=215$)",    "#c0392b", "-",        2.1),
+        ("hm",      "HM-MD ($K_0=380$)",    "#1f618d", "--",       1.7),
+        ("sm_nomd", "SM no-MD ($K_0=200$)", "#d35400", "-.",       1.75),
+        ("hm_nomd", "HM no-MD ($K_0=380$)", "#8e44ad", LS_HM_NOMD, 1.75),
+        ("casc",    "Cascade ($U=0$)",      "#16a085", ":",        1.9),
+    ]
+    models = [(k, lbl, col, ls, lw, pack_by_model[k])
+              for k, lbl, col, ls, lw in model_defs if pack_by_model.get(k) is not None]
+    present_keys = {m[0] for m in models}
+    primary = models[0][5]
 
     plt.rcParams.update({
         "font.size": 9.3, "axes.titlesize": 10.1, "axes.labelsize": 9.3,
@@ -278,9 +288,11 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
     ut_cut = float(fopi_e["v1_ut0_cut"])
     e_str = f"{elab}\\;A\\;\\mathrm{{MeV}}" if elab < 1000 else f"{elab / 1000.0:.2f}\\;A\\;\\mathrm{{GeV}}"
     hdr_parts = [m[1] for m in models]
+    over_tag = f"GC HCGF + ${m_over}\\times$ Oversample" if m_over > 1 else "GC HCGF"
+    b_tag = ", $b = b_{\\mathrm{eff}}$" if (n_c1 == 1 and n_c2 == 1) else ""
     fig.suptitle(
         f"FOPI Au+Au @ ${e_str}$: {' vs. '.join(hdr_parts)} "
-        f"(GC HCGF + ${m_over}\\times$ Oversample, FP32, $N_{{\\mathrm{{test}}}}={ntest}$)",
+        f"({over_tag}, FP32, $N_{{\\mathrm{{test}}}}={ntest:,}${b_tag})",
         fontsize=10.8, fontweight="bold", y=0.98
     )
 
@@ -304,14 +316,13 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
             t_mean_ret = tm
         q16, q84 = weighted_quantiles(tc, wc, [0.16, 0.84])
         if key == "sm":
-            ax.hist(tc, bins=bins, weights=wc, density=True, color=col, alpha=0.52,
-                    label=f"SM ($K_0=215$): $\\langle T_{{\\mathrm{{fr}}}}\\rangle={tm:.1f}$ MeV ($[{q16:.1f},{q84:.1f}]$)")
-            ax.axvline(tm, color="#922b21", ls="--", lw=1.9)
+            ax.hist(tc, bins=bins, weights=wc, density=True, color=col, alpha=0.45,
+                    label=f"{lbl}: $\\langle T_{{\\mathrm{{fr}}}}\\rangle={tm:.1f}$ MeV ($[{q16:.1f},{q84:.1f}]$)")
+            ax.axvline(tm, color="#922b21", ls="--", lw=1.8)
         else:
-            short = "HM ($K_0=380$)" if key == "hm" else "Cascade ($U=0$)"
-            ax.hist(tc, bins=bins, weights=wc, density=True, histtype="step", color=col, lw=2.1, ls=("-" if key == "hm" else "--"),
-                    label=f"{short}: $\\langle T_{{\\mathrm{{fr}}}}\\rangle={tm:.1f}$ MeV ($[{q16:.1f},{q84:.1f}]$)")
-            ax.axvline(tm, color=col, ls=("-." if key == "hm" else ":"), lw=1.8)
+            ax.hist(tc, bins=bins, weights=wc, density=True, histtype="step", color=col, lw=1.9, linestyle=ls,
+                    label=f"{lbl}: $\\langle T_{{\\mathrm{{fr}}}}\\rangle={tm:.1f}$ MeV ($[{q16:.1f},{q84:.1f}]$)")
+            ax.axvline(tm, color=col, linestyle=ls, lw=1.5)
     ax.set_xlabel("Cell Freeze-Out Temperature $T_{\\mathrm{fr}}$ [MeV]")
     ax.set_ylabel("Baryon-Weighted Probability Density")
     ax.set_title("(a) Central Freeze-Out $P(T_{\\mathrm{fr}})$ at $n_{\\mathrm{fr}} = \\rho_0 / 8$")
@@ -398,16 +409,16 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
         sp_handles.append(Line2D([0], [0], color=col, lw=2.1, label=lbl))
         for key, _, _, ls, lw, pk in models:
             ys, ds, es, _, _, _ = load_rap(pk["c2"], sp, ut_cut)
-            ax.plot(ys, ds * mult, ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+            ax.plot(ys, ds * mult, linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
             if key == models[0][0]:
                 ax.fill_between(ys, (ds - es) * mult, (ds + es) * mult, color=col, alpha=0.11)
     ax.set_xlim(-1.38, 1.38)
     ax.set_xlabel("Normalized CM Rapidity $y_0 = y / y_{\\mathrm{proj}}$")
     ax.set_ylabel("$dN / dy_0$ ($0.25 < b_0 < 0.45$)")
     ax.grid(alpha=0.25)
-    ax.legend(handles=sp_handles + style_legend_handles(has_sm, has_hm, has_casc, False),
-              loc="upper right", ncol=2, fontsize=6.2)
-    ax.set_title("(d) Semi-Central $dN/dy_0$: SM vs. HM vs. Cascade")
+    ax.legend(handles=sp_handles + style_legend_handles(present_keys, False),
+              loc="upper right", ncol=2, fontsize=5.9)
+    ax.set_title("(d) Semi-Central $dN/dy_0$ Across Models")
 
     # (e) Directed Flow v1(y0) (u_t0 > 0.8 for <=250 AMeV, u_t0 > 0.4 for >=400 AMeV) vs FOPI
     ax = axes[1, 1]
@@ -422,7 +433,7 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
             ys, _, _, v1s, e1s, ns = load_rap(pk["c2"], sp, ut_cut)
             sel = (np.abs(ys) <= 1.08) & (ns >= 15)
             if np.count_nonzero(sel) >= 2:
-                ax.plot(ys[sel], v1s[sel], ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+                ax.plot(ys[sel], v1s[sel], linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
                 if key == models[0][0]:
                     ax.fill_between(ys[sel], v1s[sel] - e1s[sel], v1s[sel] + e1s[sel], color=col, alpha=0.11)
         if sp in v1_exp:
@@ -439,8 +450,8 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
     ax.set_xlabel(f"Normalized CM Rapidity $y_0$ ($u_{{t0}} > {ut_cut:.1f}$)")
     ax.set_ylabel("Directed Flow $v_1(y_0)$")
     ax.grid(alpha=0.25)
-    ax.legend(handles=v1_handles + style_legend_handles(has_sm, has_hm, has_casc, True),
-              loc="upper left", ncol=2, fontsize=6.4)
+    ax.legend(handles=v1_handles + style_legend_handles(present_keys, True),
+              loc="upper left", ncol=2, fontsize=6.0)
     ax.set_title(f"(e) Directed Flow $v_1(y_0)$ ($u_{{t0}} > {ut_cut:.1f}$) vs. FOPI")
 
     # (f) Elliptic Squeeze-Out v2(u_t0) (|y0| < 0.4) vs FOPI
@@ -460,7 +471,7 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
             us, v2s, e2s, nsu = load_ut0(pk["c2"], sp)
             sel = (us >= u_min) & (us <= u_max) & (nsu >= 100) & (e2s <= 0.045)
             if np.count_nonzero(sel) >= 2:
-                ax.plot(us[sel], v2s[sel], ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+                ax.plot(us[sel], v2s[sel], linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
                 if key == models[0][0]:
                     ax.fill_between(us[sel], v2s[sel] - e2s[sel], v2s[sel] + e2s[sel], color=col, alpha=0.11)
                 min_plotted_v2 = min(min_plotted_v2, float(np.min(v2s[sel] - e2s[sel])))
@@ -481,8 +492,8 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
     ax.set_xlabel("Scaled Transverse 4-Velocity $u_{t0}$ ($|y_0| < 0.4$)")
     ax.set_ylabel("Elliptic Flow / Squeeze-Out $v_2(u_{t0})$")
     ax.grid(alpha=0.25)
-    ax.legend(handles=v2_handles + style_legend_handles(has_sm, has_hm, has_casc, True),
-              loc="lower left", ncol=2, fontsize=6.3)
+    ax.legend(handles=v2_handles + style_legend_handles(present_keys, True),
+              loc="lower left", ncol=2, fontsize=5.9)
     ax.set_title("(f) Elliptic Flow $v_2(u_{t0})$ ($|y_0| < 0.4$) vs. FOPI")
 
     fig.tight_layout(rect=[0, 0, 1, 0.955])
@@ -492,18 +503,20 @@ def plot_energy_comparison(elab: int, sm_pack, hm_pack, casc_pack, fopi_e: dict,
     return t_mean_ret
 
 
-def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest, m_over, out_png: Path):
-    has_sm = bool(sm_map) and all(e in sm_map for e in energies)
-    has_hm = bool(hm_map) and all(e in hm_map for e in energies)
-    has_casc = bool(casc_map) and all(e in casc_map for e in energies)
-
+def plot_excitation_summary(energies, maps_by_model: dict, fopi_data, ntest, m_over, out_png: Path):
+    model_defs = [
+        ("sm",      "SM-MD ($K_0=215$)",    "-",        2.1),
+        ("hm",      "HM-MD ($K_0=380$)",    "--",       1.7),
+        ("sm_nomd", "SM no-MD ($K_0=200$)", "-.",       1.75),
+        ("hm_nomd", "HM no-MD ($K_0=380$)", LS_HM_NOMD, 1.75),
+        ("casc",    "Cascade ($U=0$)",      ":",        1.9),
+    ]
     models = []
-    if has_sm:
-        models.append(("sm", "SM ($K_0=215$)", "-", 2.1, sm_map, {e: load_yields(sm_map[e]["c1"]) for e in energies}))
-    if has_hm:
-        models.append(("hm", "HM ($K_0=380$)", "--", 1.7, hm_map, {e: load_yields(hm_map[e]["c1"]) for e in energies}))
-    if has_casc:
-        models.append(("casc", "Cascade ($U=0$)", ":", 1.9, casc_map, {e: load_yields(casc_map[e]["c1"]) for e in energies}))
+    for k, lbl, ls, lw in model_defs:
+        mm = maps_by_model.get(k)
+        if mm and all(e in mm for e in energies):
+            models.append((k, lbl, ls, lw, mm, {e: load_yields(mm[e]["c1"]) for e in energies}))
+    present_keys = {m[0] for m in models}
 
     plt.rcParams.update({
         "font.size": 9.3, "axes.titlesize": 10.2, "axes.labelsize": 9.3,
@@ -511,10 +524,11 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
     })
     fig, axes = plt.subplots(2, 3, figsize=(18.0, 10.7), dpi=185)
     hdr = " vs. ".join(m[1] for m in models)
+    over_tag = f"GC HCGF + ${m_over}\\times$ Oversample" if m_over > 1 else "GC HCGF"
     fig.suptitle(
-        f"FOPI Au+Au Excitation Functions ($0.09 - 1.50\\;A\\;\\mathrm{{GeV}}$): {hdr} "
-        f"(GC HCGF + ${m_over}\\times$ Oversample, FP32, $N_{{\\mathrm{{test}}}}={ntest}$)",
-        fontsize=10.9, fontweight="bold", y=0.98
+        f"FOPI Au+Au ($0.09 - 1.50\\;A\\;\\mathrm{{GeV}}$): {hdr} "
+        f"({over_tag}, FP32, $N_{{\\mathrm{{test}}}}={ntest:,}$)",
+        fontsize=10.0, fontweight="bold", y=0.98
     )
     e_agev = np.array([e / 1000.0 for e in energies])
 
@@ -530,7 +544,7 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
         for key, _, ls, lw, _, ymap in models:
             ym = np.array([ymap[e][sp][0] for e in energies])
             ye = np.array([ymap[e][sp][1] for e in energies])
-            ax.plot(e_agev, ym, ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+            ax.plot(e_agev, ym, linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
             if key == models[0][0]:
                 ax.fill_between(e_agev, np.maximum(1e-3, ym - ye), ym + ye, color=col, alpha=0.12)
         ex_x, ex_y, ex_e = [], [], []
@@ -550,8 +564,8 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
     ax.set_xlabel("Beam Energy $E_{\\mathrm{lab}}$ [$A$ GeV]")
     ax.set_ylabel("Central Multiplicity / Event ($b_0 < 0.15$)")
     ax.grid(alpha=0.25, which="both")
-    ax.legend(handles=a_handles + style_legend_handles(has_sm, has_hm, has_casc, True),
-              loc="lower left", ncol=2, fontsize=6.3)
+    ax.legend(handles=a_handles + style_legend_handles(present_keys, True),
+              loc="lower left", ncol=2, fontsize=5.9)
     ax.set_title("(a) Light-Cluster Excitation Functions ($A = 1 \\dots 4$)")
 
     # (b) Rare A=6 isotopes & charged pions vs E_lab
@@ -568,7 +582,7 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
             ye = np.array([ymap[e][sp][1] for e in energies])
             sel = ym > 2.0e-4
             if np.count_nonzero(sel) >= 2:
-                ax.plot(e_agev[sel], ym[sel], ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+                ax.plot(e_agev[sel], ym[sel], linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
                 if key == models[0][0]:
                     ax.fill_between(e_agev[sel], np.maximum(1e-4, ym[sel] - ye[sel]), ym[sel] + ye[sel], color=col, alpha=0.12)
         ex_x, ex_y, ex_e = [], [], []
@@ -588,15 +602,15 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
     ax.set_xlabel("Beam Energy $E_{\\mathrm{lab}}$ [$A$ GeV]")
     ax.set_ylabel("Central Multiplicity / Event ($b_0 < 0.15$)")
     ax.grid(alpha=0.25, which="both")
-    ax.legend(handles=b_handles + style_legend_handles(has_sm, has_hm, has_casc, True),
-              loc="upper left", ncol=2, fontsize=6.4)
+    ax.legend(handles=b_handles + style_legend_handles(present_keys, True),
+              loc="upper left", ncol=2, fontsize=5.9)
     ax.set_title("(b) Pion ($\\pi^\\pm$) & Heavy $A=6$ ($^6\\mathrm{He}, ^6\\mathrm{Li}$) Yields")
 
     # (c) Isobaric t / 3He and Pion pi- / pi+ Yield Ratios vs FOPI
     ax = axes[0, 2]
     for key, mlbl, ls, lw, _, ymap in models:
         r_t3 = [ymap[e]["t"][0] / max(1e-6, ymap[e]["3He"][0]) for e in energies]
-        ax.plot(e_agev, r_t3, ls=ls, marker="s", color="#27ae60", lw=lw, ms=4.2,
+        ax.plot(e_agev, r_t3, linestyle=ls, marker="s", color="#27ae60", lw=lw, ms=4.0,
                 label=f"$t / {{}}^3\\mathrm{{He}}$ {mlbl}")
     ex_e_t3, ex_r_t3, ex_er_t3 = [], [], []
     for e in energies:
@@ -617,7 +631,7 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
         if e_pi:
             ax.plot([e / 1000.0 for e in e_pi],
                     [ymap[e]["pi-"][0] / ymap[e]["pi+"][0] for e in e_pi],
-                    ls=ls, marker="o", color="#c0392b", lw=lw, ms=4.2,
+                    linestyle=ls, marker="o", color="#c0392b", lw=lw, ms=4.0,
                     label=f"$\\pi^- / \\pi^+$ {mlbl}")
     ex_e_pi, ex_r_pi, ex_er_pi = [], [], []
     for e in energies:
@@ -639,12 +653,18 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
     ax.set_xlabel("Beam Energy $E_{\\mathrm{lab}}$ [$A$ GeV]")
     ax.set_ylabel("Central Isobaric Yield Ratio")
     ax.grid(alpha=0.25, which="both")
-    ax.legend(loc="upper right", ncol=2, fontsize=5.9)
+    ax.legend(loc="upper right", ncol=2, fontsize=5.3)
     ax.set_title("(c) Isobaric Ratios $t / {}^3\\mathrm{He}$ & $\\pi^- / \\pi^+$ vs. FOPI")
 
     # (d) Freeze-out temperature <T_fr>(E_lab) on the n_fr = rho0 / 8 hypersurface
     ax = axes[1, 0]
-    t_cols = {"sm": ("#c0392b", "o", "-"), "hm": ("#1f618d", "s", "--"), "casc": ("#16a085", "^", ":")}
+    t_cols = {
+        "sm":      ("#c0392b", "o", "-"),
+        "hm":      ("#1f618d", "s", "--"),
+        "sm_nomd": ("#d35400", "v", "-."),
+        "hm_nomd": ("#8e44ad", "D", LS_HM_NOMD),
+        "casc":    ("#16a085", "^", ":"),
+    }
     for key, mlbl, _, lw, mmap, _ in models:
         col, mk, ls = t_cols[key]
         t_c1, q16_l, q84_l = [], [], []
@@ -654,16 +674,16 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
             q16, q84 = weighted_quantiles(tc1, wc1, [0.16, 0.84])
             q16_l.append(q16)
             q84_l.append(q84)
-        ax.plot(e_agev, t_c1, ls=ls, marker=mk, color=col, lw=lw + 0.2, ms=5.0,
+        ax.plot(e_agev, t_c1, linestyle=ls, marker=mk, color=col, lw=lw + 0.1, ms=4.8,
                 label=f"Central {mlbl} $\\langle T_{{\\mathrm{{fr}}}}\\rangle$")
         if key == "sm":
-            ax.fill_between(e_agev, q16_l, q84_l, color=col, alpha=0.15, label="Central SM 16–84% Spread")
+            ax.fill_between(e_agev, q16_l, q84_l, color=col, alpha=0.14, label="Central SM-MD 16–84% Spread")
     ax.set_xscale("log")
     ax.set_xlim(0.08, 1.65)
     ax.set_xlabel("Beam Energy $E_{\\mathrm{lab}}$ [$A$ GeV]")
     ax.set_ylabel("Freeze-Out Temperature $T_{\\mathrm{fr}}$ [MeV]")
     ax.grid(alpha=0.25, which="both")
-    ax.legend(loc="upper left", fontsize=6.6)
+    ax.legend(loc="upper left", fontsize=6.0)
     ax.set_title("(d) Hypersurface Temperature $\\langle T_{\\mathrm{fr}}\\rangle(E_{\\mathrm{lab}})$ at $\\rho_0 / 8$")
 
     # (e) Midrapidity directed-flow slope dv1/dy0|_{y0=0} vs FOPI
@@ -680,7 +700,7 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
                 ut_cut = float(fopi_data[str(e)]["v1_ut0_cut"])
                 ys, _, _, v1s, _, ns = load_rap(mmap[e]["c2"], sp, ut_cut)
                 sl_m.append(fit_midrapidity_slope(ys, v1s, ns >= 15))
-            ax.plot(e_agev, sl_m, ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+            ax.plot(e_agev, sl_m, linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
         sl_exp, e_exp = [], []
         for e in energies:
             v1_e = fopi_data[str(e)]["v1_y0"]
@@ -696,12 +716,13 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
     ax.axhline(0.0, color="#777", ls=":", lw=0.9)
     ax.set_xscale("log")
     ax.set_xlim(0.08, 1.65)
+    ax.set_ylim(-0.06, 1.24)
     ax.set_xlabel("Beam Energy $E_{\\mathrm{lab}}$ [$A$ GeV]")
     ax.set_ylabel("Midrapidity Slope $dv_1 / dy_0|_{|y_0| \\leq 0.45}$")
     ax.grid(alpha=0.25, which="both")
-    ax.legend(handles=e_handles + style_legend_handles(has_sm, has_hm, has_casc, True),
-              loc="upper left", ncol=2, fontsize=6.4)
-    ax.set_title("(e) Directed-Flow Slope $dv_1/dy_0$: SM vs. HM vs. Cascade vs. FOPI")
+    ax.legend(handles=e_handles + style_legend_handles(present_keys, True),
+              loc="lower right", ncol=3, fontsize=5.8)
+    ax.set_title("(e) Directed-Flow Slope $dv_1/dy_0$ vs. FOPI")
 
     # (f) Midrapidity Elliptic Flow v2(u_t0 = 0.5, |y0| < 0.4) vs FOPI
     ax = axes[1, 2]
@@ -715,7 +736,7 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
             for e in energies:
                 us, v2s, _, nsu = load_ut0(mmap[e]["c2"], sp)
                 v2_m.append(interp_v2_at_ut0(us, v2s, nsu >= 35, target=0.5))
-            ax.plot(e_agev, v2_m, ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.90))
+            ax.plot(e_agev, v2_m, linestyle=ls, color=col, lw=lw, alpha=(1.0 if key == "sm" else 0.88))
         v2_ex, e_ex = [], []
         for e in energies:
             v2_d = fopi_data[str(e)]["v2_ut0_y0_lt_04"]
@@ -734,9 +755,9 @@ def plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_data, ntest
     ax.set_xlabel("Beam Energy $E_{\\mathrm{lab}}$ [$A$ GeV]")
     ax.set_ylabel("Elliptic Flow $v_2(u_{t0} = 0.5,\\;|y_0| < 0.4)$")
     ax.grid(alpha=0.25, which="both")
-    ax.legend(handles=f_handles + style_legend_handles(has_sm, has_hm, has_casc, True),
-              loc="lower left", ncol=2, fontsize=6.4)
-    ax.set_title("(f) Squeeze-Out $v_2(E_{\\mathrm{lab}})$: SM vs. HM vs. Cascade vs. FOPI")
+    ax.legend(handles=f_handles + style_legend_handles(present_keys, True),
+              loc="lower left", ncol=2, fontsize=5.8)
+    ax.set_title("(f) Squeeze-Out $v_2(E_{\\mathrm{lab}})$ vs. FOPI")
 
     fig.tight_layout(rect=[0, 0, 1, 0.955])
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -776,7 +797,8 @@ def main():
     ap.add_argument("--n-central", type=int, default=5)
     ap.add_argument("--n-semicentral", type=int, default=5)
     ap.add_argument("--eos", type=str, default="all",
-                    choices=["sm", "hm", "casc", "cascade", "none", "md-soft", "md-stiff", "both", "all"])
+                    choices=["sm", "hm", "sm-nomd", "hm-nomd", "nomd", "casc", "cascade", "none",
+                             "md-soft", "md-stiff", "skyrme-soft", "skyrme-stiff", "both", "all"])
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--energies", type=int, nargs="*", default=FOPI_ENERGIES)
     ap.add_argument("--plot-only", action="store_true")
@@ -786,7 +808,13 @@ def main():
     energies = [e for e in args.energies if str(e) in fopi_all]
 
     if args.eos == "all":
-        eos_runs = [("sm", "sm"), ("hm", "hm"), ("casc", "cascade")]
+        eos_runs = [("sm", "sm"), ("hm", "hm"), ("sm_nomd", "sm-nomd"), ("hm_nomd", "hm-nomd"), ("casc", "cascade")]
+    elif args.eos == "nomd":
+        eos_runs = [("sm_nomd", "sm-nomd"), ("hm_nomd", "hm-nomd")]
+    elif args.eos in ("sm-nomd", "skyrme-soft"):
+        eos_runs = [("sm_nomd", "sm-nomd")]
+    elif args.eos in ("hm-nomd", "skyrme-stiff"):
+        eos_runs = [("hm_nomd", "hm-nomd")]
     elif args.eos == "both":
         eos_runs = [("sm", "sm"), ("hm", "hm")]
     elif args.eos in ("casc", "cascade", "none"):
@@ -831,32 +859,32 @@ def main():
                 print(f"  [{done:3d}/{len(jobs)}] {tag:20s} ({dt_s:5.1f}s | wall {elapsed:6.1f}s) | {info}",
                       flush=True)
 
-    sm_map = collect_eos_pack("sm", energies, args.ntest, args.fo_oversample, args.n_central, args.n_semicentral)
-    hm_map = collect_eos_pack("hm", energies, args.ntest, args.fo_oversample, args.n_central, args.n_semicentral)
-    casc_map = collect_eos_pack("casc", energies, args.ntest, args.fo_oversample, args.n_central, args.n_semicentral)
+    all_tags = ["sm", "hm", "sm_nomd", "hm_nomd", "casc"]
+    maps_by_model = {
+        t: collect_eos_pack(t, energies, args.ntest, args.fo_oversample, args.n_central, args.n_semicentral)
+        for t in all_tags
+    }
 
     for elab in energies:
-        sm_p = sm_map.get(elab)
-        hm_p = hm_map.get(elab)
-        cs_p = casc_map.get(elab)
-        if sm_p is None and hm_p is None and cs_p is None:
+        pack_e = {t: maps_by_model[t].get(elab) for t in all_tags if maps_by_model[t].get(elab) is not None}
+        if not pack_e:
             continue
         png_e = ASSETS_DIR / f"fopi_gc_oversample_auau{elab:04d}.png"
         t_mean = plot_energy_comparison(
-            elab, sm_p, hm_p, cs_p, fopi_all[str(elab)],
+            elab, pack_e, fopi_all[str(elab)],
             args.ntest, args.fo_oversample, args.n_central, args.n_semicentral, png_e
         )
-        tags = [t for t, p in [("SM", sm_p), ("HM", hm_p), ("Cascade", cs_p)] if p is not None]
-        ref_p = cs_p or hm_p or sm_p
+        tags = list(pack_e.keys())
+        ref_p = pack_e.get("sm_nomd") or pack_e.get("sm") or next(iter(pack_e.values()))
         yd = load_yields(ref_p["c1"])
         print(f"Saved [{'+'.join(tags)}] -> {png_e} | <T_fr(SM)>={t_mean:5.2f} MeV | "
               f"p={yd['p'][0]:6.2f} d={yd['d'][0]:5.2f} t={yd['t'][0]:5.2f} "
               f"3He={yd['3He'][0]:5.2f} 4He={yd['4He'][0]:5.2f} "
               f"pi-={yd['pi-'][0]:5.2f} pi+={yd['pi+'][0]:5.2f}", flush=True)
 
-    if len(energies) >= 2 and (sm_map or hm_map or casc_map):
+    if len(energies) >= 2 and any(maps_by_model.values()):
         sum_png = ASSETS_DIR / "fopi_gc_oversample_all_energies_summary.png"
-        plot_excitation_summary(energies, sm_map, hm_map, casc_map, fopi_all, args.ntest, args.fo_oversample, sum_png)
+        plot_excitation_summary(energies, maps_by_model, fopi_all, args.ntest, args.fo_oversample, sum_png)
         print(f"Saved excitation summary -> {sum_png}", flush=True)
 
 

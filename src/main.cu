@@ -529,7 +529,8 @@ int main(int argc, char** argv) {
     }
 
     EOSPreset eos_preset = EOSPreset::None;
-    if (eos_name == "skyrme-soft") eos_preset = EOSPreset::SkyrmeSoft;
+    if (eos_name == "skyrme-soft" || eos_name == "sm-nomd" || eos_name == "s-eos") eos_preset = EOSPreset::SkyrmeSoft;
+    else if (eos_name == "skyrme-stiff" || eos_name == "hm-nomd" || eos_name == "h-eos") eos_preset = EOSPreset::SkyrmeStiff;
     else if (eos_name == "md-soft" || eos_name == "sm" || eos_name == "SM") eos_preset = EOSPreset::MDSoft;
     else if (eos_name == "md-stiff" || eos_name == "hm" || eos_name == "HM") eos_preset = EOSPreset::MDStiff;
     MeanFieldConfig mf_cfg = make_mean_field_config(eos_preset);
@@ -653,8 +654,8 @@ int main(int argc, char** argv) {
         const double R_ws = 1.12 * std::cbrt(static_cast<double>(A_nuc));
         const double beta_cm = std::max(0.05, std::tanh(y_cm_beam));
         const double t_overlap = (R_ws + 2.5) / beta_cm;
-        fo_cfg.peak_track_time_fm = 0.80 * t_overlap;
-        fo_cfg.min_time_fm = t_overlap + 3.0;
+        fo_cfg.peak_track_time_fm = 0.55 * t_overlap;
+        fo_cfg.min_time_fm = t_overlap + 1.0;
     } else {
         fo_cfg.peak_track_time_fm = 0.0;
         fo_cfg.min_time_fm = 0.0;
@@ -685,9 +686,6 @@ int main(int argc, char** argv) {
 
     if (mode == "hic") {
         step_cfg.pauli_p_half_gev = std::max(0.72, phys::MASS_NUCLEON_AVG * std::sinh(y_cm_beam) + 0.42);
-        if (gcfg.dx() < 1.35) {
-            mf_cfg.gaussian_smooth_passes = 3;  // Keep finite nuclear surface range sigma ~ 1.2 fm at dx = 1 fm
-        }
     }
 
     ParticleSystem particles;

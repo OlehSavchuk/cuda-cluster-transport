@@ -212,7 +212,8 @@ HD_INLINE void sample_elastic_angles(int id1, int id2,
         cos_theta = Real(1) + std::log(Real(1) - u * one_minus_exp) / a;
     }
 
-    if (id1 == id2 && rng.uniform_real() < Real(0.5)) {
+    const bool sym_baryon1 = (sp1.baryon_num == 1 && sp2.baryon_num == 1);
+    if ((id1 == id2 || sym_baryon1) && rng.uniform_real() < Real(0.5)) {
         cos_theta = -cos_theta;
     }
 }

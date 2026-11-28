@@ -13,9 +13,10 @@ namespace transport {
 
 enum class EOSPreset : int {
     None = 0,          // Free cascade (U = 0)
-    SkyrmeSoft = 1,    // Local Skyrme only: K_0 = 200 MeV, C_md = 0 (m*/m = 1.0)
-    MDSoft = 2,        // GBD / Danielewicz MD-Skyrme Soft:  K_0 = 215 MeV, m*(p_F)/m = 0.70
-    MDStiff = 3        // GBD / Danielewicz MD-Skyrme Stiff: K_0 = 380 MeV, m*(p_F)/m = 0.70
+    SkyrmeSoft = 1,    // Local Skyrme only (UrQMD SM, no MD): K_0 = 200 MeV, C_md = 0 (m*/m = 1.0)
+    MDSoft = 2,        // GBD / Danielewicz MD-Skyrme Soft:    K_0 = 215 MeV, m*(p_F)/m = 0.70
+    MDStiff = 3,       // GBD / Danielewicz MD-Skyrme Stiff:   K_0 = 380 MeV, m*(p_F)/m = 0.70
+    SkyrmeStiff = 4    // Local Skyrme only (UrQMD HM, no MD): K_0 = 380 MeV, C_md = 0 (m*/m = 1.0)
 };
 
 // Parameters of the Skyrme + Symmetry + Surface + Lorentzian Momentum-Dependent + Coulomb EDF:
@@ -103,6 +104,9 @@ inline MeanFieldConfig make_mean_field_config(EOSPreset preset) {
     if (preset == EOSPreset::SkyrmeSoft) {
         cfg.C_md_gev = 0.0;
         cfg.K0_mev = 200.0;
+    } else if (preset == EOSPreset::SkyrmeStiff) {
+        cfg.C_md_gev = 0.0;
+        cfg.K0_mev = 380.0;
     } else if (preset == EOSPreset::MDSoft) {
         // Matches Hama optical potential: U(p=0)=-72 MeV, U(p~0.78 GeV)=0, U(inf)=+36 MeV, m*(p_F)/m=0.69
         cfg.C_md_gev = -0.216;

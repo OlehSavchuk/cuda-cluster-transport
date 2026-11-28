@@ -791,7 +791,7 @@ __global__ void collide_all_pairs_kernel(ParticleSoAView p,
     if (count < 2) return;
 
     for (int a = 0; a < count; ++a) {
-        p.collided[cell_indices[a]] = 0;
+        if (p.collided[cell_indices[a]] > 0) p.collided[cell_indices[a]] = 0;
     }
 
     const Real dV = static_cast<Real>(g.cfg.dx()) * static_cast<Real>(g.cfg.dy()) * static_cast<Real>(g.cfg.dz());
@@ -802,10 +802,10 @@ __global__ void collide_all_pairs_kernel(ParticleSoAView p,
 
     for (int a = 0; a < count - 1; ++a) {
         const int idx1 = cell_indices[a];
-        if (!p.active[idx1] || p.collided[idx1]) continue;
+        if (!p.active[idx1] || p.collided[idx1] > 0) continue;
         for (int b = a + 1; b < count; ++b) {
             const int idx2 = cell_indices[b];
-            if (!p.active[idx2] || p.collided[idx2]) continue;
+            if (!p.active[idx2] || p.collided[idx2] > 0) continue;
 
             ++l_tested;
             const int outcome = try_pair_reaction(
@@ -1052,17 +1052,19 @@ public:
                     const int count = detail::compact_and_shuffle_cell_indices(
                         pview, cell_indices, raw_count, rng);
                     if (count < 2) continue;
-                    for (int a = 0; a < count; ++a) pview.collided[cell_indices[a]] = 0;
+                    for (int a = 0; a < count; ++a) {
+                        if (pview.collided[cell_indices[a]] > 0) pview.collided[cell_indices[a]] = 0;
+                    }
 
                     const Real prefactor =
                         sub_dt / (static_cast<Real>(step_cfg_.n_test) * dV);
 
                     for (int a = 0; a < count - 1; ++a) {
                         const int idx1 = cell_indices[a];
-                        if (!pview.active[idx1] || pview.collided[idx1]) continue;
+                        if (!pview.active[idx1] || pview.collided[idx1] > 0) continue;
                         for (int b = a + 1; b < count; ++b) {
                             const int idx2 = cell_indices[b];
-                            if (!pview.active[idx2] || pview.collided[idx2]) continue;
+                            if (!pview.active[idx2] || pview.collided[idx2] > 0) continue;
                             d_stats[0] += 1ULL;
                             const int outcome = detail::try_pair_reaction(
                                 pview, idx1, idx2, prefactor, gview.cfg, xs_cfg_, rxn_flags, rxn_cfg_.norms, mf_view, med_ec,

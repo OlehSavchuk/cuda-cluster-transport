@@ -799,6 +799,7 @@ public:
         // Parallelize local EoS inversion + Pratt-Torrieri + Grand-Canonical sampling across CPU threads!
         struct CellThermo {
             int ix = 0, iy = 0, iz = 0, Np = 0, Nn = 0, Bc = 0;
+            bool free_stream_only = false;
             double Ec = 0.0, Ec_t00 = 0.0, Pxc = 0.0, Pyc = 0.0, Pzc = 0.0;
             double vx_e = 0.0, vy_e = 0.0, vz_e = 0.0, u0 = 1.0;
             double T_gev = 0.0, vol_scale = 0.0;
@@ -822,12 +823,16 @@ public:
                 int Np = 0, Nn = 0;
                 double Ec = 0.0, Pxc = 0.0, Pyc = 0.0, Pzc = 0.0;
                 double jbx_c = 0.0, jby_c = 0.0, jbz_c = 0.0;
+                double txx_c = 0.0, txy_c = 0.0, txz_c = 0.0, tyy_c = 0.0, tyz_c = 0.0, tzz_c = 0.0;
                 for (std::size_t idx : idxs) {
                     const HostParticle& hp = host_p[idx];
                     if (hp.species == PROTON) ++Np; else ++Nn;
                     Ec += hp.E; Pxc += hp.px; Pyc += hp.py; Pzc += hp.pz;
                     const double inv_e = 1.0 / hp.E;
-                    jbx_c += hp.px * inv_e; jby_c += hp.py * inv_e; jbz_c += hp.pz * inv_e;
+                    const double vx_p = hp.px * inv_e, vy_p = hp.py * inv_e, vz_p = hp.pz * inv_e;
+                    jbx_c += vx_p; jby_c += vy_p; jbz_c += vz_p;
+                    txx_c += hp.px * vx_p; txy_c += hp.px * vy_p; txz_c += hp.px * vz_p;
+                    tyy_c += hp.py * vy_p; tyz_c += hp.py * vz_p; tzz_c += hp.pz * vz_p;
                 }
                 const int Bc = Np + Nn;
                 const double P2 = Pxc * Pxc + Pyc * Pyc + Pzc * Pzc;
@@ -836,7 +841,7 @@ public:
                 double vx_e = jbx_c / static_cast<double>(Bc);
                 double vy_e = jby_c / static_cast<double>(Bc);
                 double vz_e = jbz_c / static_cast<double>(Bc);
-                if (cfg_.sampling == FreezeoutSampling::GrandCanonical && Bc < 16 && snap.fields[10][c] > 1.0e-5f) {
+                if (cfg_.sampling == FreezeoutSampling::GrandCanonical && Bc < 8 && snap.fields[10][c] > 1.0e-5f) {
                     vx_e = snap.fields[21][c];
                     vy_e = snap.fields[22][c];
                     vz_e = snap.fields[23][c];
@@ -845,6 +850,27 @@ public:
                 const double u0 = 1.0 / std::sqrt(1.0 - ve2);
                 const double ux = u0 * vx_e, uy = u0 * vy_e, uz = u0 * vz_e;
                 const double nb_raw = static_cast<double>(Bc) / (std::max(1, n_test) * gcfg_.cell_volume_fm3() * u0);
+
+                // Already-decoupled free-streaming nucleons in outer open-boundary halo cells that never
+                // compressed to n_fr keep their exact BUU 4-momenta rather than being re-thermalized!
+                if (gcfg_.boundary == BoundaryMode::OpenExpanding && cfg_.require_peak_crossing &&
+                    peak_nb_[c] < cfg_.n_fr_fm3 && std::max(nb_cell, nb_raw) < 0.25 * cfg_.n_fr_fm3) {
+                    th.free_stream_only = true;
+                    th.Bc = Bc;
+                    if (cfg_.mode != ClusterMode::None && cfg_.sampling == FreezeoutSampling::GrandCanonical) {
+                        const int m_over = std::max(1, cfg_.oversample_factor);
+                        th.gc_spawned.reserve(static_cast<std::size_t>(Bc * m_over));
+                        for (std::size_t idx : idxs) {
+                            for (int d = 0; d < m_over; ++d) {
+                                HostParticle hp = host_p[idx];
+                                hp.freezeout_tag = m_over;
+                                th.gc_spawned.push_back(hp);
+                            }
+                        }
+                    }
+                    continue;
+                }
+
                 const double nb_loc = std::clamp(std::max(nb_cell, nb_raw), 0.005, cfg_.n_fr_fm3);
                 const double nB_eff = (crossed_downward && !force_finalize) ? cfg_.n_fr_fm3 : nb_loc;
 
@@ -887,7 +913,19 @@ public:
                                                     cfg_.max_cluster_A, T_gev, muB_gev, muQ_gev, th.n_eq,
                                                     cfg_.quantum_statistics);
 
-                for (int s = 0; s < 6; ++s) th.Pstar[s] = snap.pkin_eckart[s][c];
+                // Project unsmoothed single-cell kinetic stress tensor into cell Eckart rest frame when Bc >= 8
+                // to avoid artificial in-plane Hubble-shear stress (Delta v_x)^2 from 3x3x3 neighbor smoothing!
+                if (Bc >= 8) {
+                    const double inv_n_dV = 1.0 / (std::max(1, n_test) * gcfg_.cell_volume_fm3());
+                    hcgf_detail::project_stress_to_rest_frame(
+                        vx_e, vy_e, vz_e,
+                        Ec * inv_n_dV, Pxc * inv_n_dV, Pyc * inv_n_dV, Pzc * inv_n_dV,
+                        txx_c * inv_n_dV, txy_c * inv_n_dV, txz_c * inv_n_dV,
+                        tyy_c * inv_n_dV, tyz_c * inv_n_dV, tzz_c * inv_n_dV,
+                        th.Pstar);
+                } else {
+                    for (int s = 0; s < 6; ++s) th.Pstar[s] = snap.pkin_eckart[s][c];
+                }
                 double alphas[3] = {1.0, 1.0, 1.0};
                 if (cfg_.local_anisotropy) {
                     hcgf_detail::compute_pratt_torrieri_lambda(th.Pstar, th.Lambda, alphas);
@@ -925,7 +963,7 @@ public:
                     mf_detail::cell_centered_grad(snap.fields[20].data(), ix, iy, iz, gcfg_, gnx, gny, gnz);
                     const bool outward_cut = (!force_finalize && cfg_.backflow == BackflowMode::OutwardOnly);
                     double vxg = vx_e, vyg = vy_e, vzg = vz_e, u0g = u0;
-                    if (Bc < 16 && snap.fields[10][c] > 1.0e-5f) {
+                    if (Bc < 8 && snap.fields[10][c] > 1.0e-5f) {
                         vxg = snap.fields[21][c]; vyg = snap.fields[22][c]; vzg = snap.fields[23][c];
                         u0g = 1.0 / std::sqrt(1.0 - std::min(0.9990, vxg * vxg + vyg * vyg + vzg * vzg));
                     }
@@ -1005,6 +1043,16 @@ public:
             const int c = trig_cells[m].c;
             auto& idxs = cell_baryons_[c];
             CellThermo& th = thermos[m];
+            if (th.free_stream_only) {
+                if (cfg_.mode != ClusterMode::None && cfg_.sampling == FreezeoutSampling::GrandCanonical) {
+                    spawned.insert(spawned.end(), th.gc_spawned.begin(), th.gc_spawned.end());
+                    for (std::size_t idx : idxs) remove_mask[idx] = 1;
+                } else {
+                    for (std::size_t idx : idxs) host_p[idx].freezeout_tag = 1;
+                }
+                mutated = true;
+                continue;
+            }
             const int ix = th.ix, iy = th.iy, iz = th.iz;
             const int Np = th.Np, Nn = th.Nn, Bc = th.Bc;
             const double Ec = th.Ec, Ec_t00 = th.Ec_t00, Pxc = th.Pxc, Pyc = th.Pyc, Pzc = th.Pzc;
