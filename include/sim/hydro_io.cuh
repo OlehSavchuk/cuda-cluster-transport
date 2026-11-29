@@ -17,71 +17,41 @@
 
 namespace transport {
 
-// Self-describing binary 3D hydro/density grid header ("CHYD", 88 bytes)
-// Followed immediately by 8 contiguous float32 3D arrays of length nx * ny * nz
-// (indexed as c = ix + nx * (iy + ny * iz)):
-//   [0] rho_B_lab    : Computational-frame baryon density J^0 [fm^-3]
-//   [1] rho_B_lrf    : Comoving proper baryon density sqrt((J^0)^2 - |J|^2) [fm^-3]
-//   [2] rho_Q_lab    : Computational-frame electric charge density [fm^-3]
-//   [3] e_tot_lab    : Total energy density T^00 = T^00_kin + e_pot [GeV / fm^3]
-//   [4] eps_lrf      : Local rest-frame energy density [GeV / fm^3]
-//   [5] vx           : Local collective velocity v_x = T^0x / T^00_kin [c]
-//   [6] vy           : Local collective velocity v_y = T^0y / T^00_kin [c]
-//   [7] vz           : Local collective velocity v_z = T^0z / T^00_kin [c]
+// Binary 3D density grid header ("CHYD", 88 bytes) followed by 8 float32 arrays of size nx*ny*nz:
+// [0] rho_B_lab, [1] rho_B_lrf, [2] rho_Q_lab, [3] e_tot_lab, [4] eps_lrf, [5..7] vx, vy, vz
 #pragma pack(push, 1)
 struct HydroGridHeader {
-    std::uint32_t magic = 0x44594843U;  // "CHYD"
-    std::int32_t version = 1;
-    std::int32_t step = 0;
-    std::int32_t nx = 0;
-    std::int32_t ny = 0;
-    std::int32_t nz = 0;
-    std::int32_t n_fields = 8;
-    std::int32_t reserved = 0;
+    std::uint32_t magic = 0x44594843U;
+    std::int32_t version = 1, step = 0, nx = 0, ny = 0, nz = 0, n_fields = 8, reserved = 0;
     double t_fm = 0.0;
-    double xmin = 0.0, xmax = 0.0;
-    double ymin = 0.0, ymax = 0.0;
-    double zmin = 0.0, zmax = 0.0;
+    double xmin = 0.0, xmax = 0.0, ymin = 0.0, ymax = 0.0, zmin = 0.0, zmax = 0.0;
 };
 #pragma pack(pop)
 
 namespace hydro_detail {
 
-inline void smooth_host_field_3d(std::vector<double>& buf, std::vector<double>& tmp,
-                                 const GridConfig& g) {
-    const int nx = g.nx, ny = g.ny, nz = g.nz;
+inline void smooth_host_field_3d(std::vector<double>& buf, std::vector<double>& tmp, const GridConfig& g) {
     const int nc = g.num_cells();
     for (int axis = 0; axis < 3; ++axis) {
-        for (int c = 0; c < nc; ++c) {
-            mf_detail::smooth_axis_cell(buf.data(), tmp.data(), c, axis, g);
-        }
+        for (int c = 0; c < nc; ++c) mf_detail::smooth_axis_cell(buf.data(), tmp.data(), c, axis, g);
         buf.swap(tmp);
     }
-    (void)nx; (void)ny; (void)nz;
 }
 
 }  // namespace hydro_detail
 
-inline void write_hydro_grid_binary(const std::string& hydro_dir,
-                                    int hydro_idx,
-                                    int step,
-                                    double t_fm,
-                                    int n_test,
-                                    const GridConfig& gcfg,
-                                    const MeanFieldConfig& mf_cfg,
+inline void write_hydro_grid_binary(const std::string& hydro_dir, int hydro_idx, int step, double t_fm,
+                                    int n_test, const GridConfig& gcfg, const MeanFieldConfig& mf_cfg,
                                     const std::vector<HostParticle>& host_p) {
+    const int nc = gcfg.num_cells();
+    if (nc <= 0) return;
     std::filesystem::create_directories(hydro_dir);
     char fname[512];
     std::snprintf(fname, sizeof(fname), "%s/hydro_grid_%04d.bin", hydro_dir.c_str(), hydro_idx);
 
-    const int nc = gcfg.num_cells();
-    if (nc <= 0) return;
     const double inv_n_dV = 1.0 / (static_cast<double>(n_test) * gcfg.cell_volume_fm3());
-
-    std::vector<double> rp(nc, 0.0), rn(nc, 0.0), rq(nc, 0.0);
-    std::vector<double> jbx(nc, 0.0), jby(nc, 0.0), jbz(nc, 0.0);
-    std::vector<double> t00(nc, 0.0), t0x(nc, 0.0), t0y(nc, 0.0), t0z(nc, 0.0);
-    std::vector<double> tmp(nc, 0.0);
+    std::vector<double> f[10], tmp(nc, 0.0);
+    for (auto& v : f) v.assign(nc, 0.0);
 
     for (const auto& hp : host_p) {
         int i0, j0, k0;
@@ -89,8 +59,7 @@ inline void write_hydro_grid_binary(const std::string& hydro_dir,
         if (!mf_detail::cic_weights(hp.x, hp.y, hp.z, gcfg, i0, j0, k0, fx, fy, fz)) continue;
 
         const SpeciesInfo sp = get_species_info(hp.species);
-        const double A = static_cast<double>(sp.baryon_num);
-        const double Q = static_cast<double>(sp.charge);
+        const double A = static_cast<double>(sp.baryon_num), Q = static_cast<double>(sp.charge);
         double wp = 0.0, wn = 0.0;
         get_effective_pn_weights(hp.species, wp, wn);
         const double inv_E = 1.0 / hp.E;
@@ -105,75 +74,55 @@ inline void write_hydro_grid_binary(const std::string& hydro_dir,
                     const int ix = mf_detail::wrap_or_clamp_idx(i0 + dx, gcfg.nx, gcfg.boundary);
                     const double w = (((dx == 0) ? (1.0 - fx) : fx) * wy * wz) * inv_n_dV;
                     const int c = mf_detail::cell_flat(ix, iy, iz, gcfg);
-                    rp[c] += w * wp;
-                    rn[c] += w * wn;
-                    rq[c] += w * Q;
-                    jbx[c] += w * A * (hp.px * inv_E);
-                    jby[c] += w * A * (hp.py * inv_E);
-                    jbz[c] += w * A * (hp.pz * inv_E);
-                    t00[c] += w * hp.E;
-                    t0x[c] += w * hp.px;
-                    t0y[c] += w * hp.py;
-                    t0z[c] += w * hp.pz;
+                    f[0][c] += w * wp;            f[1][c] += w * wn;            f[2][c] += w * Q;
+                    f[3][c] += w * A * hp.px * inv_E;
+                    f[4][c] += w * A * hp.py * inv_E;
+                    f[5][c] += w * A * hp.pz * inv_E;
+                    f[6][c] += w * hp.E;          f[7][c] += w * hp.px;
+                    f[8][c] += w * hp.py;         f[9][c] += w * hp.pz;
                 }
             }
         }
     }
+    for (auto& v : f) hydro_detail::smooth_host_field_3d(v, tmp, gcfg);
 
-    for (auto* vec : {&rp, &rn, &rq, &jbx, &jby, &jbz, &t00, &t0x, &t0y, &t0z}) {
-        hydro_detail::smooth_host_field_3d(*vec, tmp, gcfg);
-    }
-
-    std::vector<float> f_rb_lab(nc), f_rb_lrf(nc), f_rq_lab(nc);
-    std::vector<float> f_etot(nc), f_elrf(nc), f_vx(nc), f_vy(nc), f_vz(nc);
+    std::vector<float> out_f[8];
+    for (auto& v : out_f) v.assign(nc, 0.0f);
 
     for (int c = 0; c < nc; ++c) {
-        const double rb = rp[c] + rn[c];
-        const double jb2 = jbx[c] * jbx[c] + jby[c] * jby[c] + jbz[c] * jbz[c];
-        const double rb_lrf = (rb * rb > jb2) ? std::sqrt(rb * rb - jb2) : 0.0;
-
+        const double rb = f[0][c] + f[1][c];
+        const double jb2 = f[3][c] * f[3][c] + f[4][c] * f[4][c] + f[5][c] * f[5][c];
         double epot = 0.0;
         if (mf_cfg.enabled && rb > 1.0e-12) {
             const double u = rb / mf_cfg.rho0_fm3;
-            const double delta = (rn[c] - rp[c]) / rb;
+            const double delta = (f[1][c] - f[0][c]) / rb;
             epot = 0.5 * mf_cfg.A_sk_gev * mf_cfg.rho0_fm3 * u * u +
-                   (mf_cfg.B_sk_gev / (mf_cfg.sigma_exp + 1.0)) * mf_cfg.rho0_fm3 *
-                       std::pow(u, mf_cfg.sigma_exp + 1.0) +
+                   (mf_cfg.B_sk_gev / (mf_cfg.sigma_exp + 1.0)) * mf_cfg.rho0_fm3 * std::pow(u, mf_cfg.sigma_exp + 1.0) +
                    mf_cfg.S_pot_gev * mf_cfg.rho0_fm3 * std::pow(u, mf_cfg.gamma_sym + 1.0) * delta * delta +
                    0.5 * mf_cfg.C_md_gev * mf_cfg.rho0_fm3 * u * u * 0.80;
         }
-
-        const double e_kin = t00[c];
-        const double e_tot = e_kin + epot;
-        const double p_fl2 = t0x[c] * t0x[c] + t0y[c] * t0y[c] + t0z[c] * t0z[c];
+        const double e_kin = f[6][c];
+        const double p_fl2 = f[7][c] * f[7][c] + f[8][c] * f[8][c] + f[9][c] * f[9][c];
         const double eps_kin_lrf = (e_kin * e_kin > p_fl2) ? std::sqrt(e_kin * e_kin - p_fl2) : 0.0;
-        const double eps_lrf = eps_kin_lrf + epot;
 
-        f_rb_lab[c] = static_cast<float>(rb);
-        f_rb_lrf[c] = static_cast<float>(rb_lrf);
-        f_rq_lab[c] = static_cast<float>(rq[c]);
-        f_etot[c]   = static_cast<float>(e_tot);
-        f_elrf[c]   = static_cast<float>(eps_lrf);
+        out_f[0][c] = static_cast<float>(rb);
+        out_f[1][c] = static_cast<float>((rb * rb > jb2) ? std::sqrt(rb * rb - jb2) : 0.0);
+        out_f[2][c] = static_cast<float>(f[2][c]);
+        out_f[3][c] = static_cast<float>(e_kin + epot);
+        out_f[4][c] = static_cast<float>(eps_kin_lrf + epot);
         if (e_kin > 1.0e-12) {
-            f_vx[c] = static_cast<float>(t0x[c] / e_kin);
-            f_vy[c] = static_cast<float>(t0y[c] / e_kin);
-            f_vz[c] = static_cast<float>(t0z[c] / e_kin);
+            out_f[5][c] = static_cast<float>(f[7][c] / e_kin);
+            out_f[6][c] = static_cast<float>(f[8][c] / e_kin);
+            out_f[7][c] = static_cast<float>(f[9][c] / e_kin);
         }
     }
 
-    HydroGridHeader hdr{};
-    hdr.step = step;
-    hdr.nx = gcfg.nx; hdr.ny = gcfg.ny; hdr.nz = gcfg.nz;
-    hdr.t_fm = t_fm;
-    hdr.xmin = gcfg.xmin; hdr.xmax = gcfg.xmax;
-    hdr.ymin = gcfg.ymin; hdr.ymax = gcfg.ymax;
-    hdr.zmin = gcfg.zmin; hdr.zmax = gcfg.zmax;
-
+    HydroGridHeader hdr{0x44594843U, 1, step, gcfg.nx, gcfg.ny, gcfg.nz, 8, 0,
+                        t_fm, gcfg.xmin, gcfg.xmax, gcfg.ymin, gcfg.ymax, gcfg.zmin, gcfg.zmax};
     std::ofstream out(fname, std::ios::binary);
     out.write(reinterpret_cast<const char*>(&hdr), sizeof(HydroGridHeader));
-    for (const auto* arr : {&f_rb_lab, &f_rb_lrf, &f_rq_lab, &f_etot, &f_elrf, &f_vx, &f_vy, &f_vz}) {
-        out.write(reinterpret_cast<const char*>(arr->data()),
-                  static_cast<std::streamsize>(nc * sizeof(float)));
+    for (const auto& v : out_f) {
+        out.write(reinterpret_cast<const char*>(v.data()), static_cast<std::streamsize>(nc * sizeof(float)));
     }
 }
 

@@ -6,124 +6,42 @@
 
 namespace transport {
 
-// Complete nucleon + light-cluster (A <= 4) species catalog, including
-// spin-singlet dinucleon virtual/resonant states (d*) and the TUNL discrete
-// excited spectrum of 4He* (Tilley et al., Nucl. Phys. A541, 1 (1992)) plus
-// isobaric A = 4 resonant partners 4H and 4Li.
+// 58-species hadron and light-cluster (A <= 6) catalog
 enum SpeciesId : int {
-    // A = 1 nucleons
-    PROTON = 0,
-    NEUTRON = 1,
-
-    // A = 2 ground state & spin-singlet (J^P = 0+, I = 1) excited/virtual triplet
-    DEUTERON = 2,       // d (1+, I=0)
-    D_STAR_NN = 3,      // nn* (0+, I=1, Iz=-1)
-    D_STAR_PN = 4,      // pn* / d* (0+, I=1, Iz=0)
-    D_STAR_PP = 5,      // pp* (0+, I=1, Iz=+1)
-
-    // A = 3 ground states
-    TRITON = 6,         // t / 3H (1/2+, I=1/2)
-    HELION = 7,         // 3He (1/2+, I=1/2)
-
-    // A = 4 ground state
-    ALPHA = 8,          // 4He g.s. (0+, I=0)
-
-    // A = 4 excited 4He* states (TUNL evaluation up to Ex < 30 MeV)
-    HE4_2021 = 9,       // Ex = 20.21 MeV, J^P = 0+, I = 0, Gamma = 0.50 MeV (breathing mode)
-    HE4_2101 = 10,      // Ex = 21.01 MeV, J^P = 0-, I = 0, Gamma = 0.84 MeV
-    HE4_2184 = 11,      // Ex = 21.84 MeV, J^P = 2-, I = 0, Gamma = 2.01 MeV
-    HE4_2333 = 12,      // Ex = 23.33 MeV, J^P = 2-, I = 1, Gamma = 5.01 MeV
-    HE4_2364 = 13,      // Ex = 23.64 MeV, J^P = 1-, I = 1, Gamma = 6.20 MeV
-    HE4_2425 = 14,      // Ex = 24.25 MeV, J^P = 1-, I = 0, Gamma = 6.10 MeV
-    HE4_2528 = 15,      // Ex = 25.28 MeV, J^P = 0-, I = 0, Gamma = 7.97 MeV
-    HE4_2595 = 16,      // Ex = 25.95 MeV, J^P = 1-, I = 0, Gamma = 12.66 MeV
-    HE4_2640 = 17,      // Ex = 26.40 MeV, J^P = 2-, I = 1, Gamma = 10.70 MeV
-    HE4_2742 = 18,      // Ex = 27.42 MeV, J^P = 2+, I = 0, Gamma = 8.69 MeV
-    HE4_2797 = 19,      // Ex = 27.97 MeV, J^P = 1-, I = 1, Gamma = 9.00 MeV
-    HE4_2831 = 20,      // Ex = 28.31 MeV, J^P = 1+, I = 0, Gamma = 9.89 MeV
-    HE4_2837 = 21,      // Ex = 28.37 MeV, J^P = 1-, I = 0, Gamma = 3.92 MeV
-    HE4_2839 = 22,      // Ex = 28.39 MeV, J^P = 2-, I = 0, Gamma = 8.75 MeV
-    HE4_2864 = 23,      // Ex = 28.64 MeV, J^P = 0-, I = 0, Gamma = 4.89 MeV
-    HE4_2867 = 24,      // Ex = 28.67 MeV, J^P = 2+, I = 0, Gamma = 3.78 MeV
-    HE4_2989 = 25,      // Ex = 29.89 MeV, J^P = 2+, I = 0, Gamma = 9.72 MeV
-
-    // A = 4, I = 1 ground resonances (isobaric partners)
-    H4_RES = 26,        // 4H (2-, I=1, Iz=-1), ~3.19 MeV above t + n
-    LI4_RES = 27,       // 4Li (2-, I=1, Iz=+1), ~4.07 MeV above 3He + p
-
-    // Mesons: Pion isospin triplet (B = 0, J^P = 0-, I = 1)
-    PION_MINUS = 28,    // pi- (0-, I=1, Iz=-1, Z=-1)
-    PION_ZERO = 29,     // pi0 (0-, I=1, Iz=0,  Z=0)
-    PION_PLUS = 30,     // pi+ (0-, I=1, Iz=+1, Z=+1)
-
-    // Baryon resonances: Delta(1232) P33 isospin quartet (B = 1, J^P = 3/2+, I = 3/2)
-    DELTA_MINUS = 31,    // Delta-  (3/2+, I=3/2, Iz=-3/2, Z=-1)
-    DELTA_ZERO = 32,     // Delta0  (3/2+, I=3/2, Iz=-1/2, Z=0)
-    DELTA_PLUS = 33,     // Delta+  (3/2+, I=3/2, Iz=+1/2, Z=+1)
-    DELTA_PLUSPLUS = 34, // Delta++ (3/2+, I=3/2, Iz=+3/2, Z=+2)
-
-    // Remaining A = 4, I = 1 TUNL excited multiplets of 4H and 4Li (Tilley et al., NPA 541, 1992)
-    H4_1M_350 = 35,      // 4H*(1-_1), Ex = 0.31 MeV (3.50 MeV above t+n), Gamma = 6.73 MeV
-    H4_0M_527 = 36,      // 4H*(0-),   Ex = 2.08 MeV (5.27 MeV above t+n), Gamma = 8.92 MeV
-    H4_1M_602 = 37,      // 4H*(1-_2), Ex = 2.83 MeV (6.02 MeV above t+n), Gamma = 12.99 MeV
-    LI4_1M_439 = 38,     // 4Li*(1-_1), Ex = 0.32 MeV (4.39 MeV above 3He+p), Gamma = 7.35 MeV
-    LI4_0M_615 = 39,     // 4Li*(0-),   Ex = 2.08 MeV (6.15 MeV above 3He+p), Gamma = 9.35 MeV
-    LI4_1M_692 = 40,     // 4Li*(1-_2), Ex = 2.85 MeV (6.92 MeV above 3He+p), Gamma = 13.51 MeV
-
-    // A = 5 isotopes: 5H, 5He, 5Li (TUNL, Tilley et al., NPA 708, 2002; all particle-unstable!)
-    H5_GS = 41,          // 5H g.s. (1/2+, I=3/2), 1.80 MeV above t+2n -> t + nn*
-    HE5_GS = 42,         // 5He g.s. (3/2-, I=1/2), 0.798 MeV above 4He+n, Gamma = 0.648 MeV
-    HE5_127 = 43,        // 5He*(1.27, 1/2-, I=1/2), 2.068 MeV above 4He+n, Gamma = 5.57 MeV
-    HE5_1684 = 44,       // 5He*(16.84, 3/2+, I=1/2), d+t fusion resonance, Gamma = 0.075 MeV
-    LI5_GS = 45,         // 5Li g.s. (3/2-, I=1/2), 1.965 MeV above 4He+p, Gamma = 1.23 MeV
-    LI5_149 = 46,        // 5Li*(1.49, 1/2-, I=1/2), 3.455 MeV above 4He+p, Gamma = 6.60 MeV
-    LI5_1687 = 47,       // 5Li*(16.87, 3/2+, I=1/2), d+3He mirror resonance, Gamma = 0.267 MeV
-
-    // A = 6 isotopes: 6H, 6He (bound g.s. + 2+), 6Li (bound g.s. + 4 resonances), 6Be (g.s. + 2+)
-    H6_GS = 48,          // 6H g.s. (2-, I=2), 2.70 MeV above t+3n -> 5H + n
-    HE6_GS = 49,         // 6He g.s. (0+, I=1), BOUND (B = 29.271 MeV)
-    HE6_180 = 50,        // 6He*(1.80, 2+, I=1), Gamma = 0.113 MeV -> 5He + n
-    LI6_GS = 51,         // 6Li g.s. (1+, I=0), BOUND (B = 31.994 MeV)
-    LI6_219 = 52,        // 6Li*(2.186, 3+, I=0), Gamma = 0.024 MeV -> 4He + d
-    LI6_431 = 53,        // 6Li*(4.312, 2+, I=0), Gamma = 1.30 MeV  -> 4He + d
-    LI6_537 = 54,        // 6Li*(5.366, 2+, I=1), Gamma = 0.54 MeV  -> 5He + p
-    LI6_565 = 55,        // 6Li*(5.650, 1+, I=0), Gamma = 1.50 MeV  -> 4He + d
-    BE6_GS = 56,         // 6Be g.s. (0+, I=1), 1.371 MeV above 4He+2p -> 4He + pp*
-    BE6_167 = 57,        // 6Be*(1.67, 2+, I=1), Gamma = 1.16 MeV -> 5Li + p / 4He + pp*
-
+    PROTON = 0, NEUTRON = 1,
+    DEUTERON = 2, D_STAR_NN = 3, D_STAR_PN = 4, D_STAR_PP = 5,
+    TRITON = 6, HELION = 7,
+    ALPHA = 8,
+    HE4_2021 = 9,  HE4_2101 = 10, HE4_2184 = 11, HE4_2333 = 12, HE4_2364 = 13,
+    HE4_2425 = 14, HE4_2528 = 15, HE4_2595 = 16, HE4_2640 = 17, HE4_2742 = 18,
+    HE4_2797 = 19, HE4_2831 = 20, HE4_2837 = 21, HE4_2839 = 22, HE4_2864 = 23,
+    HE4_2867 = 24, HE4_2989 = 25,
+    H4_RES = 26, LI4_RES = 27,
+    PION_MINUS = 28, PION_ZERO = 29, PION_PLUS = 30,
+    DELTA_MINUS = 31, DELTA_ZERO = 32, DELTA_PLUS = 33, DELTA_PLUSPLUS = 34,
+    H4_1M_350 = 35, H4_0M_527 = 36, H4_1M_602 = 37,
+    LI4_1M_439 = 38, LI4_0M_615 = 39, LI4_1M_692 = 40,
+    H5_GS = 41, HE5_GS = 42, HE5_127 = 43, HE5_1684 = 44,
+    LI5_GS = 45, LI5_149 = 46, LI5_1687 = 47,
+    H6_GS = 48, HE6_GS = 49, HE6_180 = 50,
+    LI6_GS = 51, LI6_219 = 52, LI6_431 = 53, LI6_537 = 54, LI6_565 = 55,
+    BE6_GS = 56, BE6_167 = 57,
     NUM_SPECIES = 58
 };
 
-HD_INLINE constexpr bool is_pion(int id) {
-    return id >= PION_MINUS && id <= PION_PLUS;
-}
-
-HD_INLINE constexpr bool is_delta(int id) {
-    return id >= DELTA_MINUS && id <= DELTA_PLUSPLUS;
-}
-
+HD_INLINE constexpr bool is_pion(int id) { return id >= PION_MINUS && id <= PION_PLUS; }
+HD_INLINE constexpr bool is_delta(int id) { return id >= DELTA_MINUS && id <= DELTA_PLUSPLUS; }
 HD_INLINE constexpr bool is_a4_excited(int id) {
     return (id >= HE4_2021 && id <= LI4_RES) || (id >= H4_1M_350 && id <= LI4_1M_692);
 }
-
 HD_INLINE constexpr bool is_a56_excited(int id) {
     return (id >= H5_GS && id <= H6_GS) || id == HE6_180 || (id >= LI6_219 && id <= BE6_167);
 }
 
-// Pure numeric POD (pointer-free so nvcc places it in GPU constant/register memory cleanly)
 struct SpeciesInfo {
-    int id;
-    int baryon_num;         // A (baryon number)
-    int charge;             // Z (electric charge)
-    int two_J;              // 2 * spin J
-    int parity;             // +1 or -1
-    int two_I;              // 2 * total isospin I
-    int degeneracy;         // g = 2*J + 1
-    Real pole_mass_gev;     // On-shell / Breit-Wigner pole mass [GeV]
-    Real excitation_mev;    // Excitation energy above ground state (or threshold) [MeV]
-    Real width_gev;         // Total decay width Gamma [GeV] (0 for stable states)
-    Real rms_radius_fm;     // Matter RMS radius [fm] used in Glauber/optical cross sections
-    bool is_excited;        // True for excited / resonant states
+    int id, baryon_num, charge, two_J, parity, two_I, degeneracy;
+    Real pole_mass_gev, excitation_mev, width_gev, rms_radius_fm;
+    bool is_excited;
 };
 
 #define TR_SP_ROW(ID, A, Z, J2, P, I2, G, M, EX, W, R, EXC) \
@@ -205,22 +123,14 @@ HD_INLINE constexpr SpeciesInfo get_species_info(int id) {
 #endif
 }
 
-// Effective non-negative proton/neutron constituent weights (wp >= 0, wn >= 0, wp + wn == A)
-// for Skyrme symmetry potentials and Glauber isospin-weighted cross sections.
-// Uses Clebsch-Gordan isospin projection for the I = 3/2 Delta(1232) quartet.
 template <typename T>
 HD_INLINE constexpr void get_effective_pn_weights(int id, T& wp, T& wn) {
-    if (is_pion(id)) {
-        wp = T(0); wn = T(0);
-    } else if (id == DELTA_PLUSPLUS) {
-        wp = T(1); wn = T(0);
-    } else if (id == DELTA_PLUS) {
-        wp = T(2) / T(3); wn = T(1) / T(3);
-    } else if (id == DELTA_ZERO) {
-        wp = T(1) / T(3); wn = T(2) / T(3);
-    } else if (id == DELTA_MINUS) {
-        wp = T(0); wn = T(1);
-    } else {
+    if (is_pion(id)) { wp = T(0); wn = T(0); }
+    else if (id == DELTA_PLUSPLUS) { wp = T(1); wn = T(0); }
+    else if (id == DELTA_PLUS)     { wp = T(2) / T(3); wn = T(1) / T(3); }
+    else if (id == DELTA_ZERO)     { wp = T(1) / T(3); wn = T(2) / T(3); }
+    else if (id == DELTA_MINUS)    { wp = T(0); wn = T(1); }
+    else {
         const SpeciesInfo sp = get_species_info(id);
         wp = static_cast<T>(sp.charge);
         wn = static_cast<T>(sp.baryon_num - sp.charge);
@@ -229,23 +139,16 @@ HD_INLINE constexpr void get_effective_pn_weights(int id, T& wp, T& wn) {
 
 inline const char* get_species_name(int id) {
     static const char* const names[NUM_SPECIES] = {
-        "p", "n",
-        "d", "nn*(0+)", "d*(0+)", "pp*(0+)",
-        "t", "3He",
-        "4He",
+        "p", "n", "d", "nn*(0+)", "d*(0+)", "pp*(0+)", "t", "3He", "4He",
         "4He*(20.21)", "4He*(21.01)", "4He*(21.84)", "4He*(23.33)", "4He*(23.64)",
         "4He*(24.25)", "4He*(25.28)", "4He*(25.95)", "4He*(26.40)", "4He*(27.42)",
         "4He*(27.97)", "4He*(28.31)", "4He*(28.37)", "4He*(28.39)", "4He*(28.64)",
-        "4He*(28.67)", "4He*(29.89)",
-        "4H*(2-)", "4Li*(2-)",
-        "pi-", "pi0", "pi+",
-        "Delta-", "Delta0", "Delta+", "Delta++",
-        "4H*(1-_1)", "4H*(0-)", "4H*(1-_2)",
-        "4Li*(1-_1)", "4Li*(0-)", "4Li*(1-_2)",
+        "4He*(28.67)", "4He*(29.89)", "4H*(2-)", "4Li*(2-)",
+        "pi-", "pi0", "pi+", "Delta-", "Delta0", "Delta+", "Delta++",
+        "4H*(1-_1)", "4H*(0-)", "4H*(1-_2)", "4Li*(1-_1)", "4Li*(0-)", "4Li*(1-_2)",
         "5H(1/2+)", "5He(3/2-)", "5He*(1/2-)", "5He*(16.84)",
         "5Li(3/2-)", "5Li*(1/2-)", "5Li*(16.87)",
-        "6H(2-)", "6He", "6He*(2+)",
-        "6Li", "6Li*(3+)", "6Li*(2+_0)", "6Li*(2+_1)", "6Li*(1+)",
+        "6H(2-)", "6He", "6He*(2+)", "6Li", "6Li*(3+)", "6Li*(2+_0)", "6Li*(2+_1)", "6Li*(1+)",
         "6Be(0+)", "6Be*(2+)"
     };
     return (id >= 0 && id < NUM_SPECIES) ? names[id] : "unknown";

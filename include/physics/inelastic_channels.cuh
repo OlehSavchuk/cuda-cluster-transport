@@ -10,20 +10,11 @@
 
 namespace transport {
 
-// Symmetric reversible 2 <-> 2 binary inelastic channel: a + b <-> c + d
-// Supports both:
-//   - On-shell nuclear rearrangement / stripping / charge-exchange (all 4 species stable)
-//   - Off-shell excitation / de-excitation & deuteron catalysis (one species in (c, d) is
-//     a Breit-Wigner resonance R with spectral density A_R(m_R))
-// By parameterizing the invariant reduced matrix-element strength Sigma_0(s) [fm^2 * GeV^2]
-// symmetrically in s, microscopic detailed balance is 100% exact by construction!
+// Reversible 2 <-> 2 inelastic channel a + b <-> c + d parameterized by symmetric reduced strength
 struct BinaryInelasticChannel {
-    int a;
-    int b;
-    int c;
-    int d;
-    Real strength_fm2_gev2;      // Symmetric coupling constant Sigma_scale [fm^2 * GeV^2]
-    Real inv_form_scale_gev2;    // Reciprocal form-factor scale 1 / Lambda_s^2 [GeV^-2]
+    int a, b, c, d;
+    Real strength_fm2_gev2;
+    Real inv_form_scale_gev2;
 };
 
 constexpr int NUM_INELASTIC_2TO2_CHANNELS = 62;
@@ -111,29 +102,15 @@ HD_INLINE constexpr BinaryInelasticChannel get_inelastic_2to2_channel(int idx) {
 #endif
 }
 
-// True if channel involves any A >= 2 nuclear cluster (false for pure N + Delta + pi channels)
 HD_INLINE constexpr bool channel_involves_nuclear_cluster(int ch_idx) {
     return (ch_idx <= 45) || (ch_idx >= 52 && ch_idx <= 54) || (ch_idx >= 57);
 }
 
-// Evaluate nonsingular v_moller * sigma_{in -> out}(s) [fm^2] for a given channel & direction.
-// Direction +1: (id1, id2) matches (a, b) -> outgoing (c, d)
-// Direction -1: (id1, id2) matches (c, d) -> outgoing (a, b)
-// Note: In all our channels, (a, b) are stable ground-state species, while d may be an
-// unstable Breit-Wigner resonance! Thus:
-//   Forward (+1): uses exact phase_space_spectral_integral over m_d if d is excited
-//   Reverse (-1): uses on-shell p_cm(sqrt_s; m_a, m_b) directly (exact off-shell detailed balance!)
-HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx,
-                                                int id1, int id2,
-                                                const FourVector& p1,
-                                                const FourVector& p2,
-                                                Real sqrt_s,
-                                                const SpectralNormTable& norms,
-                                                Real scale_factor,
-                                                int& out_id3,
-                                                int& out_id4) {
+HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx, int id1, int id2,
+                                              const FourVector& p1, const FourVector& p2,
+                                              Real sqrt_s, const SpectralNormTable& norms,
+                                              Real scale_factor, int& out_id3, int& out_id4) {
     const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
-
     bool forward = false;
     if ((id1 == ch.a && id2 == ch.b) || (id1 == ch.b && id2 == ch.a)) {
         forward = true;
@@ -148,12 +125,10 @@ HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx,
 
     const SpeciesInfo sp_out1 = get_species_info(out1);
     const SpeciesInfo sp_out2 = get_species_info(out2);
-
     const Real m_ab = get_species_info(ch.a).pole_mass_gev + get_species_info(ch.b).pole_mass_gev;
     const Real m_cd_min = resonance_min_mass(ch.c) + resonance_min_mass(ch.d);
-    const Real m_th_max = (m_ab > m_cd_min) ? m_ab : m_cd_min;
-    const Real s = sqrt_s * sqrt_s;
-    const Real s_th = m_th_max * m_th_max;
+    const Real m_th = (m_ab > m_cd_min) ? m_ab : m_cd_min;
+    const Real s = sqrt_s * sqrt_s, s_th = m_th * m_th;
     if (s <= s_th) return Real(0);
 
     Real p_out_eff = Real(0);
@@ -166,13 +141,9 @@ HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx,
     }
     if (p_out_eff <= Real(0)) return Real(0);
 
-    const Real sigma_sym =
-        scale_factor * ch.strength_fm2_gev2 /
-        (Real(1) + (s - s_th) * ch.inv_form_scale_gev2);
-
+    const Real sigma_sym = scale_factor * ch.strength_fm2_gev2 / (Real(1) + (s - s_th) * ch.inv_form_scale_gev2);
     const Real S_out = (out1 == out2) ? Real(2) : Real(1);
     const Real g_out = static_cast<Real>(sp_out1.degeneracy * sp_out2.degeneracy);
-
     return (g_out / S_out) * p_out_eff * sigma_sym / (sqrt_s * p1.t * p2.t);
 }
 

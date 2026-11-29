@@ -8,15 +8,13 @@
 namespace transport {
 
 enum class BoundaryMode : int {
-    PeriodicBox = 0,     // 3D periodic torus on [xmin, xmax) x [ymin, ymax) x [zmin, zmax)
-    OpenExpanding = 1    // Open vacuum boundaries; particles outside active grid free-stream
+    PeriodicBox = 0,
+    OpenExpanding = 1
 };
 
 struct GridConfig {
     BoundaryMode boundary = BoundaryMode::PeriodicBox;
-    int nx = 10;
-    int ny = 10;
-    int nz = 10;
+    int nx = 10, ny = 10, nz = 10;
     double xmin = 0.0, xmax = 10.0;
     double ymin = 0.0, ymax = 10.0;
     double zmin = 0.0, zmax = 10.0;
@@ -54,32 +52,25 @@ HD_INLINE int compute_cell_id(Real x, Real y, Real z, const GridConfig& cfg) {
     const Real xmin = static_cast<Real>(cfg.xmin), xmax = static_cast<Real>(cfg.xmax);
     const Real ymin = static_cast<Real>(cfg.ymin), ymax = static_cast<Real>(cfg.ymax);
     const Real zmin = static_cast<Real>(cfg.zmin), zmax = static_cast<Real>(cfg.zmax);
-    if (cfg.boundary == BoundaryMode::OpenExpanding) {
-        if (x < xmin || x >= xmax || y < ymin || y >= ymax || z < zmin || z >= zmax) {
-            return -1;
-        }
+    if (cfg.boundary == BoundaryMode::OpenExpanding &&
+        (x < xmin || x >= xmax || y < ymin || y >= ymax || z < zmin || z >= zmax)) {
+        return -1;
     }
-    const Real inv_dx = static_cast<Real>(cfg.nx) / (xmax - xmin);
-    const Real inv_dy = static_cast<Real>(cfg.ny) / (ymax - ymin);
-    const Real inv_dz = static_cast<Real>(cfg.nz) / (zmax - zmin);
-    int ix = static_cast<int>(std::floor((x - xmin) * inv_dx));
-    int iy = static_cast<int>(std::floor((y - ymin) * inv_dy));
-    int iz = static_cast<int>(std::floor((z - zmin) * inv_dz));
+    int ix = static_cast<int>(std::floor((x - xmin) * static_cast<Real>(cfg.nx) / (xmax - xmin)));
+    int iy = static_cast<int>(std::floor((y - ymin) * static_cast<Real>(cfg.ny) / (ymax - ymin)));
+    int iz = static_cast<int>(std::floor((z - zmin) * static_cast<Real>(cfg.nz) / (zmax - zmin)));
 
     if (cfg.boundary == BoundaryMode::PeriodicBox) {
         ix = (ix % cfg.nx + cfg.nx) % cfg.nx;
         iy = (iy % cfg.ny + cfg.ny) % cfg.ny;
         iz = (iz % cfg.nz + cfg.nz) % cfg.nz;
-    } else {
-        if (ix < 0 || ix >= cfg.nx || iy < 0 || iy >= cfg.ny || iz < 0 || iz >= cfg.nz) {
-            return -1;
-        }
+    } else if (ix < 0 || ix >= cfg.nx || iy < 0 || iy >= cfg.ny || iz < 0 || iz >= cfg.nz) {
+        return -1;
     }
     return ix + cfg.nx * (iy + cfg.ny * iz);
 }
 
 #if TRANSPORT_HAS_CUDA
-
 constexpr int SCAN_BLOCK_SIZE = 256;
 
 __global__ void assign_and_count_cells_kernel(ParticleSoAView p, GridView g) {
@@ -90,87 +81,54 @@ __global__ void assign_and_count_cells_kernel(ParticleSoAView p, GridView g) {
         if (!p.active[i]) p.collided[i] = 0;
         return;
     }
-
     const int cid = compute_cell_id(p.x[i], p.y[i], p.z[i], g.cfg);
     p.cell_id[i] = cid;
     if (p.collided[i] > 0) p.collided[i] = 0;
-    if (cid >= 0) {
-        atomicAdd(&g.cell_counts[cid], 1);
-    }
+    if (cid >= 0) atomicAdd(&g.cell_counts[cid], 1);
 }
 
-__global__ void scan_blocks_kernel(const int* __restrict__ d_in,
-                                   int* __restrict__ d_out,
-                                   int* __restrict__ d_block_sums,
-                                   int n) {
-    __shared__ int buf0[SCAN_BLOCK_SIZE];
-    __shared__ int buf1[SCAN_BLOCK_SIZE];
-
+__global__ void scan_blocks_kernel(const int* __restrict__ d_in, int* __restrict__ d_out,
+                                   int* __restrict__ d_block_sums, int n) {
+    __shared__ int buf0[SCAN_BLOCK_SIZE], buf1[SCAN_BLOCK_SIZE];
     const int tid = threadIdx.x;
     const int gid = blockIdx.x * SCAN_BLOCK_SIZE + tid;
-
     buf0[tid] = (gid < n) ? d_in[gid] : 0;
     __syncthreads();
 
     int* src = buf0;
     int* dst = buf1;
     for (int offset = 1; offset < SCAN_BLOCK_SIZE; offset <<= 1) {
-        if (tid >= offset) {
-            dst[tid] = src[tid] + src[tid - offset];
-        } else {
-            dst[tid] = src[tid];
-        }
+        dst[tid] = (tid >= offset) ? (src[tid] + src[tid - offset]) : src[tid];
         __syncthreads();
-        int* tmp = src;
-        src = dst;
-        dst = tmp;
+        int* tmp = src; src = dst; dst = tmp;
     }
-
-    if (gid < n) {
-        d_out[gid] = (tid == 0) ? 0 : src[tid - 1];
-    }
-    if (d_block_sums != nullptr && tid == SCAN_BLOCK_SIZE - 1) {
-        d_block_sums[blockIdx.x] = src[SCAN_BLOCK_SIZE - 1];
-    }
+    if (gid < n) d_out[gid] = (tid == 0) ? 0 : src[tid - 1];
+    if (d_block_sums && tid == SCAN_BLOCK_SIZE - 1) d_block_sums[blockIdx.x] = src[SCAN_BLOCK_SIZE - 1];
 }
 
-__global__ void add_block_offsets_kernel(int* __restrict__ d_out,
-                                         const int* __restrict__ d_block_offsets,
-                                         int n) {
+__global__ void add_block_offsets_kernel(int* __restrict__ d_out, const int* __restrict__ d_offsets, int n) {
     const int gid = blockIdx.x * SCAN_BLOCK_SIZE + threadIdx.x;
-    if (gid >= n) return;
-    d_out[gid] += d_block_offsets[blockIdx.x];
+    if (gid < n) d_out[gid] += d_offsets[blockIdx.x];
 }
 
-__global__ void copy_int_array_kernel(const int* __restrict__ src,
-                                      int* __restrict__ dst,
-                                      int n) {
+__global__ void copy_int_array_kernel(const int* __restrict__ src, int* __restrict__ dst, int n) {
     const int gid = blockIdx.x * blockDim.x + threadIdx.x;
     if (gid < n) dst[gid] = src[gid];
 }
 
 __global__ void scatter_particles_kernel(ParticleSoAView p, GridView g) {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= p.n) return;
-    const int cid = p.cell_id[i];
-    if (cid >= 0) {
-        const int slot = atomicAdd(&g.cell_write_offset[cid], 1);
-        g.sorted_indices[slot] = i;
+    if (i < p.n && p.cell_id[i] >= 0) {
+        g.sorted_indices[atomicAdd(&g.cell_write_offset[p.cell_id[i]], 1)] = i;
     }
 }
 
-__global__ void collect_active_cells_kernel(const int* __restrict__ cell_counts,
-                                            int n_cells,
-                                            int* __restrict__ active_cells,
-                                            int* __restrict__ d_num_active) {
+__global__ void collect_active_cells_kernel(const int* __restrict__ cell_counts, int n_cells,
+                                            int* __restrict__ active_cells, int* __restrict__ d_num_active) {
     const int c = blockIdx.x * blockDim.x + threadIdx.x;
-    if (c < n_cells && cell_counts[c] >= 2) {
-        const int idx = atomicAdd(d_num_active, 1);
-        active_cells[idx] = c;
-    }
+    if (c < n_cells && cell_counts[c] >= 2) active_cells[atomicAdd(d_num_active, 1)] = c;
 }
-
-#endif  // TRANSPORT_HAS_CUDA
+#endif
 
 }  // namespace detail
 
@@ -190,45 +148,29 @@ public:
 
         const int l1 = (n_cells + 255) / 256;
         const int l2 = (l1 + 255) / 256;
-        l1_sums_.resize(l1 > 0 ? l1 : 1);
-        l1_offsets_.resize(l1 > 0 ? l1 : 1);
-        l2_sums_.resize(l2 > 0 ? l2 : 1);
-        l2_offsets_.resize(l2 > 0 ? l2 : 1);
+        l1_sums_.resize(l1 > 0 ? l1 : 1); l1_offsets_.resize(l1 > 0 ? l1 : 1);
+        l2_sums_.resize(l2 > 0 ? l2 : 1); l2_offsets_.resize(l2 > 0 ? l2 : 1);
     }
 
     void build(ParticleSystem& particles) {
         const int np = particles.slot_size();
         const int n_cells = cfg_.num_cells();
-        if (static_cast<int>(sorted_indices_.size()) < np) {
-            sorted_indices_.resize(np > 0 ? np : 1);
-        }
+        if (static_cast<int>(sorted_indices_.size()) < np) sorted_indices_.resize(np > 0 ? np : 1);
 
         cell_counts_.zero();
         num_active_cells_ = 0;
-        if (np == 0 || n_cells == 0) {
-            cell_start_.zero();
-            return;
-        }
-
+        if (np == 0 || n_cells == 0) { cell_start_.zero(); return; }
         ParticleSoAView pview = particles.view();
 
 #if TRANSPORT_HAS_CUDA
         GridView gview = view();
         constexpr int TPB = 256;
         const int p_blocks = (np + TPB - 1) / TPB;
-        detail::assign_and_count_cells_kernel<<<p_blocks, TPB>>>(pview, gview);
-        CUDA_CHECK(cudaGetLastError());
-
-        exclusive_scan_device(cell_counts_.data(), cell_start_.data(), n_cells);
-
         const int c_blocks = (n_cells + TPB - 1) / TPB;
-        detail::copy_int_array_kernel<<<c_blocks, TPB>>>(
-            cell_start_.data(), cell_write_offset_.data(), n_cells);
-        CUDA_CHECK(cudaGetLastError());
-
+        detail::assign_and_count_cells_kernel<<<p_blocks, TPB>>>(pview, gview);
+        exclusive_scan_device(cell_counts_.data(), cell_start_.data(), n_cells);
+        detail::copy_int_array_kernel<<<c_blocks, TPB>>>(cell_start_.data(), cell_write_offset_.data(), n_cells);
         detail::scatter_particles_kernel<<<p_blocks, TPB>>>(pview, gview);
-        CUDA_CHECK(cudaGetLastError());
-
         d_num_active_cells_.zero();
         detail::collect_active_cells_kernel<<<c_blocks, TPB>>>(
             cell_counts_.data(), n_cells, active_cells_.data(), d_num_active_cells_.data());
@@ -250,38 +192,23 @@ public:
             const int cid = detail::compute_cell_id(pview.x[i], pview.y[i], pview.z[i], cfg_);
             pview.cell_id[i] = cid;
             if (pview.collided[i] > 0) pview.collided[i] = 0;
-            if (cid >= 0) {
-                counts[cid] += 1;
-            }
+            if (cid >= 0) counts[cid] += 1;
         }
-
         int running = 0;
         for (int c = 0; c < n_cells; ++c) {
-            starts[c] = running;
-            offsets[c] = running;
+            starts[c] = offsets[c] = running;
             running += counts[c];
             if (counts[c] >= 2) act_cells[num_active_cells_++] = c;
         }
-
         for (int i = 0; i < np; ++i) {
-            const int cid = pview.cell_id[i];
-            if (cid >= 0) {
-                sorted[offsets[cid]++] = i;
-            }
+            if (pview.cell_id[i] >= 0) sorted[offsets[pview.cell_id[i]]++] = i;
         }
 #endif
     }
 
     GridView view() {
-        GridView gv;
-        gv.cfg = cfg_;
-        gv.cell_counts = cell_counts_.data();
-        gv.cell_start = cell_start_.data();
-        gv.cell_write_offset = cell_write_offset_.data();
-        gv.sorted_indices = sorted_indices_.data();
-        gv.active_cells = active_cells_.data();
-        gv.num_active_cells = num_active_cells_;
-        return gv;
+        return GridView{cfg_, cell_counts_.data(), cell_start_.data(), cell_write_offset_.data(),
+                        sorted_indices_.data(), active_cells_.data(), num_active_cells_};
     }
 
     int num_active_cells() const { return num_active_cells_; }
@@ -297,44 +224,25 @@ private:
             CUDA_CHECK(cudaGetLastError());
             return;
         }
-
-        detail::scan_blocks_kernel<<<l1_blocks, SCAN_BLOCK_SIZE>>>(
-            d_in, d_out, l1_sums_.data(), n);
-        CUDA_CHECK(cudaGetLastError());
-
+        detail::scan_blocks_kernel<<<l1_blocks, SCAN_BLOCK_SIZE>>>(d_in, d_out, l1_sums_.data(), n);
         const int l2_blocks = (l1_blocks + SCAN_BLOCK_SIZE - 1) / SCAN_BLOCK_SIZE;
         if (l2_blocks <= 1) {
-            detail::scan_blocks_kernel<<<1, SCAN_BLOCK_SIZE>>>(
-                l1_sums_.data(), l1_offsets_.data(), nullptr, l1_blocks);
-            CUDA_CHECK(cudaGetLastError());
+            detail::scan_blocks_kernel<<<1, SCAN_BLOCK_SIZE>>>(l1_sums_.data(), l1_offsets_.data(), nullptr, l1_blocks);
         } else {
-            detail::scan_blocks_kernel<<<l2_blocks, SCAN_BLOCK_SIZE>>>(
-                l1_sums_.data(), l1_offsets_.data(), l2_sums_.data(), l1_blocks);
-            CUDA_CHECK(cudaGetLastError());
-            detail::scan_blocks_kernel<<<1, SCAN_BLOCK_SIZE>>>(
-                l2_sums_.data(), l2_offsets_.data(), nullptr, l2_blocks);
-            CUDA_CHECK(cudaGetLastError());
-            detail::add_block_offsets_kernel<<<l2_blocks, SCAN_BLOCK_SIZE>>>(
-                l1_offsets_.data(), l2_offsets_.data(), l1_blocks);
-            CUDA_CHECK(cudaGetLastError());
+            detail::scan_blocks_kernel<<<l2_blocks, SCAN_BLOCK_SIZE>>>(l1_sums_.data(), l1_offsets_.data(), l2_sums_.data(), l1_blocks);
+            detail::scan_blocks_kernel<<<1, SCAN_BLOCK_SIZE>>>(l2_sums_.data(), l2_offsets_.data(), nullptr, l2_blocks);
+            detail::add_block_offsets_kernel<<<l2_blocks, SCAN_BLOCK_SIZE>>>(l1_offsets_.data(), l2_offsets_.data(), l1_blocks);
         }
-
-        detail::add_block_offsets_kernel<<<l1_blocks, SCAN_BLOCK_SIZE>>>(
-            d_out, l1_offsets_.data(), n);
+        detail::add_block_offsets_kernel<<<l1_blocks, SCAN_BLOCK_SIZE>>>(d_out, l1_offsets_.data(), n);
         CUDA_CHECK(cudaGetLastError());
     }
 #endif
 
     GridConfig cfg_;
-    DeviceBuffer<int> cell_counts_;
-    DeviceBuffer<int> cell_start_;
-    DeviceBuffer<int> cell_write_offset_;
-    DeviceBuffer<int> sorted_indices_;
-    DeviceBuffer<int> active_cells_;
-    DeviceBuffer<int> d_num_active_cells_;
+    DeviceBuffer<int> cell_counts_, cell_start_, cell_write_offset_, sorted_indices_;
+    DeviceBuffer<int> active_cells_, d_num_active_cells_;
     int num_active_cells_ = 0;
-    DeviceBuffer<int> l1_sums_, l1_offsets_;
-    DeviceBuffer<int> l2_sums_, l2_offsets_;
+    DeviceBuffer<int> l1_sums_, l1_offsets_, l2_sums_, l2_offsets_;
 };
 
 }  // namespace transport

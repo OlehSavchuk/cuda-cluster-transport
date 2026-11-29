@@ -3,8 +3,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <stdexcept>
+#include <new>
 #include <string>
+#include <utility>
 #include <vector>
 
 #if defined(__CUDACC__)
@@ -12,20 +13,14 @@
 #include <cuda_runtime.h>
 #define HD_INLINE __host__ __device__ __forceinline__
 #define HD_FUNC __host__ __device__ inline
-#define D_INLINE __device__ __forceinline__
-#define GLOBAL_KERNEL __global__
 #else
 #define TRANSPORT_HAS_CUDA 0
 #define HD_INLINE inline
 #define HD_FUNC inline
-#define D_INLINE inline
-#define GLOBAL_KERNEL inline
 #endif
 
 namespace transport {
 
-// Default to double precision for exact relativistic kinematics from keV nuclear
-// excitation scales up to multi-GeV heavy-ion energies.
 #if defined(TRANSPORT_SINGLE_PRECISION)
 using Real = float;
 #else
@@ -44,15 +39,11 @@ using Real = double;
         }                                                                                \
     } while (0)
 
-inline void device_synchronize() {
-    CUDA_CHECK(cudaDeviceSynchronize());
-}
+inline void device_synchronize() { CUDA_CHECK(cudaDeviceSynchronize()); }
 
 inline std::string backend_description() {
     int dev = 0;
-    if (cudaGetDevice(&dev) != cudaSuccess) {
-        return "CUDA (no active GPU detected)";
-    }
+    if (cudaGetDevice(&dev) != cudaSuccess) return "CUDA (no active GPU)";
     cudaDeviceProp prop{};
     CUDA_CHECK(cudaGetDeviceProperties(&prop, dev));
     char buf[256];
@@ -63,106 +54,80 @@ inline std::string backend_description() {
     return std::string(buf);
 }
 
-#else  // Host C++ fallback when compiled without nvcc (e.g. macOS local testing)
+#else
 
 #define CUDA_CHECK(expr) ((void)(expr))
 
 inline void device_synchronize() {}
 
 inline std::string backend_description() {
-    return (sizeof(Real) == 4)
-        ? "Host C++17 Fallback [FP32 float] (compile with nvcc on GPU for 12.7 TFLOPS FP32)"
-        : "Host C++17 Fallback [FP64 double] (compile with nvcc / -DUSE_CUDA=ON on GPU machine)";
+    return (sizeof(Real) == 4) ? "Host C++17 [FP32 float]" : "Host C++17 [FP64 double]";
 }
 
-// Host atomic helpers matching CUDA semantics for single/multi-threaded CPU execution
 template <typename T>
-inline T host_atomic_add(T* address, T val) {
+inline T host_atomic_add(T* addr, T val) {
 #if defined(__clang__) || defined(__GNUC__)
-    return __atomic_fetch_add(address, val, __ATOMIC_RELAXED);
+    return __atomic_fetch_add(addr, val, __ATOMIC_RELAXED);
 #else
-    T old = *address;
-    *address += val;
-    return old;
+    T old = *addr; *addr += val; return old;
 #endif
 }
 
-inline double host_atomic_add_double(double* address, double val) {
+template <typename F, typename UInt>
+inline F host_cas_add_fp(F* addr, F val) {
 #if defined(__clang__) || defined(__GNUC__)
-    unsigned long long* addr_ull = reinterpret_cast<unsigned long long*>(address);
-    unsigned long long old_ull = __atomic_load_n(addr_ull, __ATOMIC_RELAXED);
-    unsigned long long assumed;
+    auto* addr_u = reinterpret_cast<UInt*>(addr);
+    UInt old_u = __atomic_load_n(addr_u, __ATOMIC_RELAXED), assumed;
     do {
-        assumed = old_ull;
-        double old_d;
-        std::memcpy(&old_d, &assumed, sizeof(double));
-        double new_d = old_d + val;
-        unsigned long long new_ull;
-        std::memcpy(&new_ull, &new_d, sizeof(double));
-        old_ull = __sync_val_compare_and_swap(addr_ull, assumed, new_ull);
-    } while (assumed != old_ull);
-    double res;
-    std::memcpy(&res, &old_ull, sizeof(double));
+        assumed = old_u;
+        F old_v; std::memcpy(&old_v, &assumed, sizeof(F));
+        F new_v = old_v + val;
+        UInt new_u; std::memcpy(&new_u, &new_v, sizeof(F));
+        old_u = __sync_val_compare_and_swap(addr_u, assumed, new_u);
+    } while (assumed != old_u);
+    F res; std::memcpy(&res, &old_u, sizeof(F));
     return res;
 #else
-    double old = *address;
-    *address += val;
-    return old;
+    F old = *addr; *addr += val; return old;
 #endif
 }
 
-inline int host_atomic_cas(int* address, int compare, int val) {
+inline void host_atomic_max_double(double* addr, double val) {
 #if defined(__clang__) || defined(__GNUC__)
-    return __sync_val_compare_and_swap(address, compare, val);
-#else
-    int old = *address;
-    if (old == compare) *address = val;
-    return old;
-#endif
-}
-
-inline void host_atomic_max_double(double* address, double val) {
-#if defined(__clang__) || defined(__GNUC__)
-    unsigned long long* addr_ull = reinterpret_cast<unsigned long long*>(address);
-    unsigned long long old_ull = __atomic_load_n(addr_ull, __ATOMIC_RELAXED);
+    auto* addr_u = reinterpret_cast<unsigned long long*>(addr);
+    unsigned long long old_u = __atomic_load_n(addr_u, __ATOMIC_RELAXED);
     while (true) {
-        double old_d;
-        std::memcpy(&old_d, &old_ull, sizeof(double));
+        double old_d; std::memcpy(&old_d, &old_u, sizeof(double));
         if (old_d >= val) break;
-        unsigned long long new_ull;
-        std::memcpy(&new_ull, &val, sizeof(double));
-        unsigned long long prev = __sync_val_compare_and_swap(addr_ull, old_ull, new_ull);
-        if (prev == old_ull) break;
-        old_ull = prev;
+        unsigned long long new_u; std::memcpy(&new_u, &val, sizeof(double));
+        unsigned long long prev = __sync_val_compare_and_swap(addr_u, old_u, new_u);
+        if (prev == old_u) break;
+        old_u = prev;
     }
 #else
-    if (val > *address) *address = val;
+    if (val > *addr) *addr = val;
 #endif
 }
 
 #endif  // TRANSPORT_HAS_CUDA
 
-// Portable atomic wrappers usable inside __device__ and host fallback code
 HD_INLINE int portable_atomic_add_int(int* addr, int val) {
 #if defined(__CUDA_ARCH__)
     return atomicAdd(addr, val);
 #elif !TRANSPORT_HAS_CUDA
     return host_atomic_add(addr, val);
 #else
-    *addr += val;
-    return *addr - val;
+    int old = *addr; *addr += val; return old;
 #endif
 }
 
-HD_INLINE unsigned long long portable_atomic_add_ull(unsigned long long* addr,
-                                                     unsigned long long val) {
+HD_INLINE unsigned long long portable_atomic_add_ull(unsigned long long* addr, unsigned long long val) {
 #if defined(__CUDA_ARCH__)
     return atomicAdd(addr, val);
 #elif !TRANSPORT_HAS_CUDA
     return host_atomic_add(addr, val);
 #else
-    *addr += val;
-    return *addr - val;
+    unsigned long long old = *addr; *addr += val; return old;
 #endif
 }
 
@@ -171,47 +136,28 @@ HD_INLINE double portable_atomic_add_double(double* addr, double val) {
 #if __CUDA_ARCH__ >= 600
     return atomicAdd(addr, val);
 #else
-    unsigned long long int* address_as_ull = reinterpret_cast<unsigned long long int*>(addr);
-    unsigned long long int old = *address_as_ull, assumed;
+    auto* u = reinterpret_cast<unsigned long long*>(addr);
+    unsigned long long old = *u, assumed;
     do {
         assumed = old;
-        old = atomicCAS(address_as_ull, assumed,
-                        __double_as_longlong(val + __longlong_as_double(assumed)));
+        old = atomicCAS(u, assumed, __double_as_longlong(val + __longlong_as_double(assumed)));
     } while (assumed != old);
     return __longlong_as_double(old);
 #endif
 #elif !TRANSPORT_HAS_CUDA
-    return host_atomic_add_double(addr, val);
+    return host_cas_add_fp<double, unsigned long long>(addr, val);
 #else
-    double old = *addr;
-    *addr += val;
-    return old;
+    double old = *addr; *addr += val; return old;
 #endif
 }
 
 HD_INLINE float portable_atomic_add_float(float* addr, float val) {
 #if defined(__CUDA_ARCH__)
     return atomicAdd(addr, val);
-#elif !TRANSPORT_HAS_CUDA && (defined(__clang__) || defined(__GNUC__))
-    unsigned int* addr_u = reinterpret_cast<unsigned int*>(addr);
-    unsigned int old_u = __atomic_load_n(addr_u, __ATOMIC_RELAXED);
-    unsigned int assumed;
-    do {
-        assumed = old_u;
-        float old_f;
-        std::memcpy(&old_f, &assumed, sizeof(float));
-        float new_f = old_f + val;
-        unsigned int new_u;
-        std::memcpy(&new_u, &new_f, sizeof(float));
-        old_u = __sync_val_compare_and_swap(addr_u, assumed, new_u);
-    } while (assumed != old_u);
-    float res;
-    std::memcpy(&res, &old_u, sizeof(float));
-    return res;
+#elif !TRANSPORT_HAS_CUDA
+    return host_cas_add_fp<float, unsigned int>(addr, val);
 #else
-    float old = *addr;
-    *addr += val;
-    return old;
+    float old = *addr; *addr += val; return old;
 #endif
 }
 
@@ -223,25 +169,13 @@ HD_INLINE Real portable_atomic_add_real(Real* addr, Real val) {
 #endif
 }
 
-HD_INLINE int portable_atomic_cas_int(int* addr, int compare, int val) {
-#if defined(__CUDA_ARCH__)
-    return atomicCAS(addr, compare, val);
-#elif !TRANSPORT_HAS_CUDA
-    return host_atomic_cas(addr, compare, val);
-#else
-    int old = *addr;
-    if (old == compare) *addr = val;
-    return old;
-#endif
-}
-
 HD_INLINE void portable_atomic_max_double(double* addr, double val) {
 #if defined(__CUDA_ARCH__)
-    unsigned long long int* address_as_ull = reinterpret_cast<unsigned long long int*>(addr);
-    unsigned long long int old = *address_as_ull;
+    auto* u = reinterpret_cast<unsigned long long*>(addr);
+    unsigned long long old = *u;
     while (__longlong_as_double(old) < val) {
-        unsigned long long int assumed = old;
-        old = atomicCAS(address_as_ull, assumed, __double_as_longlong(val));
+        unsigned long long assumed = old;
+        old = atomicCAS(u, assumed, __double_as_longlong(val));
         if (old == assumed) break;
     }
 #elif !TRANSPORT_HAS_CUDA
@@ -251,35 +185,27 @@ HD_INLINE void portable_atomic_max_double(double* addr, double val) {
 #endif
 }
 
-// RAII buffer managing GPU device memory (or host memory in CPU fallback mode)
 template <typename T>
 class DeviceBuffer {
 public:
     DeviceBuffer() = default;
-
     explicit DeviceBuffer(std::size_t count) { resize(count); }
-
     ~DeviceBuffer() { release(); }
 
     DeviceBuffer(const DeviceBuffer&) = delete;
     DeviceBuffer& operator=(const DeviceBuffer&) = delete;
 
-    DeviceBuffer(DeviceBuffer&& other) noexcept
-        : ptr_(other.ptr_), size_(other.size_), capacity_(other.capacity_) {
-        other.ptr_ = nullptr;
-        other.size_ = 0;
-        other.capacity_ = 0;
-    }
+    DeviceBuffer(DeviceBuffer&& o) noexcept
+        : ptr_(std::exchange(o.ptr_, nullptr)),
+          size_(std::exchange(o.size_, 0)),
+          capacity_(std::exchange(o.capacity_, 0)) {}
 
-    DeviceBuffer& operator=(DeviceBuffer&& other) noexcept {
-        if (this != &other) {
+    DeviceBuffer& operator=(DeviceBuffer&& o) noexcept {
+        if (this != &o) {
             release();
-            ptr_ = other.ptr_;
-            size_ = other.size_;
-            capacity_ = other.capacity_;
-            other.ptr_ = nullptr;
-            other.size_ = 0;
-            other.capacity_ = 0;
+            ptr_ = std::exchange(o.ptr_, nullptr);
+            size_ = std::exchange(o.size_, 0);
+            capacity_ = std::exchange(o.capacity_, 0);
         }
         return *this;
     }
@@ -317,9 +243,7 @@ public:
 #endif
     }
 
-    void copy_from_host(const std::vector<T>& src) {
-        copy_from_host(src.data(), src.size());
-    }
+    void copy_from_host(const std::vector<T>& src) { copy_from_host(src.data(), src.size()); }
 
     void copy_to_host(T* dst, std::size_t count) const {
         if (count == 0) return;
@@ -336,10 +260,10 @@ public:
         return out;
     }
 
-    void swap(DeviceBuffer& other) noexcept {
-        T* tp = ptr_; ptr_ = other.ptr_; other.ptr_ = tp;
-        std::size_t ts = size_; size_ = other.size_; other.size_ = ts;
-        std::size_t tc = capacity_; capacity_ = other.capacity_; other.capacity_ = tc;
+    void swap(DeviceBuffer& o) noexcept {
+        std::swap(ptr_, o.ptr_);
+        std::swap(size_, o.size_);
+        std::swap(capacity_, o.capacity_);
     }
 
     T* data() { return ptr_; }
@@ -348,16 +272,13 @@ public:
 
 private:
     void release() {
-        if (ptr_) {
+        if (!ptr_) return;
 #if TRANSPORT_HAS_CUDA
-            cudaFree(ptr_);
+        cudaFree(ptr_);
 #else
-            std::free(ptr_);
+        std::free(ptr_);
 #endif
-            ptr_ = nullptr;
-            size_ = 0;
-            capacity_ = 0;
-        }
+        ptr_ = nullptr; size_ = 0; capacity_ = 0;
     }
 
     T* ptr_ = nullptr;
