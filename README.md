@@ -5,9 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
-> **Disclaimer:** This codebase is a **Gemini 4 Carbon** product (thanks Google!) and **requires independent testing and physics validation** before production or publication use. What it *does* demonstrate is that **hundreds-fold GPU speed-ups** over single-core CPU heavy-ion transport — scaling cleanly on a single consumer **12 GB RTX 3060** from **`394 × 1,000 = 394,000` test particles (`10.6 s`, `~208×` vs. equivalent `N_test = 80` single-core CPU ensemble runs / `28.2×` vs. a single-process $O(N_{\text{test}})$ CPU run)** to **`394 × 5,000 = 1.97M` particles (`28.7 s`, `~328×` / `31.2×`)** and all the way up to **`394 × 100,000 = 39.4M` test particles (`6.5 min` vs. `~52 hours` ensemble / `~4.4 hours` single-process on 1 CPU core, `~486×` / `~41×`)** with full Skyrme+MD potentials, 3D Poisson Coulomb, 6D Pauli blocking, $\Delta/\pi$ reactions, and $A \le 6$ Grand-Canonical HCGF freeze-out — are readily achievable.
+> **Disclaimer & AI-Built Physics Playground:** This codebase is a **Gemini 4 Carbon** product (thanks Google!) and **requires independent testing and physics validation** before production or publication use. At the same time, it is remarkable that with AI we can interactively build, debug, and play with such an advanced, self-contained CUDA C++17 heavy-ion laboratory on a single desktop GPU — uniting **both Grid Vlasov–BUU and Batched Ensemble QMD**, momentum-dependent Skyrme + Coulomb interactions, 6D Pauli blocking, 58 hadronic & nuclear species ($A \le 6$), and an exact **4D Cornelius Cooper–Frye** hypersurface particlizer, turning multi-day single-core CPU campaigns into two-minute interactive experiments.
 
-## GPU vs. Single-Core CPU Performance Scaling (`RTX 3060 12 GB`, Native `FP32`)
+## GPU vs. Single-Core CPU Performance Scaling (`RTX 3060 12 GB` vs. `Ryzen 5 5600X 1-Core`, Native `FP32`)
+
+### 1. Grid Vlasov–BUU + Discrete Eckart HCGF Freeze-Out (`--mode hic`)
 
 220-step central $\text{Au}+\text{Au}$ @ $1.2\,A\;\text{GeV}$ ($68^3$ lattice, `SM` Skyrme + Momentum-Dependent mean field, 3D Poisson Coulomb, 6D Pauli blocking, $\Delta/\pi$ reactions, and $A \le 6$ Grand-Canonical HCGF freeze-out):
 
@@ -23,6 +25,21 @@
 | **`100,000`** | **`39,400,000`** | `1` | **`387.71 s`** (`6.5 min`) | `~188,250 s` (`52.3 h`) | **`~486×`** | `~15,890 s` (`4.4 h`) | **`~41.0×`** |
 
 *Note: Single-core CPU baselines up to $N_{\text{test}} = 5{,}000$ were measured directly with `taskset -c 0` (`FP32` host build). In a single-process Bird/BAMPS `DisjointPairs` CPU run, the $68^3$ 3D Poisson/Skyrme grid cost (`~140.5 s`) is amortized once across all $N_{\text{test}}$ particles plus an out-of-L3-cache particle slope of `~0.158 s` per $N_{\text{test}}$; against standard $O(N_{\text{test}}^2)$ full-ensemble `AllPairs` BUU, the GPU speed-up exceeds $1{,}000\times$ above $N_{\text{test}} = 5{,}000$.*
+
+### 2. Batched GPU Ensemble QMD + 4D Cornelius Cooper–Frye (`--mode qmd --fo-surface cooper-frye`)
+
+220-step central $\text{Au}+\text{Au}$ @ $1.2\,A\;\text{GeV}$ (`1 CUDA block = 1 QMD event` in shared memory, `SM` Skyrme + Lorentzian MDI + exact $\text{erf}(r/\sqrt{4L})/r$ Gaussian Coulomb, Warp-0 in-medium pair root-finding, 6D Wigner Pauli blocking, $\Delta/\pi$ reactions, on-GPU 24-field $68^3$ `HCGF` $T_B^{\mu\nu}$ coarse-graining, and $10\times$-oversampled 4D Cornelius Cooper–Frye $A \le 6$ particlization):
+
+| QMD Events $M_{\text{ev}}$ | Initial Wavepackets ($394 \times M_{\text{ev}}$) | **RTX 3060 GPU** (Pure QMD) | **1 CPU Core** (Pure QMD, `4.00 s/ev`) | **QMD Kernel Speed-Up** | **RTX 3060 GPU** (QMD + 4D CF $10\times$) | **1 CPU Core** (Single-Process / `25`-ev Jobs) | **End-to-End Speed-Up** |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `10` | `3,940` | **`1.11 s`** (`111 ms/ev`) | `40.3 s` | **`36.3×`** | **`19.0 s`** | `152.6 s` | **`8.0×`** |
+| `100` | `39,400` | **`2.80 s`** (`28.0 ms/ev`) | `~400 s` (`6.7 min`) | **`~143×`** | **`15.3 s`** | `~672 s` / `~954 s` | **`~44×` / `~62×`** |
+| `500` | `197,000` | **`12.17 s`** (`24.3 ms/ev`) | `~2,000 s` (`33.3 min`) | **`~164×`** | **`17.8 s`** | `~2,980 s` / `~4,771 s` | **`~168×` / `~269×`** |
+| `1,000` | `394,000` | **`23.44 s`** (`23.4 ms/ev`) | `~4,000 s` (`1.11 h`) | **`~171×`** | **`27.9 s`** | `~5,865 s` / `~9,543 s` | **`~210×` / `~342×`** |
+| `5,000` | `1,970,000` | **`111.44 s`** (`22.3 ms/ev`) | `~20,000 s` (`5.56 h`) | **`~179×`** | **`121.6 s`** (`2.0 min`) | `~28,945 s` (`8.0 h`) / `13.3 h` | **`~238×` / `~392×`** |
+| **`10,000`** | **`3,940,000`** | **`224.79 s`** (`22.5 ms/ev`) | `~40,000 s` (`11.1 h`) | **`~178×`** | **`240.0 s`** (`4.0 min`) | `~57,795 s` (`16.1 h`) / `26.5 h` | **`~241×` / `~398×`** |
+
+*Note: Single-core CPU QMD baselines (`taskset -c 0`, `AMD Ryzen 5 5600X`, `g++ -O3 FP32`) were measured directly at $M_{\text{ev}} = 2, 10, 25$ (`8.03 s`, `40.26 s`, `99.52 s` pure QMD = exact `4.00 s/event`; `43.5 s`, `152.6 s`, `238.6 s` with 4D Cornelius Cooper–Frye). Because each QMD event has $O(A^2)$ pairwise Skyrme + Lorentzian MDI + $\text{erf}$ Coulomb interactions that fit entirely inside per-SM shared memory on the GPU (`22.3 ms/event`), while GPU `HCGF` $T_B^{\mu\nu}$ deposition over `2M–4M` wavepackets adds only `~10–15 s` total, a `5,000`-event FOPI centrality point finishes in **`2.0 minutes`** on one consumer GPU instead of **`8–13 hours`** on a single CPU core.*
 
 ---
 
