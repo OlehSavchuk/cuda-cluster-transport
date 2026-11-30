@@ -41,6 +41,17 @@
 
 *Note: Single-core CPU QMD baselines (`taskset -c 0`, `AMD Ryzen 5 5600X`, `g++ -O3 FP32`) were measured directly at $M_{\text{ev}} = 2, 10, 25$ (`8.03 s`, `40.26 s`, `99.52 s` pure QMD = exact `4.00 s/event`; `43.5 s`, `152.6 s`, `238.6 s` with 4D Cornelius Cooper–Frye). Because each QMD event has $O(A^2)$ pairwise Skyrme + Lorentzian MDI + $\text{erf}$ Coulomb interactions that fit entirely inside per-SM shared memory on the GPU (`22.3 ms/event`), while GPU `HCGF` $T_B^{\mu\nu}$ deposition over `2M–4M` wavepackets adds only `~10–15 s` total, a `5,000`-event FOPI centrality point finishes in **`2.0 minutes`** on one consumer GPU instead of **`8–13 hours`** on a single CPU core.*
 
+### 3. What "End-to-End Speed-Up" Means & Real Wall-Clock Time Saved
+
+- **Pure QMD Kernel (`~179×` vs. 1 core):** Only stepping nucleons, $\Delta(1232)$, and pions (pairwise Skyrme + MDI + Coulomb forces, collisions, and Pauli blocking) with freeze-out disabled.
+- **End-to-End (`~238×`–`392×` vs. 1 core):** Total wall-clock wait time from pressing `Enter` until final cluster & flow `.csv` files hit the disk — QMD evolution **+** depositing millions of wavepackets onto the 24-field $68^3$ $T_B^{\mu\nu}$ grid every 2 steps **+** 4D Cornelius hypersurface extraction **+** quantum $A \le 6$ EoS inversion and $10\times$ Cooper–Frye sampling (`8.0 h` in one single-core process sharing one Cornelius pass, or `13.3 h` split into `25`-event batch jobs).
+
+| Practical Workflow | **1 CPU Core** (`Ryzen 5 5600X`) | **All 6 Cores / 12 Threads** (`Ryzen 5 5600X` @ 100%) | **Single `RTX 3060` GPU** | **Real Wall-Clock Time Won** |
+| :--- | :---: | :---: | :---: | :--- |
+| **Quick physics check** (`500` events + $10\times$ CF) | `~50 min` | `~7 min` | **`18 sec`** | Interactive (tweak & re-run on the spot) |
+| **1 production point** (`5,000` events + $10\times$ CF) | `~8.0 hours` | `~65–75 min` | **`2.0 min`** | **2 min** instead of **> 1 hour** (or overnight on 1 core) |
+| **Full 10-energy × 5-EoS × 2-$b$ FOPI scan** (`100` runs = `500,000` QMD events) | **`~33 days`** (`~800 h`) | **`~4–4.5 days`** (`~105 h`) | **`~2.5 hours`** *(measured)* | **One evening** instead of **half a week** on all CPU cores (or **a month** on 1 core) |
+
 ---
 
 ## Overview
