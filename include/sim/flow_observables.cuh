@@ -81,7 +81,7 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
     const double y0_norm = (y_cm_beam > 1.0e-6) ? y_cm_beam : 0.35723;
     const double u_proj = std::sinh(y0_norm);
 
-    constexpr int N_CAT = 12, N_YBINS = 18, N_UBINS = 14;
+    constexpr int N_CAT = 12, N_YBINS = 18, N_UBINS = 21;
     const char* cat_names[N_CAT] = {"p", "n", "d", "t", "3He", "A3", "4He", "pi-", "pi0", "pi+", "6He", "6Li"};
     constexpr double Y0_MIN = -1.44, Y0_MAX = 1.44, UT0_MIN = 0.0, UT0_MAX = 2.10;
     const double dy0 = (Y0_MAX - Y0_MIN) / N_YBINS;
@@ -99,7 +99,7 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
 
     std::vector<double> cnt(N_CAT * N_YBINS, 0.0);
     std::vector<RapAcc> acc_all(N_CAT * N_YBINS), acc_u8(N_CAT * N_YBINS), acc_u4(N_CAT * N_YBINS);
-    std::vector<RapAcc> acc_ut(N_CAT * N_UBINS);
+    std::vector<RapAcc> acc_ut(N_CAT * N_UBINS), acc_ut_v1(N_CAT * N_UBINS);
     double mid_v2_sum[N_CAT] = {}, mid_v2_cnt[N_CAT] = {}, mid_v2_w2[N_CAT] = {}, tot_yield[N_CAT] = {};
 
     auto add_to_cat = [&](int cat, int yb, double y0, double pt, double ut0, double px, double py, double w_fo) {
@@ -115,10 +115,15 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
                 if (ut0 > 0.4) acc_u4[k].add(c1, c2, w_fo);
             }
         }
-        if (std::fabs(y0) < 0.4 && pt > 1.0e-5) {
+        if (pt > 1.0e-5) {
             const int ub = static_cast<int>(std::floor((ut0 - UT0_MIN) / dut0));
-            if (ub >= 0 && ub < N_UBINS) acc_ut[cat * N_UBINS + ub].add(0.0, c2, w_fo);
-            if (ut0 > 0.8) { mid_v2_sum[cat] += w_fo * c2; mid_v2_cnt[cat] += w_fo; mid_v2_w2[cat] += w_fo * w_fo; }
+            const double ay0 = std::fabs(y0);
+            if (ay0 < 0.4) {
+                if (ub >= 0 && ub < N_UBINS) acc_ut[cat * N_UBINS + ub].add(0.0, c2, w_fo);
+                if (ut0 > 0.8) { mid_v2_sum[cat] += w_fo * c2; mid_v2_cnt[cat] += w_fo; mid_v2_w2[cat] += w_fo * w_fo; }
+            } else if (ay0 < 0.8 && ub >= 0 && ub < N_UBINS) {
+                acc_ut_v1[cat * N_UBINS + ub].add((y0 >= 0.0) ? c1 : -c1, 0.0, w_fo);
+            }
         }
     };
 
@@ -183,12 +188,15 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
     }
 
     std::ofstream fu(flow_csv_path + ".ut0.csv");
-    fu << "species,bin,ut0,v2,v2_err,n_stat\n";
+    fu << "species,bin,ut0,v1,v1_err,n_v1,v2,v2_err,n_stat\n";
     for (int c = 0; c < N_CAT; ++c) {
         for (int b = 0; b < N_UBINS; ++b) {
+            double m1, e1, d3, d4, n_u1;
             double d1, d2, mv, ev, n_u;
+            eval_stat(acc_ut_v1[c * N_UBINS + b], m1, e1, d3, d4, n_u1);
             eval_stat(acc_ut[c * N_UBINS + b], d1, d2, mv, ev, n_u);
             fu << cat_names[c] << "," << b << "," << UT0_MIN + (b + 0.5) * dut0 << ","
+               << m1 << "," << e1 << "," << n_u1 << ","
                << mv << "," << ev << "," << n_u << "\n";
         }
     }

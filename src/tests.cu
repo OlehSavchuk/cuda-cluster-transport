@@ -15,6 +15,7 @@
 #include "physics/mean_field.cuh"
 #include "physics/resonances.cuh"
 #include "physics/species.cuh"
+#include "sim/cooper_frye_hypersurface.cuh"
 #include "sim/flow_observables.cuh"
 #include "sim/freezeout_clusters.cuh"
 #include "sim/grid.cuh"
@@ -23,6 +24,7 @@
 #include "sim/init_conditions.cuh"
 #include "sim/observables.cuh"
 #include "sim/particles.cuh"
+#include "sim/qmd_ensemble.cuh"
 #include "sim/stepper.cuh"
 
 namespace {
@@ -1279,6 +1281,268 @@ void test_freezeout_oversampling_and_backflow_remelt() {
                 clz2.thinned_oversamples(), active_dense_b);
 }
 
+void test_cooper_frye_4d_hypersurface_and_flux() {
+    // 1. Uniform cooling periodic box: verify 24-simplex 4D Kuhn triangulation recovers exact dSigma_0 == V and dSigma_i == 0
+    const GridConfig pbox = make_cube_grid(6, 0.0, 12.0, BoundaryMode::PeriodicBox);
+    FreezeoutConfig fc{};
+    fc.mode = ClusterMode::FreezeoutThermal;
+    fc.sampling = FreezeoutSampling::GrandCanonical;
+    fc.n_fr_fm3 = 0.020;
+
+    auto make_uniform_slice = [&](double nb_val) {
+        HcgfGridSnapshot s{};
+        const int nc = pbox.num_cells();
+        for (auto& f : s.fields) f.assign(nc, 0.0f);
+        for (auto& pk : s.pkin_eckart) pk.assign(nc, 0.0002f);
+        for (int c = 0; c < nc; ++c) {
+            s.fields[20][c] = static_cast<float>(nb_val);
+            s.fields[10][c] = static_cast<float>(nb_val);
+            s.fields[14][c] = static_cast<float>(0.40 * nb_val);
+            const float eps = static_cast<float>(nb_val * (phys::MASS_NUCLEON_AVG + 0.010));
+            s.fields[0][c] = eps;
+            s.fields[18][c] = eps;
+        }
+        return s;
+    };
+
+    CooperFryeHypersurface cf_flat(fc, pbox);
+    cf_flat.push_slice(0, 0.0, make_uniform_slice(0.040), true);
+    cf_flat.push_slice(1, 1.0, make_uniform_slice(0.000), true);
+    double ds0 = 0.0, dsx = 0.0, dsy = 0.0, dsz = 0.0;
+    for (const auto& el : cf_flat.elements()) {
+        ds0 += el.dSigma[0]; dsx += std::fabs(el.dSigma[1]); dsy += std::fabs(el.dSigma[2]); dsz += std::fabs(el.dSigma[3]);
+    }
+    TEST_ASSERT(std::fabs(ds0 - 1728.0) < 1.0e-9 && (dsx + dsy + dsz) < 1.0e-12,
+                "4D Kuhn hypercube marching failed exact constant-time hypersurface volume");
+
+    // 2. 3+1D radially expanding relativistic Hubble fireball: verify spatial+temporal dSigma_mu, Gauss baryon flux & Cooper-Frye sampling
+    const GridConfig fgrid = make_cube_grid(32, -16.0, 16.0, BoundaryMode::OpenExpanding);
+    const int nc = fgrid.num_cells();
+    const double dV = fgrid.cell_volume_fm3();
+    constexpr double B_TOT = 200.0, YP = 0.40, R0 = 3.2, VS = 0.20;
+
+    auto make_hubble_slice = [&](double t) {
+        HcgfGridSnapshot s{};
+        for (auto& f : s.fields) f.assign(nc, 0.0f);
+        for (auto& pk : s.pkin_eckart) pk.assign(nc, 0.0f);
+        const double R = R0 + VS * t;
+        const double norm = B_TOT / std::pow(2.0 * phys::PI * R * R, 1.5);
+        for (int iz = 0; iz < fgrid.nz; ++iz) {
+            const double z = fgrid.zmin + (iz + 0.5) * fgrid.dz();
+            for (int iy = 0; iy < fgrid.ny; ++iy) {
+                const double y = fgrid.ymin + (iy + 0.5) * fgrid.dy();
+                for (int ix = 0; ix < fgrid.nx; ++ix) {
+                    const double x = fgrid.xmin + (ix + 0.5) * fgrid.dx();
+                    const int c = ix + fgrid.nx * (iy + fgrid.ny * iz);
+                    const double r = std::sqrt(x * x + y * y + z * z);
+                    const double vmag = std::min(0.92, (VS / R) * r);
+                    const double vx = (r > 1.0e-9) ? (vmag * x / r) : 0.0;
+                    const double vy = (r > 1.0e-9) ? (vmag * y / r) : 0.0;
+                    const double vz = (r > 1.0e-9) ? (vmag * z / r) : 0.0;
+                    const double u0 = 1.0 / std::sqrt(1.0 - vmag * vmag);
+                    const double ux = u0 * vx, uy = u0 * vy, uz = u0 * vz;
+
+                    const double rho_lab = norm * std::exp(-(r * r) / (2.0 * R * R));
+                    const double nb = rho_lab / u0;
+                    const double eps = nb * (phys::MASS_NUCLEON_AVG + 0.008);
+                    const double P = nb * 0.0055;
+                    const double w = eps + P;
+
+                    s.fields[10][c] = static_cast<float>(rho_lab);
+                    s.fields[11][c] = static_cast<float>(rho_lab * vx);
+                    s.fields[12][c] = static_cast<float>(rho_lab * vy);
+                    s.fields[13][c] = static_cast<float>(rho_lab * vz);
+                    s.fields[14][c] = static_cast<float>(YP * rho_lab);
+                    s.fields[15][c] = static_cast<float>(YP * rho_lab * vx);
+                    s.fields[16][c] = static_cast<float>(YP * rho_lab * vy);
+                    s.fields[17][c] = static_cast<float>(YP * rho_lab * vz);
+
+                    s.fields[0][c] = static_cast<float>(w * u0 * u0 - P);
+                    s.fields[1][c] = static_cast<float>(w * u0 * ux);
+                    s.fields[2][c] = static_cast<float>(w * u0 * uy);
+                    s.fields[3][c] = static_cast<float>(w * u0 * uz);
+                    s.fields[4][c] = static_cast<float>(w * ux * ux + P);
+                    s.fields[5][c] = static_cast<float>(w * ux * uy);
+                    s.fields[6][c] = static_cast<float>(w * ux * uz);
+                    s.fields[7][c] = static_cast<float>(w * uy * uy + P);
+                    s.fields[8][c] = static_cast<float>(w * uy * uz);
+                    s.fields[9][c] = static_cast<float>(w * uz * uz + P);
+
+                    s.fields[18][c] = static_cast<float>(eps);
+                    s.fields[19][c] = static_cast<float>(P);
+                    s.fields[20][c] = static_cast<float>(nb);
+                    s.fields[21][c] = static_cast<float>(vx);
+                    s.fields[22][c] = static_cast<float>(vy);
+                    s.fields[23][c] = static_cast<float>(vz);
+                    s.pkin_eckart[0][c] = s.pkin_eckart[3][c] = s.pkin_eckart[5][c] = static_cast<float>(P);
+                }
+            }
+        }
+        return s;
+    };
+
+    const HcgfGridSnapshot s_init = make_hubble_slice(0.0);
+    double b_core0 = 0.0;
+    for (int c = 0; c < nc; ++c) {
+        if (s_init.fields[20][c] >= fc.n_fr_fm3) b_core0 += s_init.fields[10][c] * dV;
+    }
+
+    fc.oversample_factor = 20;
+    CooperFryeHypersurface cf_hub(fc, fgrid);
+    cf_hub.push_slice(0, 0.0, s_init, true);
+    for (int step = 1; step <= 36; ++step) {
+        const double t = step * 0.60;
+        const HcgfGridSnapshot s_t = make_hubble_slice(t);
+        cf_hub.push_slice(step, t, s_t, true);
+        if (step == 36) cf_hub.finalize_cap(step, t, s_t);
+    }
+
+    double sum_abs_ds0 = 0.0, sum_abs_dsv = 0.0;
+    for (const auto& el : cf_hub.elements()) {
+        sum_abs_ds0 += std::fabs(el.dSigma[0]);
+        sum_abs_dsv += std::sqrt(el.dSigma[1] * el.dSigma[1] + el.dSigma[2] * el.dSigma[2] + el.dSigma[3] * el.dSigma[3]);
+    }
+    const double b_flux = cf_hub.total_baryon_flux();
+    TEST_ASSERT(cf_hub.num_elements() > 400 && sum_abs_dsv > 0.25 * sum_abs_ds0,
+                "Expected non-trivial 3+1D space+time hypersurface normals in expanding fireball");
+    TEST_ASSERT(std::fabs(b_flux - b_core0) / b_core0 < 0.04,
+                "4D Gauss baryon flux int J_B.dSigma deviated from initial core baryon number");
+
+    constexpr int N_EV = 25;
+    const auto sampled = decay_all_unstable_for_detection(cf_hub.sample_particles(N_EV, 202611ULL), 202611ULL);
+    double b_samp = 0.0, q_samp = 0.0, pr_sum = 0.0, n_cl = 0.0;
+    for (const auto& hp : sampled) {
+        const double w = 1.0 / (N_EV * fc.oversample_factor);
+        const SpeciesInfo sp = get_species_info(hp.species);
+        b_samp += w * sp.baryon_num;
+        q_samp += w * sp.charge;
+        if (sp.baryon_num >= 2) n_cl += w;
+        const double r = std::sqrt(hp.x * hp.x + hp.y * hp.y + hp.z * hp.z);
+        if (r > 0.5) pr_sum += w * (hp.x * hp.px + hp.y * hp.py + hp.z * hp.pz) / r;
+    }
+    TEST_ASSERT(std::fabs(b_samp - b_flux) / b_flux < 0.04 && std::fabs(q_samp - YP * b_flux) / (YP * b_flux) < 0.05,
+                "Cooper-Frye Poisson-thinning sampler violated <B> or <Q> flux");
+    TEST_ASSERT(n_cl > 15.0 && pr_sum > 10.0, "Expected radial collective push and abundant A>=2 clusters from Cooper-Frye");
+    std::printf("[PASS] test_cooper_frye_4d_hypersurface_and_flux (els=%d, |dS_vec|/|dS0|=%.2f, B_flux=%.1f/%.1f, <B>=%.1f, cl=%.1f)\n",
+                cf_hub.num_elements(), sum_abs_dsv / sum_abs_ds0, b_flux, b_core0, b_samp, n_cl);
+}
+
+void test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye() {
+    // 1. Verify QMD double-Fermi-sphere EoS calibration hits saturation across all 4 nuclear EoS presets
+    for (EOSPreset pset : {EOSPreset::SkyrmeSoft, EOSPreset::SkyrmeStiff, EOSPreset::MDSoft, EOSPreset::MDStiff}) {
+        const QmdEosParams qp = make_qmd_eos_params(pset, false);
+        constexpr double h = 1.0e-4;
+        const double e0 = qmd_cold_eos_energy_per_nucleon_gev(1.0, qp);
+        const double ep = qmd_cold_eos_energy_per_nucleon_gev(1.0 + h, qp);
+        const double em = qmd_cold_eos_energy_per_nucleon_gev(1.0 - h, qp);
+        const double de = (ep - em) / (2.0 * h);
+        const double K0_num = 9.0 * ((ep - 2.0 * e0 + em) / (h * h)) * 1.0e3;
+        TEST_ASSERT(std::fabs(e0 * 1.0e3 - (-16.0)) < 1.0e-4 && std::fabs(de) < 1.0e-6 && std::fabs(K0_num - qp.K0_mev) < 0.05,
+                    "QMD EoS saturation E/A, pressure, or K_0 mismatch");
+    }
+
+    // 2. Verify 6D Wigner-overlap Pauli blocking inside cold QMD 197Au nuclei
+    const GridConfig g_cold = make_cube_grid(20, -20.0, 20.0, BoundaryMode::OpenExpanding);
+    auto run_cold_qmd = [&](bool pauli_on, unsigned long long& el_out, unsigned long long& blk_out) {
+        QmdConfig qc{};
+        qc.n_events = 8; qc.dt_fm = 0.25; qc.collision_substeps = 2; qc.pauli_blocking = pauli_on;
+        ReactionConfig rc{}; rc.enable_inelastic_2to2 = rc.enable_resonance_2to1_and_decays = rc.enable_nuclear_clusters = false;
+        QmdEnsemble qmd(qc, make_qmd_eos_params(EOSPreset::None, false), CrossSectionConfig{}, rc, g_cold);
+        double y_d = 0.0;
+        qmd.init_heavy_ion(197, 79, 0.02, 0.0, y_d);
+        auto all_p = qmd.download_all();
+        std::vector<std::vector<HostParticle>> single_au(qc.n_events);
+        for (int e = 0; e < qc.n_events; ++e) {
+            double cx = 0.0, cy = 0.0, cz = 0.0;
+            for (int i = 0; i < 197; ++i) {
+                HostParticle hp = all_p[e * 394 + i];
+                hp.collided = 0;
+                cx += hp.x / 197.0; cy += hp.y / 197.0; cz += hp.z / 197.0;
+                single_au[e].push_back(hp);
+            }
+            for (auto& hp : single_au[e]) { hp.x -= cx; hp.y -= cy; hp.z -= cz; }
+        }
+        qmd.upload_event_lists(single_au);
+        for (int s = 0; s < 8; ++s) qmd.step();
+        const StepStats st = qmd.read_stats();
+        el_out = st.collisions_elastic; blk_out = st.pauli_blocked;
+    };
+    unsigned long long el_off = 0, blk_off = 0, el_on = 0, blk_on = 0;
+    run_cold_qmd(false, el_off, blk_off);
+    run_cold_qmd(true,  el_on,  blk_on);
+    TEST_ASSERT(el_off > 80 && el_on < 0.30 * el_off && blk_on > 2 * el_on,
+                "6D Wigner-overlap Pauli blocking failed to suppress cold intra-nuclear QMD collisions");
+
+    // 3. Batched Ensemble Au+Au @ 400 A MeV QMD (MDSoft + Coulomb + Delta/pi) + ensemble T^munu + 3+1D Cooper-Frye
+    const GridConfig g_hic = make_cube_grid(48, -34.0, 34.0, BoundaryMode::OpenExpanding);
+    QmdConfig qcfg{};
+    qcfg.n_events = 24;
+    qcfg.dt_fm = 0.30;
+    qcfg.collision_substeps = 2;
+    qcfg.pauli_blocking = true;
+    qcfg.in_medium_energy_conservation = true;
+    qcfg.seed = 202699ULL;
+
+    ReactionConfig rxn{};
+    rxn.enable_nuclear_clusters = false;
+    const QmdEosParams qeos = make_qmd_eos_params(EOSPreset::MDSoft, true);
+    QmdEnsemble qmd(qcfg, qeos, CrossSectionConfig{}, rxn, g_hic);
+
+    double y_cm = 0.0;
+    qmd.init_heavy_ion(197, 79, 400.0, 5.5, y_cm);
+
+    double epot0 = 0.0;
+    const GlobalObservables o0 = qmd.compute_observables(epot0);
+    const double H0 = o0.E_tot + epot0;
+
+    FreezeoutConfig fc{};
+    fc.mode = ClusterMode::FreezeoutThermal;
+    fc.sampling = FreezeoutSampling::GrandCanonical;
+    fc.oversample_factor = 10;
+    fc.n_fr_fm3 = 0.020;
+    fc.min_time_fm = 16.5;
+    CooperFryeHypersurface cf_surf(fc, g_hic);
+
+    constexpr int N_STEPS = 140;
+    for (int s = 0; s <= N_STEPS; ++s) {
+        const double t_now = s * qcfg.dt_fm;
+        if ((s % 2 == 0 && t_now >= fc.min_time_fm) || s == N_STEPS) {
+            const HcgfGridSnapshot& snap = qmd.compute_hcgf_snapshot(true, fc.n_fr_fm3);
+            cf_surf.push_slice(s, t_now, snap, true);
+            if (s == N_STEPS) cf_surf.finalize_cap(s, t_now, snap);
+        }
+        if (s < N_STEPS) qmd.step();
+    }
+
+    double epot1 = 0.0;
+    const GlobalObservables o1 = qmd.compute_observables(epot1);
+    const double H1 = o1.E_tot + epot1;
+    const double rel_dH = std::fabs(H1 - H0) / std::fabs(H0);
+    const double dP = dp_norm(o1, o0);
+
+    TEST_ASSERT(o1.baryon_tot == o0.baryon_tot && o1.charge_tot == o0.charge_tot,
+                "Baryon or signed electric charge violated in batched QMD ensemble");
+    TEST_ASSERT(dP < 1.0e-3 && rel_dH < 2.5e-3,
+                "Momentum or Hamiltonian drift exceeded tolerance in MD+Coulomb QMD ensemble");
+
+    long long halo_b = 0;
+    const auto cf_final = decay_all_unstable_for_detection(qmd.build_cooper_frye_final_state(cf_surf, halo_b), qcfg.seed);
+    double b_tot_ev = 0.0, d_ev = 0.0, he4_ev = 0.0;
+    for (const auto& hp : cf_final) {
+        const double w = ((hp.freezeout_tag > 1) ? (1.0 / hp.freezeout_tag) : 1.0) / qcfg.n_events;
+        b_tot_ev += w * get_species_info(hp.species).baryon_num;
+        if (hp.species == DEUTERON) d_ev += w;
+        if (hp.species == ALPHA) he4_ev += w;
+    }
+    TEST_ASSERT(cf_surf.num_elements() > 200 && std::fabs(b_tot_ev - 394.0) / 394.0 < 0.07,
+                "QMD + 3+1D Cooper-Frye violated total per-event baryon accounting");
+    TEST_ASSERT(d_ev > 10.0 && he4_ev > 2.0,
+                "Expected realistic deuteron and alpha yields from QMD + Cooper-Frye in Au+Au @ 400 AMeV");
+    std::printf("[PASS] test_qmd_ensemble_and_cooper_frye (cold Pauli blk=%.1f%%, |dH|/H=%.2e, |dP|=%.2e, CF els=%d, <B>=%.1f/394, d=%.1f, 4He=%.1f)\n",
+                100.0 * static_cast<double>(blk_on) / std::max(1ULL, el_on + blk_on),
+                rel_dH, dP, cf_surf.num_elements(), b_tot_ev, d_ev, he4_ev);
+}
+
 }  // namespace
 
 int main() {
@@ -1308,6 +1572,8 @@ int main() {
     test_poisson_coulomb_potential_and_energy_conservation();
     test_grand_canonical_freezeout_sampling();
     test_freezeout_oversampling_and_backflow_remelt();
+    test_cooper_frye_4d_hypersurface_and_flux();
+    test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye();
 
     std::printf("=== ALL TESTS PASSED ===\n");
     return 0;

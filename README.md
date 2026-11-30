@@ -1,6 +1,6 @@
 # CUDA Relativistic Hadron & Light-Cluster ($A \le 6$) Transport
 
-[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-23%2F23%20passing-brightgreen)](#build--verification)
+[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-25%2F25%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -43,7 +43,7 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 </p>
 
 <details>
-<summary><b>Per-Energy 6-Panel FOPI Comparisons (90 – 1500 A MeV)</b></summary>
+<summary><b>Per-Energy 6-Panel FOPI Comparisons — BUU + Discrete HCGF (90 – 1500 A MeV)</b></summary>
 <p align="center">
   <img src="assets/fopi_gc_oversample_auau0090.png" alt="FOPI Au+Au 90 A MeV" width="100%">
   <img src="assets/fopi_gc_oversample_auau0120.png" alt="FOPI Au+Au 120 A MeV" width="100%">
@@ -55,6 +55,32 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
   <img src="assets/fopi_gc_oversample_auau1000.png" alt="FOPI Au+Au 1000 A MeV" width="100%">
   <img src="assets/fopi_gc_oversample_auau1200.png" alt="FOPI Au+Au 1200 A MeV" width="100%">
   <img src="assets/fopi_gc_oversample_auau1500.png" alt="FOPI Au+Au 1500 A MeV" width="100%">
+</p>
+</details>
+
+### Batched GPU Ensemble QMD + 4D Cornelius Cooper–Frye (`0.09–1.50 A GeV`, $M_{\text{ev}} = 5{,}000$, $10\times$ Oversampling)
+
+<p align="center">
+  <img src="assets/fopi_qmd_all_energies_summary.png" alt="FOPI Au+Au Batched QMD + 4D Cornelius Cooper-Frye Summary" width="100%">
+</p>
+
+<details>
+<summary><b>10 Energies × 6 Species Flow Grids (v1, v2 vs. u_t0 &lt; 1 and y0) &amp; Per-Energy QMD + Cooper–Frye Comparisons</b></summary>
+<p align="center">
+  <img src="assets/fopi_qmd_grid_v2_vs_ut0.png" alt="QMD + 4D Cooper-Frye v2 vs ut0 Grid" width="100%">
+  <img src="assets/fopi_qmd_grid_v1_vs_y0.png" alt="QMD + 4D Cooper-Frye v1 vs y0 Grid" width="100%">
+  <img src="assets/fopi_qmd_grid_v1_vs_ut0.png" alt="QMD + 4D Cooper-Frye v1 vs ut0 Grid" width="100%">
+  <img src="assets/fopi_qmd_grid_v2_vs_y0.png" alt="QMD + 4D Cooper-Frye v2 vs y0 Grid" width="100%">
+  <img src="assets/fopi_qmd_auau0090.png" alt="QMD Au+Au 90 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau0120.png" alt="QMD Au+Au 120 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau0150.png" alt="QMD Au+Au 150 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau0250.png" alt="QMD Au+Au 250 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau0400.png" alt="QMD Au+Au 400 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau0600.png" alt="QMD Au+Au 600 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau0800.png" alt="QMD Au+Au 800 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau1000.png" alt="QMD Au+Au 1000 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau1200.png" alt="QMD Au+Au 1200 A MeV" width="100%">
+  <img src="assets/fopi_qmd_auau1500.png" alt="QMD Au+Au 1500 A MeV" width="100%">
 </p>
 </details>
 
@@ -77,7 +103,8 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 - **Species & Resonances (`species.cuh`, `resonances.cuh`)**: 11 stable/ground species ($p, n, \pi^{\pm,0}, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$) + 4 $\Delta(1232)$ states + 43 TUNL $A=2,4,5,6$ resonances with unit-normalized Blatt–Weisskopf Breit–Wigner spectral functions and sequential multi-step cascade decays.
 - **Mean Field & Coulomb (`mean_field.cuh`, `coulomb_poisson.cuh`)**: Density-dependent Skyrme (`skyrme-soft` $K_0=200$, `skyrme-stiff` $K_0=380\;\text{MeV}$) and Lorentzian momentum-dependent (`md-soft` $K_0=215$, `md-stiff` $K_0=380\;\text{MeV}$, $m^*/m \approx 0.70$) potentials with symplectic CIC forces, in-medium collision energy conservation (`--in-medium-ec <off|on|exact>`), and a 3D spectral Poisson Coulomb solver with $\ell \le 2$ multipole open boundaries.
 - **Collisions & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections, $2 \leftrightarrow 1$ resonance formation/decay, 62 reversible $2 \leftrightarrow 2$ inelastic channels, lock-free per-cell `DisjointPairs` sampling, and 6D $(1 - f_3)(1 - f_4)$ Pauli blocking.
-- **Eckart HCGF Freeze-Out (`hcgf_io.cuh`, `freezeout_clusters.cuh`)**: Downward $n_B < n_{\text{fr}}$ cell freeze-out inverting the interacting quantum Fermi/Bose cluster gas EoS for $(T, \mu_B, \mu_Q)$, Cooper–Frye Grand-Canonical (`--sampling gc`, optional `--fo-oversample M`) or Microcanonical (`mc`) sampling, volume-preserving Pratt–Torrieri shear anisotropy ($p_i^* = \Lambda_{ij} q_j, \det\Lambda = 1$), and dense backflow Mott remelting (`--backflow remelt`).
+- **Batched GPU Ensemble QMD (`qmd_ensemble.cuh`, `--mode qmd`)**: Evolves $M_{\text{ev}}$ independent Quantum Molecular Dynamics events simultaneously in GPU shared memory (`1 CUDA block = 1 event`) with pairwise Gaussian Skyrme + symmetry + Lorentzian MDI + exact $\text{erf}(r/\sqrt{4L})/r$ Coulomb forces, Warp-0 cooperative in-medium pair root-finding, 6D Wigner-overlap Pauli blocking, and on-GPU ensemble-averaged `HCGF` $T_B^{\mu\nu}$ coarse-graining.
+- **Eckart HCGF & 3+1D Cornelius Cooper–Frye Freeze-Out (`hcgf_io.cuh`, `cooper_frye_hypersurface.cuh`, `freezeout_clusters.cuh`)**: Supports both 4D Cornelius hypercube hypersurface construction (`--fo-surface cooper-frye`, Huovinen & Petersen `Line -> Square -> Cube -> Hypercube` algorithm with multi-element hypercubes, exact covariant $d\Sigma_\mu$, and $(p^\mu d\Sigma_\mu)\Theta(p^\mu d\Sigma_\mu)$ Cooper–Frye sampling) and discrete cell freeze-out (`--fo-surface cell`), inverting the interacting quantum Fermi/Bose $A \le 6$ cluster-gas EoS with Pratt–Torrieri shear anisotropy ($p_i^* = \Lambda_{ij} q_j, \det\Lambda = 1$).
 
 ---
 
@@ -89,11 +116,11 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 │   ├── backend/                    # cuda_compat.cuh (DeviceBuffer, atomics), philox_rng.cuh
 │   ├── physics/                    # constants, species, kinematics, cross_sections, resonances,
 │   │                               # inelastic_channels, pauli_blocking, coulomb_poisson, mean_field
-│   └── sim/                        # particles, grid, stepper, init_conditions, hydro_io, hcgf_io,
-│                                   # freezeout_clusters, observables, flow_observables
+│   └── sim/                        # particles, grid, stepper, qmd_ensemble, cooper_frye_hypersurface,
+│                                   # init_conditions, hydro_io, hcgf_io, freezeout_clusters, observables, flow_observables
 ├── src/
-│   ├── main.cu                     # CLI driver, CSV logger, binary HCGF/CHYD/CTR2 writers
-│   └── tests.cu                    # 23-test automated physics & conservation verification suite
+│   ├── main.cu                     # CLI driver (BUU + Batched QMD), CSV logger, binary HCGF/CHYD/CTR2 writers
+│   └── tests.cu                    # 25-test automated physics & conservation verification suite
 └── scripts/                        # Benchmark runners and plotting utilities
 ```
 
@@ -109,13 +136,19 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
-# Run all 23 physics & numerical conservation tests
+# Run all 25 physics & numerical conservation tests
 ctest --test-dir build --output-on-failure -V
 
 # Inspect the 58-species table and cross sections
 ./build/cluster_transport_fp32 --print-species
 
-# FOPI Au+Au @ 400 A MeV (b = 5.5 fm) in FP32 with MD-Soft EoS, Coulomb, Pauli, and GC HCGF freeze-out
+# Batched GPU Ensemble QMD (1,000 events) + 3+1D Cooper-Frye hypersurface freeze-out (Au+Au @ 400 A MeV)
+./build/cluster_transport_fp32 --mode qmd --A-nuc 197 --Z-nuc 79 --elab-amev 400 --impact-b 4.55 \
+  --eos md-soft --coulomb on --pauli on --fo-surface cooper-frye --anisotropy on --max-cluster-A 6 \
+  --nfr 0.02 --nevents 1000 --fo-oversample 10 --box 68 --grid 68 --steps 200 --dt 0.25 \
+  --flow-csv output/qmd_auau400_flow.csv
+
+# FOPI Au+Au @ 400 A MeV (b = 5.5 fm) BUU in FP32 with MD-Soft EoS, Coulomb, Pauli, and GC HCGF freeze-out
 ./build/cluster_transport_fp32 --mode hic --A-nuc 197 --Z-nuc 79 --elab-amev 400 --impact-b 5.5 \
   --eos md-soft --coulomb on --pauli on --cluster-mode freezeout --sampling gc --backflow remelt \
   --anisotropy on --max-cluster-A 6 --nfr 0.02 --ntest 1000 --box 68 --grid 68 --steps 200 --dt 0.25 \
