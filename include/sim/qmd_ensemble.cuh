@@ -34,6 +34,7 @@ struct QmdConfig {
     int collision_substeps = 2;
     bool pauli_blocking = true;
     bool in_medium_energy_conservation = true;
+    bool in_medium_cross_sections = true;
     int cg_smooth_passes = 0;       // Eulerian coarse-graining passes (0 = CIC only, preserves flow gradients)
     std::uint64_t seed = 20261124ULL;
 };
@@ -335,7 +336,8 @@ HD_INLINE bool solve_qmd_2body_momenta(const QmdEnsembleView& v, int base, int n
                                        Real Pxt, Real Pyt, Real Pzt,
                                        Real nx, Real ny, Real nz, Real q_vac, Real omega_target,
                                        Real width_L, const QmdEosParams& eos, const GridConfig& gcfg,
-                                       FourVector& pa_out, FourVector& pb_out) {
+                                       FourVector& pa_out, FourVector& pb_out,
+                                       Real* out_q_med = nullptr, Real* out_jac_ratio = nullptr) {
     const Real P2 = Pxt * Pxt + Pyt * Pyt + Pzt * Pzt;
     const bool use_md = eos.enabled && (std::fabs(eos.C_md_gev) > 1.0e-12);
     const SpeciesInfo ia = get_species_info(sp_a), ib = get_species_info(sp_b);
@@ -458,6 +460,8 @@ HD_INLINE bool solve_qmd_2body_momenta(const QmdEnsembleView& v, int base, int n
         const Real q_exact = two_body_p_cm(std::sqrt(s_eff), ma, mb);
         if (q_exact <= Real(0)) return false;
         eval_q(q_exact, pa_out, pb_out);
+        if (out_q_med != nullptr) *out_q_med = q_exact;
+        if (out_jac_ratio != nullptr) *out_jac_ratio = Real(1);
         return true;
     }
 
@@ -476,17 +480,90 @@ HD_INLINE bool solve_qmd_2body_momenta(const QmdEnsembleView& v, int base, int n
     }
     if (f_hi < Real(0)) return false;
 
-    for (int it = 0; it < 10; ++it) {
+    Real q_fin = Real(0.5) * (q_lo + q_hi);
+    bool converged = false;
+    int prev_side = 0;
+    constexpr Real f_tol = (sizeof(Real) == 4) ? Real(1.0e-6) : static_cast<Real>(1.0e-12);
+    for (int it = 0; it < 12; ++it) {
         const Real denom = f_hi - f_lo;
-        Real q_mid = (std::fabs(denom) > Real(1.0e-12)) ? (q_lo - f_lo * (q_hi - q_lo) / denom) : Real(0.5) * (q_lo + q_hi);
-        const Real pad = Real(0.08) * (q_hi - q_lo);
+        Real q_mid = (std::fabs(denom) > Real(1.0e-15)) ? (q_lo - f_lo * (q_hi - q_lo) / denom) : Real(0.5) * (q_lo + q_hi);
+        const Real pad = Real(1.0e-7) * (q_hi - q_lo);
         if (q_mid <= q_lo + pad || q_mid >= q_hi - pad) q_mid = Real(0.5) * (q_lo + q_hi);
         const Real f_mid = eval_q(q_mid, pa_out, pb_out) - omega_target;
-        if (std::fabs(f_mid) < Real(1.0e-6)) return true;
-        if (f_mid < Real(0)) { q_lo = q_mid; f_lo = f_mid; }
-        else                 { q_hi = q_mid; f_hi = f_mid; }
+        if (std::fabs(f_mid) < f_tol || (q_hi - q_lo) < f_tol) {
+            q_fin = q_mid;
+            converged = true;
+            break;
+        }
+        if (f_mid < Real(0)) {
+            q_lo = q_mid; f_lo = f_mid;
+            if (prev_side < 0) f_hi *= Real(0.5);
+            prev_side = -1;
+        } else {
+            q_hi = q_mid; f_hi = f_mid;
+            if (prev_side > 0) f_lo *= Real(0.5);
+            prev_side = +1;
+        }
     }
-    eval_q(Real(0.5) * (q_lo + q_hi), pa_out, pb_out);
+    if (!converged) {
+        q_fin = Real(0.5) * (q_lo + q_hi);
+        eval_q(q_fin, pa_out, pb_out);
+    }
+    if (out_q_med != nullptr) *out_q_med = q_fin;
+    if (out_jac_ratio != nullptr) {
+        Real Mab = Real(0), dEkin_dq = Real(0), gx = Real(0), gy = Real(0), gz = Real(0);
+        mf_detail::two_body_dp_dq(ma, mb, Pxt, Pyt, Pzt, nx, ny, nz, q_fin, Mab, dEkin_dq, gx, gy, gz);
+        const Real inv_Ba = (Ba > Real(0)) ? (Real(1) / Ba) : Real(0);
+        const Real inv_Bb = (Bb > Real(0)) ? (Real(1) / Bb) : Real(0);
+        const Real uax = pa_out.x * inv_Ba, uay = pa_out.y * inv_Ba, uaz = pa_out.z * inv_Ba;
+        const Real ubx = pb_out.x * inv_Bb, uby = pb_out.y * inv_Bb, ubz = pb_out.z * inv_Bb;
+        Real dUmd_dq = Real(0);
+        if (w_ab_md != Real(0)) {
+            const Real dx = uax - ubx, dy = uay - uby, dz = uaz - ubz;
+            const Real D = Real(1) + (dx * dx + dy * dy + dz * dz) * inv_lam2;
+            dUmd_dq += -(Real(2) * w_ab_md * (inv_Ba + inv_Bb) * inv_lam2 / (D * D)) * (dx * gx + dy * gy + dz * gz);
+        }
+        for (int k = 0; k < n_e; ++k) {
+            if (k == excl1 || k == excl2) continue;
+            const int idx = base + k;
+            if (!v.active[idx]) continue;
+            const Real Bk = static_cast<Real>(get_species_info(v.species[idx]).baryon_num);
+            if (Bk <= Real(0)) continue;
+            const Real ukx = v.px[idx] / Bk, uky = v.py[idx] / Bk, ukz = v.pz[idx] / Bk;
+            if (Ba > Real(0)) {
+                const Real dx = min_image_delta(xa - v.x[idx], lx, gcfg.boundary);
+                const Real dy = min_image_delta(ya - v.y[idx], ly, gcfg.boundary);
+                const Real dz = min_image_delta(za - v.z[idx], lz, gcfg.boundary);
+                const Real r2 = dx * dx + dy * dy + dz * dz;
+                if (r2 * inv_4L < Real(10)) {
+                    const Real wa = c_md_r0 * Ba * Bk * norm_L * std::exp(-r2 * inv_4L);
+                    const Real ux = uax - ukx, uy = uay - uky, uz = uaz - ukz;
+                    const Real D = Real(1) + (ux * ux + uy * uy + uz * uz) * inv_lam2;
+                    dUmd_dq += -(Real(2) * wa * inv_Ba * inv_lam2 / (D * D)) * (ux * gx + uy * gy + uz * gz);
+                }
+            }
+            if (Bb > Real(0)) {
+                const Real dx = min_image_delta(xb - v.x[idx], lx, gcfg.boundary);
+                const Real dy = min_image_delta(yb - v.y[idx], ly, gcfg.boundary);
+                const Real dz = min_image_delta(zb - v.z[idx], lz, gcfg.boundary);
+                const Real r2 = dx * dx + dy * dy + dz * dz;
+                if (r2 * inv_4L < Real(10)) {
+                    const Real wb = c_md_r0 * Bb * Bk * norm_L * std::exp(-r2 * inv_4L);
+                    const Real ux = ubx - ukx, uy = uby - uky, uz = ubz - ukz;
+                    const Real D = Real(1) + (ux * ux + uy * uy + uz * uz) * inv_lam2;
+                    dUmd_dq += +(Real(2) * wb * inv_Bb * inv_lam2 / (D * D)) * (ux * gx + uy * gy + uz * gz);
+                }
+            }
+        }
+        if (dEkin_dq > Real(1.0e-12)) {
+            const Real dmin = Real(0.20) * dEkin_dq;
+            const Real den = (dEkin_dq + dUmd_dq > dmin) ? (dEkin_dq + dUmd_dq) : dmin;
+            const Real ratio = dEkin_dq / den;
+            *out_jac_ratio = (ratio < Real(1.25)) ? ratio : Real(1.25);
+        } else {
+            *out_jac_ratio = Real(1);
+        }
+    }
     return true;
 }
 
@@ -496,6 +573,7 @@ HD_FUNC Real compute_pair_wtot_fm2(int id1, Real m1, const FourVector& p1,
                                    const CrossSectionConfig& xs_cfg,
                                    const ReactionKernelFlags& rxn_cfg,
                                    const SpectralNormTable& norms,
+                                   bool use_med_xs,
                                    PairKinematics& kin_out) {
     kin_out = compute_pair_kinematics(p1, m1, p2, m2);
     constexpr Real pcm_eps = (sizeof(Real) == 4) ? Real(1.0e-7) : static_cast<Real>(1.0e-12);
@@ -505,16 +583,33 @@ HD_FUNC Real compute_pair_wtot_fm2(int id1, Real m1, const FourVector& p1,
         return Real(0);
     }
 
-    Real w_tot = rxn_cfg.enable_elastic ? (kin_out.v_moller * elastic_cross_section_fm2(id1, id2, kin_out, xs_cfg)) : Real(0);
+    constexpr Real EL_MED_MAJ = Real(1.25);
+    const Real w_el_vac = rxn_cfg.enable_elastic ? (kin_out.v_moller * elastic_cross_section_fm2(id1, id2, kin_out, xs_cfg)) : Real(0);
+    Real w_tot = use_med_xs ? (EL_MED_MAJ * w_el_vac) : w_el_vac;
     if (rxn_cfg.enable_inelastic_2to2) {
-        const bool sub_pion_nn = (!rxn_cfg.enable_nuclear_clusters && id1 <= NEUTRON && id2 <= NEUTRON && kin_out.sqrt_s <= Real(2.010));
+        const Real nn_cut = use_med_xs ? Real(1.790) : Real(2.010);
+        const bool sub_pion_nn = (!rxn_cfg.enable_nuclear_clusters && id1 <= NEUTRON && id2 <= NEUTRON && kin_out.sqrt_s <= nn_cut);
         if (!sub_pion_nn) {
             constexpr int HADRON_ONLY_CHS[8] = {46, 47, 48, 49, 50, 51, 55, 56};
             const int n_scan = rxn_cfg.enable_nuclear_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 8;
             for (int ci = 0; ci < n_scan; ++ci) {
                 const int ch = rxn_cfg.enable_nuclear_clusters ? ci : HADRON_ONLY_CHS[ci];
                 int o3 = -1, o4 = -1;
-                w_tot += inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, kin_out.sqrt_s, norms, rxn_cfg.inelastic_scale, o3, o4);
+                if (!match_inelastic_2to2_channel(ch, id1, id2, o3, o4)) continue;
+                Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, kin_out.sqrt_s, norms, rxn_cfg.inelastic_scale, o3, o4);
+                if (use_med_xs) {
+                    int t3 = -1, t4 = -1;
+                    const Real wp1 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, kin_out.sqrt_s + Real(0.11), norms, rxn_cfg.inelastic_scale, t3, t4);
+                    const Real wp2 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, kin_out.sqrt_s + Real(0.22), norms, rxn_cfg.inelastic_scale, t3, t4);
+                    const Real wm = (kin_out.sqrt_s > Real(0.15))
+                        ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, kin_out.sqrt_s - Real(0.11), norms, rxn_cfg.inelastic_scale, t3, t4)
+                        : Real(0);
+                    Real wmax = (wp1 > w) ? wp1 : w;
+                    if (wp2 > wmax) wmax = wp2;
+                    if (wm > wmax) wmax = wm;
+                    w = Real(1.35) * wmax;
+                }
+                w_tot += w;
             }
         }
     }
@@ -523,9 +618,15 @@ HD_FUNC Real compute_pair_wtot_fm2(int id1, Real m1, const FourVector& p1,
         if (!sp1.is_excited && !sp2.is_excited) {
             const int B_tot = sp1.baryon_num + sp2.baryon_num, Z_tot = sp1.charge + sp2.charge;
             if (B_tot == 1 && Z_tot >= -1 && Z_tot <= 2) {
-                w_tot += formation_vmoller_sigma_fm2(id1, id2, p1, p2, kin_out.sqrt_s, DELTA_MINUS + (Z_tot + 1), norms);
+                const int r_id = DELTA_MINUS + (Z_tot + 1);
+                w_tot += use_med_xs
+                    ? formation_in_medium_majorant_fm2(id1, id2, p1, p2, kin_out.sqrt_s, r_id, norms)
+                    : formation_vmoller_sigma_fm2(id1, id2, p1, p2, kin_out.sqrt_s, r_id, norms);
             } else if (rxn_cfg.enable_nuclear_clusters && B_tot == 2 && Z_tot >= 0 && Z_tot <= 2) {
-                w_tot += formation_vmoller_sigma_fm2(id1, id2, p1, p2, kin_out.sqrt_s, D_STAR_NN + Z_tot, norms);
+                const int r_id = D_STAR_NN + Z_tot;
+                w_tot += use_med_xs
+                    ? formation_in_medium_majorant_fm2(id1, id2, p1, p2, kin_out.sqrt_s, r_id, norms)
+                    : formation_vmoller_sigma_fm2(id1, id2, p1, p2, kin_out.sqrt_s, r_id, norms);
             }
         }
     }
@@ -549,9 +650,14 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
     const PairKinematics kin = compute_pair_kinematics(p1_in, m1, p2_in, m2);
     if (kin.p_cm <= Real(1.0e-7) || kin.v_moller <= Real(1.0e-7)) return 0;
 
-    const Real w_el = rxn_cfg.enable_elastic ? (kin.v_moller * elastic_cross_section_fm2(id1, id2, kin, xs_cfg)) : Real(0);
+    const bool use_med_ec = conserve_med_ec && eos.is_active();
+    const bool use_med_xs = rxn_cfg.in_medium_xs && use_med_ec;
+    constexpr Real EL_MED_MAJ = Real(1.25);
 
-    int inel_out3[24], inel_out4[24], n_inel = 0;
+    const Real w_el_vac = rxn_cfg.enable_elastic ? (kin.v_moller * elastic_cross_section_fm2(id1, id2, kin, xs_cfg)) : Real(0);
+    const Real w_el = use_med_xs ? (EL_MED_MAJ * w_el_vac) : w_el_vac;
+
+    int inel_ch[24], inel_out3[24], inel_out4[24], n_inel = 0;
     Real inel_w[24], w_inel_sum = Real(0);
     if (rxn_cfg.enable_inelastic_2to2) {
         constexpr int HADRON_ONLY_CHS[8] = {46, 47, 48, 49, 50, 51, 55, 56};
@@ -559,8 +665,22 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
         for (int ci = 0; ci < n_scan; ++ci) {
             const int ch = rxn_cfg.enable_nuclear_clusters ? ci : HADRON_ONLY_CHS[ci];
             int o3 = -1, o4 = -1;
-            const Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s, norms, rxn_cfg.inelastic_scale, o3, o4);
+            if (!match_inelastic_2to2_channel(ch, id1, id2, o3, o4)) continue;
+            Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s, norms, rxn_cfg.inelastic_scale, o3, o4);
+            if (use_med_xs) {
+                int t3 = -1, t4 = -1;
+                const Real wp1 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s + Real(0.11), norms, rxn_cfg.inelastic_scale, t3, t4);
+                const Real wp2 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s + Real(0.22), norms, rxn_cfg.inelastic_scale, t3, t4);
+                const Real wm = (kin.sqrt_s > Real(0.15))
+                    ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s - Real(0.11), norms, rxn_cfg.inelastic_scale, t3, t4)
+                    : Real(0);
+                Real wmax = (wp1 > w) ? wp1 : w;
+                if (wp2 > wmax) wmax = wp2;
+                if (wm > wmax) wmax = wm;
+                w = Real(1.35) * wmax;
+            }
             if (w > Real(0) && n_inel < 24) {
+                inel_ch[n_inel] = ch;
                 inel_out3[n_inel] = o3; inel_out4[n_inel] = o4; inel_w[n_inel] = w;
                 w_inel_sum += w; ++n_inel;
             }
@@ -575,10 +695,14 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
             const int B_tot = sp1.baryon_num + sp2.baryon_num, Z_tot = sp1.charge + sp2.charge;
             if (B_tot == 1 && Z_tot >= -1 && Z_tot <= 2) {
                 form_res = DELTA_MINUS + (Z_tot + 1);
-                w_form = formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, norms);
+                w_form = use_med_xs
+                    ? formation_in_medium_majorant_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, norms)
+                    : formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, norms);
             } else if (rxn_cfg.enable_nuclear_clusters && B_tot == 2 && Z_tot >= 0 && Z_tot <= 2) {
                 form_res = D_STAR_NN + Z_tot;
-                w_form = formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, norms);
+                w_form = use_med_xs
+                    ? formation_in_medium_majorant_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, norms)
+                    : formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, norms);
             }
         }
     }
@@ -591,7 +715,7 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
     const Real x1 = v.x[idx1], y1 = v.y[idx1], z1 = v.z[idx1];
     const Real x2 = v.x[idx2], y2 = v.y[idx2], z2 = v.z[idx2];
     const Real Pxt = p1_in.x + p2_in.x, Pyt = p1_in.y + p2_in.y, Pzt = p1_in.z + p2_in.z;
-    const bool use_med_ec = conserve_med_ec && eos.is_active();
+    const Real P2t = Pxt * Pxt + Pyt * Pyt + Pzt * Pzt;
     const Real omega_in = use_med_ec
         ? (p1_in.t + p2_in.t + eval_pair_env_potential_gev(
               v, base, n_e, k1, k2, id1, x1, y1, z1, p1_in.x, p1_in.y, p1_in.z,
@@ -622,10 +746,17 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
             const Real cb = (ux * p1_out.x + uy * p1_out.y + uz * p1_out.z) / (Real(1) + gam) - p1_out.t;
             const Real qx = p1_out.x + cb * ux, qy = p1_out.y + cb * uy, qz = p1_out.z + cb * uz;
             const Real qn = std::sqrt(qx * qx + qy * qy + qz * qz);
+            Real q_med = kin.p_cm, jac_ratio = Real(1);
             if (qn <= Real(1.0e-7) || !solve_qmd_2body_momenta(
                     v, base, n_e, k1, k2, id1, m1, x1, y1, z1, id2, m2, x2, y2, z2,
-                    Pxt, Pyt, Pzt, qx / qn, qy / qn, qz / qn, kin.p_cm, omega_in, width_L, eos, gcfg, p1_out, p2_out)) {
+                    Pxt, Pyt, Pzt, qx / qn, qy / qn, qz / qn, kin.p_cm, omega_in, width_L, eos, gcfg, p1_out, p2_out,
+                    use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr)) {
                 return 0;
+            }
+            if (use_med_xs) {
+                const Real M12_med = std::sqrt(m1 * m1 + q_med * q_med) + std::sqrt(m2 * m2 + q_med * q_med);
+                const Real w_el_med = w_el_vac * (q_med / kin.p_cm) * (kin.sqrt_s / M12_med) * jac_ratio;
+                if (rng.uniform_real() * w_el >= w_el_med) return 0;
             }
         }
         if (!check_pauli(id1, x1, y1, z1, p1_out, id2, x2, y2, z2, p2_out)) return 0;
@@ -643,20 +774,42 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
             acc += inel_w[k];
             if (target <= acc) { chosen = k; break; }
         }
+        const int chosen_ch = inel_ch[chosen];
         const int out3 = inel_out3[chosen], out4 = inel_out4[chosen];
         const SpeciesInfo sp3 = get_species_info(out3), sp4 = get_species_info(out4);
         Real m3 = static_cast<Real>(sp3.pole_mass_gev), m4 = static_cast<Real>(sp4.pole_mass_gev);
 
+        Real sigma_sym_med = Real(0);
+        if (use_med_xs) {
+            const BinaryInelasticChannel bch = get_inelastic_2to2_channel(chosen_ch);
+            const Real ma0 = static_cast<Real>(get_species_info(bch.a).pole_mass_gev);
+            const Real mb0 = static_cast<Real>(get_species_info(bch.b).pole_mass_gev);
+            const Real mc0 = static_cast<Real>(get_species_info(bch.c).pole_mass_gev);
+            const Real md0 = static_cast<Real>(get_species_info(bch.d).pole_mass_gev);
+            const Real fa = ma0 / (ma0 + mb0), fb = Real(1) - fa;
+            const Real fc = mc0 / (mc0 + md0), fd = Real(1) - fc;
+            const Real u_ab0 = eval_pair_env_potential_gev(
+                v, base, n_e, k1, k2, bch.a, x1, y1, z1, fa * Pxt, fa * Pyt, fa * Pzt,
+                bch.b, x2, y2, z2, fb * Pxt, fb * Pyt, fb * Pzt, width_L, eos, gcfg);
+            const Real u_cd0 = eval_pair_env_potential_gev(
+                v, base, n_e, k1, k2, bch.c, x1, y1, z1, fc * Pxt, fc * Pyt, fc * Pzt,
+                bch.d, x2, y2, z2, fd * Pxt, fd * Pyt, fd * Pzt, width_L, eos, gcfg);
+            const Real e_sym = omega_in - Real(0.5) * (u_ab0 + u_cd0);
+            const Real s_sym2 = e_sym * e_sym - P2t;
+            if (e_sym <= Real(0) || s_sym2 <= Real(0)) return 0;
+            sigma_sym_med = inelastic_2to2_sigma_sym_fm2(chosen_ch, std::sqrt(s_sym2), rxn_cfg.inelastic_scale);
+            if (sigma_sym_med <= Real(0)) return 0;
+        }
+
         Real s_avail_sqrt = kin.sqrt_s;
         if (use_med_ec && (sp3.is_excited || sp4.is_excited)) {
-            const Real A_tot = static_cast<Real>(sp3.baryon_num + sp4.baryon_num);
-            const Real f3 = (A_tot > Real(0)) ? (static_cast<Real>(sp3.baryon_num) / A_tot) : Real(0.5);
+            const Real f3 = m3 / (m3 + m4);
             const Real f4 = Real(1) - f3;
             const Real u0 = eval_pair_env_potential_gev(
                 v, base, n_e, k1, k2, out3, x1, y1, z1, f3 * Pxt, f3 * Pyt, f3 * Pzt,
                 out4, x2, y2, z2, f4 * Pxt, f4 * Pyt, f4 * Pzt, width_L, eos, gcfg);
-            const Real ek = omega_in - u0;
-            const Real s_eff = ek * ek - (Pxt * Pxt + Pyt * Pyt + Pzt * Pzt);
+            const Real ek = omega_in - u0 + (use_med_xs ? Real(0.008) : Real(0));
+            const Real s_eff = ek * ek - P2t;
             if (ek <= Real(0) || s_eff <= Real(0)) return 0;
             s_avail_sqrt = std::sqrt(s_eff);
         }
@@ -675,11 +828,28 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
         FourVector p3_out{}, p4_out{};
         if (use_med_ec) {
             const Real sth = std::sqrt(std::max(Real(0), Real(1) - cos_theta * cos_theta));
+            Real q_med = p_cm_out, jac_ratio = Real(1);
             if (!solve_qmd_2body_momenta(
                     v, base, n_e, k1, k2, out3, m3, x1, y1, z1, out4, m4, x2, y2, z2,
                     Pxt, Pyt, Pzt, sth * std::cos(phi), sth * std::sin(phi), cos_theta,
-                    p_cm_out, omega_in, width_L, eos, gcfg, p3_out, p4_out)) {
+                    p_cm_out, omega_in, width_L, eos, gcfg, p3_out, p4_out,
+                    use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr)) {
                 return 0;
+            }
+            if (use_med_xs) {
+                const Real M34_med = std::sqrt(m3 * m3 + q_med * q_med) + std::sqrt(m4 * m4 + q_med * q_med);
+                const Real S_out = (out3 == out4) ? Real(2) : Real(1);
+                const Real g_out = static_cast<Real>(sp3.degeneracy * sp4.degeneracy);
+                Real w_inel_med = Real(0);
+                if (!sp3.is_excited && !sp4.is_excited) {
+                    w_inel_med = (g_out / S_out) * (q_med / M34_med) * jac_ratio * sigma_sym_med / (p1_in.t * p2_in.t);
+                } else if (p_cm_out > Real(1.0e-12)) {
+                    const Real ips = sp3.is_excited
+                        ? phase_space_spectral_integral(out3, s_avail_sqrt, m4, norms)
+                        : phase_space_spectral_integral(out4, s_avail_sqrt, m3, norms);
+                    w_inel_med = (g_out / S_out) * ips * (q_med / p_cm_out) * (Real(1) / M34_med) * jac_ratio * sigma_sym_med / (p1_in.t * p2_in.t);
+                }
+                if (rng.uniform_real() * inel_w[chosen] >= w_inel_med) return 0;
             }
         } else {
             scatter_general_2to2(p1_in, p2_in, kin.sqrt_s, m3, m4, p_cm_out, cos_theta, phi, p3_out, p4_out);
@@ -711,12 +881,18 @@ HD_FUNC int commit_qmd_pair_reaction(QmdEnsembleView& v, int base, int n_e, int 
                   v, base, n_e, k1, k2, form_res, rx, ry, rz, Pxt, Pyt, Pzt,
                   -1, Real(0), Real(0), Real(0), Real(0), Real(0), Real(0), width_L, eos, gcfg))
             : (p1_in.t + p2_in.t);
-        const Real m_R_sq = E_R * E_R - (Pxt * Pxt + Pyt * Pyt + Pzt * Pzt);
+        const Real m_R_sq = E_R * E_R - P2t;
         const Real m_th = resonance_min_mass(form_res) + Real(1.0e-5);
         if (E_R <= Real(0) || m_R_sq <= m_th * m_th) return 0;
+        const Real m_R_formed = std::sqrt(m_R_sq);
+        if (use_med_xs) {
+            const Real w_form_med = formation_in_medium_vmoller_sigma_fm2(
+                id1, id2, p1_in, p2_in, kin.sqrt_s, m_R_formed, form_res, norms);
+            if (rng.uniform_real() * w_form >= w_form_med) return 0;
+        }
 
         v.species[idx1] = form_res;
-        v.mass[idx1] = std::sqrt(m_R_sq);
+        v.mass[idx1] = m_R_formed;
         v.E[idx1] = E_R; v.px[idx1] = Pxt; v.py[idx1] = Pyt; v.pz[idx1] = Pzt;
         v.x[idx1] = rx; v.y[idx1] = ry; v.z[idx1] = rz;
         v.collided[idx1] = 3;
@@ -1166,7 +1342,8 @@ __device__ __forceinline__ bool solve_qmd_2body_warp(int lane, int n_e, int excl
                                                      const float* spx, const float* spy, const float* spz,
                                                      const std::int16_t* ssp,
                                                      float* s_wa, float* s_wb,
-                                                     FourVector& pa_out, FourVector& pb_out) {
+                                                     FourVector& pa_out, FourVector& pb_out,
+                                                     Real* out_q_med = nullptr, Real* out_jac_ratio = nullptr) {
     const Real P2 = Pxt * Pxt + Pyt * Pyt + Pzt * Pzt;
     const bool use_md = eos.enabled && (std::fabs(eos.C_md_gev) > 1.0e-12);
     const SpeciesInfo ia = get_species_info(sp_a), ib = get_species_info(sp_b);
@@ -1284,6 +1461,8 @@ __device__ __forceinline__ bool solve_qmd_2body_warp(int lane, int n_e, int excl
         const Real q_exact = two_body_p_cm(std::sqrt(s_eff), ma, mb);
         if (q_exact <= Real(0)) return false;
         eval_q(q_exact, pa_out, pb_out);
+        if (out_q_med != nullptr) *out_q_med = q_exact;
+        if (out_jac_ratio != nullptr) *out_jac_ratio = Real(1);
         return true;
     }
 
@@ -1302,17 +1481,81 @@ __device__ __forceinline__ bool solve_qmd_2body_warp(int lane, int n_e, int excl
     }
     if (f_hi < Real(0)) return false;
 
-    for (int it = 0; it < 10; ++it) {
+    Real q_fin = Real(0.5) * (q_lo + q_hi);
+    bool converged = false;
+    int prev_side = 0;
+    constexpr Real f_tol = (sizeof(Real) == 4) ? Real(1.0e-6) : static_cast<Real>(1.0e-12);
+    for (int it = 0; it < 12; ++it) {
         const Real denom = f_hi - f_lo;
-        Real q_mid = (std::fabs(denom) > Real(1.0e-12)) ? (q_lo - f_lo * (q_hi - q_lo) / denom) : Real(0.5) * (q_lo + q_hi);
-        const Real pad = Real(0.08) * (q_hi - q_lo);
+        Real q_mid = (std::fabs(denom) > Real(1.0e-15)) ? (q_lo - f_lo * (q_hi - q_lo) / denom) : Real(0.5) * (q_lo + q_hi);
+        const Real pad = Real(1.0e-7) * (q_hi - q_lo);
         if (q_mid <= q_lo + pad || q_mid >= q_hi - pad) q_mid = Real(0.5) * (q_lo + q_hi);
         const Real f_mid = eval_q(q_mid, pa_out, pb_out) - omega_target;
-        if (std::fabs(f_mid) < Real(1.0e-6)) return true;
-        if (f_mid < Real(0)) { q_lo = q_mid; f_lo = f_mid; }
-        else                 { q_hi = q_mid; f_hi = f_mid; }
+        if (std::fabs(f_mid) < f_tol || (q_hi - q_lo) < f_tol) {
+            q_fin = q_mid;
+            converged = true;
+            break;
+        }
+        if (f_mid < Real(0)) {
+            q_lo = q_mid; f_lo = f_mid;
+            if (prev_side < 0) f_hi *= Real(0.5);
+            prev_side = -1;
+        } else {
+            q_hi = q_mid; f_hi = f_mid;
+            if (prev_side > 0) f_lo *= Real(0.5);
+            prev_side = +1;
+        }
     }
-    eval_q(Real(0.5) * (q_lo + q_hi), pa_out, pb_out);
+    if (!converged) {
+        q_fin = Real(0.5) * (q_lo + q_hi);
+        eval_q(q_fin, pa_out, pb_out);
+    }
+    if (out_q_med != nullptr) *out_q_med = q_fin;
+    if (out_jac_ratio != nullptr) {
+        Real Mab = Real(0), dEkin_dq = Real(0), gx = Real(0), gy = Real(0), gz = Real(0);
+        mf_detail::two_body_dp_dq(ma, mb, Pxt, Pyt, Pzt, nx, ny, nz, q_fin, Mab, dEkin_dq, gx, gy, gz);
+        const float gxf = static_cast<float>(gx), gyf = static_cast<float>(gy), gzf = static_cast<float>(gz);
+        const float inv_Ba = (Ba > 0.0f) ? (1.0f / Ba) : 0.0f;
+        const float inv_Bb = (Bb > 0.0f) ? (1.0f / Bb) : 0.0f;
+        const float uax = static_cast<float>(pa_out.x) * inv_Ba;
+        const float uay = static_cast<float>(pa_out.y) * inv_Ba;
+        const float uaz = static_cast<float>(pa_out.z) * inv_Ba;
+        const float ubx = static_cast<float>(pb_out.x) * inv_Bb;
+        const float uby = static_cast<float>(pb_out.y) * inv_Bb;
+        const float ubz = static_cast<float>(pb_out.z) * inv_Bb;
+
+        float dmd_loc = 0.0f;
+        if (lane == 0 && w_ab_md != 0.0f) {
+            const float dx = uax - ubx, dy = uay - uby, dz = uaz - ubz;
+            const float D = 1.0f + (dx * dx + dy * dy + dz * dz) * inv_lam2;
+            dmd_loc += -(2.0f * w_ab_md * (inv_Ba + inv_Bb) * inv_lam2 / (D * D)) * (dx * gxf + dy * gyf + dz * gzf);
+        }
+        for (int k = lane; k < n_lim; k += 32) {
+            const float wa = s_wa[k], wb = s_wb[k];
+            if (wa == 0.0f && wb == 0.0f) continue;
+            const float inv_Bk = 1.0f / static_cast<float>(get_species_info(ssp[k]).baryon_num);
+            const float ukx = spx[k] * inv_Bk, uky = spy[k] * inv_Bk, ukz = spz[k] * inv_Bk;
+            if (wa != 0.0f) {
+                const float dx = uax - ukx, dy = uay - uky, dz = uaz - ukz;
+                const float D = 1.0f + (dx * dx + dy * dy + dz * dz) * inv_lam2;
+                dmd_loc += -(2.0f * wa * inv_Ba * inv_lam2 / (D * D)) * (dx * gxf + dy * gyf + dz * gzf);
+            }
+            if (wb != 0.0f) {
+                const float dx = ubx - ukx, dy = uby - uky, dz = ubz - ukz;
+                const float D = 1.0f + (dx * dx + dy * dy + dz * dz) * inv_lam2;
+                dmd_loc += +(2.0f * wb * inv_Bb * inv_lam2 / (D * D)) * (dx * gxf + dy * gyf + dz * gzf);
+            }
+        }
+        const Real dUmd_dq = static_cast<Real>(warp_allreduce_sum_f(dmd_loc));
+        if (dEkin_dq > Real(1.0e-12)) {
+            const Real dmin = Real(0.20) * dEkin_dq;
+            const Real den = (dEkin_dq + dUmd_dq > dmin) ? (dEkin_dq + dUmd_dq) : dmin;
+            const Real ratio = dEkin_dq / den;
+            *out_jac_ratio = (ratio < Real(1.25)) ? ratio : Real(1.25);
+        } else {
+            *out_jac_ratio = Real(1);
+        }
+    }
     return true;
 }
 
@@ -1375,6 +1618,9 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
     }
     __syncthreads();
 
+    const bool use_med_ec_global = conserve_med_ec && eos.is_active();
+    const bool use_med_xs_global = rxn_cfg.in_medium_xs && use_med_ec_global;
+
     // Step 1b: Warp-0 cooperative 1->2 resonance decays in shared memory
     if (rxn_cfg.enable_resonance_2to1_and_decays && threadIdx.x < 32) {
         const int lane = threadIdx.x;
@@ -1385,41 +1631,58 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
             if (res_id < 0 || !get_species_info(res_id).is_excited) continue;
             const int idx = base + k;
             const Real m_R = v.mass[idx], E_R = v.E[idx];
-            const Real gam_tot = total_width_gev(res_id, m_R);
-            if (gam_tot <= Real(0)) continue;
-            PhiloxRng drng(seed ^ 0xDEC41ULL, step_tag, static_cast<std::uint64_t>(idx));
-            const Real p_dec = -std::expm1(-(gam_tot / static_cast<Real>(phys::HBARC)) * (m_R / E_R) * dt_sub);
-            if (drng.uniform_real() >= p_dec) continue;
-
             const ResonanceDecaySpec dspec = get_decay_spec(res_id);
             Real br_w[3] = {}, br_sum = Real(0);
-            for (int b = 0; b < dspec.n_branches; ++b) { br_w[b] = branch_partial_width_gev(res_id, b, m_R); br_sum += br_w[b]; }
+            for (int b = 0; b < dspec.n_branches; ++b) {
+                const Real g0 = branch_partial_width_gev(res_id, b, m_R);
+                if (use_med_xs_global) {
+                    const Real gp1 = branch_partial_width_gev(res_id, b, m_R + Real(0.10));
+                    const Real gp2 = branch_partial_width_gev(res_id, b, m_R + Real(0.22));
+                    Real gmax = (gp1 > g0) ? gp1 : g0;
+                    if (gp2 > gmax) gmax = gp2;
+                    br_w[b] = Real(1.25) * gmax;
+                } else {
+                    br_w[b] = g0;
+                }
+                br_sum += br_w[b];
+            }
             if (br_sum <= Real(0)) continue;
+            PhiloxRng drng(seed ^ 0xDEC41ULL, step_tag, static_cast<std::uint64_t>(idx));
+            const Real p_dec = -std::expm1(-(br_sum / static_cast<Real>(phys::HBARC)) * (m_R / E_R) * dt_sub);
+            if (drng.uniform_real() >= p_dec) continue;
+
             const Real tgt = drng.uniform_real() * br_sum;
             Real acc = Real(0); int ch = 0;
             for (int b = 0; b < dspec.n_branches; ++b) { acc += br_w[b]; if (tgt <= acc) { ch = b; break; } }
             const int d1 = dspec.branches[ch].d1, d2 = dspec.branches[ch].d2;
             const Real ma = static_cast<Real>(get_species_info(d1).pole_mass_gev);
             const Real mb = static_cast<Real>(get_species_info(d2).pole_mass_gev);
-            if (m_R <= ma + mb + Real(1.0e-5)) continue;
+            if (!use_med_xs_global && m_R <= ma + mb + Real(1.0e-5)) continue;
 
             const Real rx = sx[k], ry = sy[k], rz = sz[k];
             const FourVector p_res{E_R, static_cast<Real>(spx[k]), static_cast<Real>(spy[k]), static_cast<Real>(spz[k])};
             const Real cth = Real(1) - Real(2) * drng.uniform_real();
             const Real phi = static_cast<Real>(phys::TWO_PI) * drng.uniform_real();
             FourVector pa{}, pb{};
-            if (conserve_med_ec && eos.is_active()) {
+            if (use_med_ec_global) {
                 const Real omega_in = E_R + eval_pair_env_pot_warp(
                     lane, n_cur, k, -1, res_id, rx, ry, rz, p_res.x, p_res.y, p_res.z,
                     -1, Real(0), Real(0), Real(0), Real(0), Real(0), Real(0),
                     width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp);
                 const Real sth = std::sqrt(std::max(Real(0), Real(1) - cth * cth));
+                Real q_med = Real(0), jac_ratio = Real(1);
                 if (!solve_qmd_2body_warp(
                         lane, n_cur, k, -1, d1, ma, rx, ry, rz, d2, mb, rx, ry, rz,
                         p_res.x, p_res.y, p_res.z, sth * std::cos(phi), sth * std::sin(phi), cth,
                         two_body_p_cm(m_R, ma, mb), omega_in, width_L, eos, gcfg,
-                        sx, sy, sz, spx, spy, spz, ssp, s_wa, s_wb, pa, pb)) {
+                        sx, sy, sz, spx, spy, spz, ssp, s_wa, s_wb, pa, pb,
+                        use_med_xs_global ? &q_med : nullptr, use_med_xs_global ? &jac_ratio : nullptr)) {
                     continue;
+                }
+                if (use_med_xs_global) {
+                    const Real Mab_med = std::sqrt(ma * ma + q_med * q_med) + std::sqrt(mb * mb + q_med * q_med);
+                    const Real gamma_med = branch_partial_width_gev(res_id, ch, Mab_med) * (m_R / Mab_med) * jac_ratio;
+                    if (drng.uniform_real() * br_w[ch] >= gamma_med) continue;
                 }
             } else {
                 decay_isotropic_1to2(p_res, m_R, ma, mb, cth, phi, pa, pb);
@@ -1558,7 +1821,7 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
         const Real w_tot = compute_pair_wtot_fm2(
             ssp[k1], v.mass[idx1], p1_ev,
             ssp[k2], v.mass[idx2], p2_ev,
-            xs_cfg, rxn_cfg, *d_norms, kin);
+            xs_cfg, rxn_cfg, *d_norms, use_med_xs_global, kin);
         const Real prob = w_tot * dt_sub * rho_ij * sub_mult;
         if (prob > l_max_p) l_max_p = prob;
         if (prob > Real(1)) ++l_ovf;
@@ -1588,7 +1851,9 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
         __syncwarp(0xFFFFFFFFU);
 
         unsigned long long c_el = 0, c_in = 0, c_fm = 0, c_pb = 0;
-        const bool use_med_ec = conserve_med_ec && eos.is_active();
+        const bool use_med_ec = use_med_ec_global;
+        const bool use_med_xs = use_med_xs_global;
+        constexpr Real EL_MED_MAJ = Real(1.25);
 
         for (int h = 0; h < nh; ++h) {
             const std::uint32_t pk = s_hits[h];
@@ -1603,19 +1868,35 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
             const PairKinematics kin = compute_pair_kinematics(p1_in, m1, p2_in, m2);
             if (kin.p_cm <= Real(1.0e-7) || kin.v_moller <= Real(1.0e-7)) continue;
 
-            const Real w_el = rxn_cfg.enable_elastic ? (kin.v_moller * elastic_cross_section_fm2(id1, id2, kin, xs_cfg)) : Real(0);
-            int inel_out3[24], inel_out4[24], n_inel = 0;
+            const Real w_el_vac = rxn_cfg.enable_elastic ? (kin.v_moller * elastic_cross_section_fm2(id1, id2, kin, xs_cfg)) : Real(0);
+            const Real w_el = use_med_xs ? (EL_MED_MAJ * w_el_vac) : w_el_vac;
+            int inel_ch[24], inel_out3[24], inel_out4[24], n_inel = 0;
             Real inel_w[24], w_inel_sum = Real(0);
             if (rxn_cfg.enable_inelastic_2to2) {
-                const bool sub_pion_nn = (!rxn_cfg.enable_nuclear_clusters && id1 <= NEUTRON && id2 <= NEUTRON && kin.sqrt_s <= Real(2.010));
+                const Real nn_cut = use_med_xs ? Real(1.790) : Real(2.010);
+                const bool sub_pion_nn = (!rxn_cfg.enable_nuclear_clusters && id1 <= NEUTRON && id2 <= NEUTRON && kin.sqrt_s <= nn_cut);
                 if (!sub_pion_nn) {
                     constexpr int HADRON_ONLY_CHS[8] = {46, 47, 48, 49, 50, 51, 55, 56};
                     const int n_scan = rxn_cfg.enable_nuclear_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 8;
                     for (int ci = 0; ci < n_scan; ++ci) {
                         const int ch = rxn_cfg.enable_nuclear_clusters ? ci : HADRON_ONLY_CHS[ci];
                         int o3 = -1, o4 = -1;
-                        const Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s, *d_norms, rxn_cfg.inelastic_scale, o3, o4);
+                        if (!match_inelastic_2to2_channel(ch, id1, id2, o3, o4)) continue;
+                        Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s, *d_norms, rxn_cfg.inelastic_scale, o3, o4);
+                        if (use_med_xs) {
+                            int t3 = -1, t4 = -1;
+                            const Real wp1 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s + Real(0.11), *d_norms, rxn_cfg.inelastic_scale, t3, t4);
+                            const Real wp2 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s + Real(0.22), *d_norms, rxn_cfg.inelastic_scale, t3, t4);
+                            const Real wm = (kin.sqrt_s > Real(0.15))
+                                ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s - Real(0.11), *d_norms, rxn_cfg.inelastic_scale, t3, t4)
+                                : Real(0);
+                            Real wmax = (wp1 > w) ? wp1 : w;
+                            if (wp2 > wmax) wmax = wp2;
+                            if (wm > wmax) wmax = wm;
+                            w = Real(1.35) * wmax;
+                        }
                         if (w > Real(0) && n_inel < 24) {
+                            inel_ch[n_inel] = ch;
                             inel_out3[n_inel] = o3; inel_out4[n_inel] = o4; inel_w[n_inel] = w;
                             w_inel_sum += w; ++n_inel;
                         }
@@ -1630,10 +1911,14 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
                     const int B_tot = sp1.baryon_num + sp2.baryon_num, Z_tot = sp1.charge + sp2.charge;
                     if (B_tot == 1 && Z_tot >= -1 && Z_tot <= 2) {
                         form_res = DELTA_MINUS + (Z_tot + 1);
-                        w_form = formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, *d_norms);
+                        w_form = use_med_xs
+                            ? formation_in_medium_majorant_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, *d_norms)
+                            : formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, *d_norms);
                     } else if (rxn_cfg.enable_nuclear_clusters && B_tot == 2 && Z_tot >= 0 && Z_tot <= 2) {
                         form_res = D_STAR_NN + Z_tot;
-                        w_form = formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, *d_norms);
+                        w_form = use_med_xs
+                            ? formation_in_medium_majorant_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, *d_norms)
+                            : formation_vmoller_sigma_fm2(id1, id2, p1_in, p2_in, kin.sqrt_s, form_res, *d_norms);
                     }
                 }
             }
@@ -1645,6 +1930,7 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
             const Real x1 = sx[k1], y1 = sy[k1], z1 = sz[k1];
             const Real x2 = sx[k2], y2 = sy[k2], z2 = sz[k2];
             const Real Pxt = p1_in.x + p2_in.x, Pyt = p1_in.y + p2_in.y, Pzt = p1_in.z + p2_in.z;
+            const Real P2t = Pxt * Pxt + Pyt * Pyt + Pzt * Pzt;
             const Real omega_in = use_med_ec
                 ? (p1_in.t + p2_in.t + eval_pair_env_pot_warp(
                       lane, n_e, k1, k2, id1, x1, y1, z1, p1_in.x, p1_in.y, p1_in.z,
@@ -1665,10 +1951,17 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
                     const Real cb = (ux * p1_out.x + uy * p1_out.y + uz * p1_out.z) / (Real(1) + gam) - p1_out.t;
                     const Real qx = p1_out.x + cb * ux, qy = p1_out.y + cb * uy, qz = p1_out.z + cb * uz;
                     const Real qn = std::sqrt(qx * qx + qy * qy + qz * qz);
+                    Real q_med = kin.p_cm, jac_ratio = Real(1);
                     ok = (qn > Real(1.0e-7)) && solve_qmd_2body_warp(
                         lane, n_e, k1, k2, id1, m1, x1, y1, z1, id2, m2, x2, y2, z2,
                         Pxt, Pyt, Pzt, qx / qn, qy / qn, qz / qn, kin.p_cm, omega_in,
-                        width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp, s_wa, s_wb, p1_out, p2_out);
+                        width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp, s_wa, s_wb, p1_out, p2_out,
+                        use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr);
+                    if (ok && use_med_xs) {
+                        const Real M12_med = std::sqrt(m1 * m1 + q_med * q_med) + std::sqrt(m2 * m2 + q_med * q_med);
+                        const Real w_el_med = w_el_vac * (q_med / kin.p_cm) * (kin.sqrt_s / M12_med) * jac_ratio;
+                        if (crng.uniform_real() * w_el >= w_el_med) ok = false;
+                    }
                 }
                 if (ok && pauli_on) {
                     const Real f3 = eval_wigner_pauli_warp(lane, n_e, k1, k2, id1, x1, y1, z1, p1_out.x, p1_out.y, p1_out.z, width_L, gcfg, sx, sy, sz, spx, spy, spz, ssp);
@@ -1689,19 +1982,43 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
                 const Real target = sel - w_el;
                 Real acc = Real(0); int chosen = n_inel - 1;
                 for (int k = 0; k < n_inel; ++k) { acc += inel_w[k]; if (target <= acc) { chosen = k; break; } }
+                const int chosen_ch = inel_ch[chosen];
                 const int out3 = inel_out3[chosen], out4 = inel_out4[chosen];
                 const SpeciesInfo sp3 = get_species_info(out3), sp4 = get_species_info(out4);
                 Real m3 = static_cast<Real>(sp3.pole_mass_gev), m4 = static_cast<Real>(sp4.pole_mass_gev);
                 Real s_avail_sqrt = kin.sqrt_s;
                 bool ok = true;
-                if (use_med_ec && (sp3.is_excited || sp4.is_excited)) {
-                    const Real A_tot = static_cast<Real>(sp3.baryon_num + sp4.baryon_num);
-                    const Real f3 = (A_tot > Real(0)) ? (static_cast<Real>(sp3.baryon_num) / A_tot) : Real(0.5);
+                Real sigma_sym_med = Real(0);
+                if (use_med_xs) {
+                    const BinaryInelasticChannel bch = get_inelastic_2to2_channel(chosen_ch);
+                    const Real ma0 = static_cast<Real>(get_species_info(bch.a).pole_mass_gev);
+                    const Real mb0 = static_cast<Real>(get_species_info(bch.b).pole_mass_gev);
+                    const Real mc0 = static_cast<Real>(get_species_info(bch.c).pole_mass_gev);
+                    const Real md0 = static_cast<Real>(get_species_info(bch.d).pole_mass_gev);
+                    const Real fa = ma0 / (ma0 + mb0), fb = Real(1) - fa;
+                    const Real fc = mc0 / (mc0 + md0), fd = Real(1) - fc;
+                    const Real u_ab0 = eval_pair_env_pot_warp(
+                        lane, n_e, k1, k2, bch.a, x1, y1, z1, fa * Pxt, fa * Pyt, fa * Pzt,
+                        bch.b, x2, y2, z2, fb * Pxt, fb * Pyt, fb * Pzt, width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp);
+                    const Real u_cd0 = eval_pair_env_pot_warp(
+                        lane, n_e, k1, k2, bch.c, x1, y1, z1, fc * Pxt, fc * Pyt, fc * Pzt,
+                        bch.d, x2, y2, z2, fd * Pxt, fd * Pyt, fd * Pzt, width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp);
+                    const Real e_sym = omega_in - Real(0.5) * (u_ab0 + u_cd0);
+                    const Real s_sym2 = e_sym * e_sym - P2t;
+                    if (e_sym <= Real(0) || s_sym2 <= Real(0)) ok = false;
+                    else {
+                        sigma_sym_med = inelastic_2to2_sigma_sym_fm2(chosen_ch, std::sqrt(s_sym2), rxn_cfg.inelastic_scale);
+                        if (sigma_sym_med <= Real(0)) ok = false;
+                    }
+                }
+                if (ok && use_med_ec && (sp3.is_excited || sp4.is_excited)) {
+                    const Real f3 = m3 / (m3 + m4);
                     const Real f4 = Real(1) - f3;
                     const Real u0 = eval_pair_env_pot_warp(
                         lane, n_e, k1, k2, out3, x1, y1, z1, f3 * Pxt, f3 * Pyt, f3 * Pzt,
                         out4, x2, y2, z2, f4 * Pxt, f4 * Pyt, f4 * Pzt, width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp);
-                    const Real ek = omega_in - u0, s_eff = ek * ek - (Pxt * Pxt + Pyt * Pyt + Pzt * Pzt);
+                    const Real ek = omega_in - u0 + (use_med_xs ? Real(0.008) : Real(0));
+                    const Real s_eff = ek * ek - P2t;
                     if (ek <= Real(0) || s_eff <= Real(0)) ok = false;
                     else s_avail_sqrt = std::sqrt(s_eff);
                 }
@@ -1720,10 +2037,27 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
                     const Real phi = static_cast<Real>(phys::TWO_PI) * crng.uniform_real();
                     if (use_med_ec) {
                         const Real sth = std::sqrt(std::max(Real(0), Real(1) - cos_theta * cos_theta));
+                        Real q_med = p_cm_out, jac_ratio = Real(1);
                         ok = solve_qmd_2body_warp(
                             lane, n_e, k1, k2, out3, m3, x1, y1, z1, out4, m4, x2, y2, z2,
                             Pxt, Pyt, Pzt, sth * std::cos(phi), sth * std::sin(phi), cos_theta,
-                            p_cm_out, omega_in, width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp, s_wa, s_wb, p3_out, p4_out);
+                            p_cm_out, omega_in, width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp, s_wa, s_wb, p3_out, p4_out,
+                            use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr);
+                        if (ok && use_med_xs) {
+                            const Real M34_med = std::sqrt(m3 * m3 + q_med * q_med) + std::sqrt(m4 * m4 + q_med * q_med);
+                            const Real S_out = (out3 == out4) ? Real(2) : Real(1);
+                            const Real g_out = static_cast<Real>(sp3.degeneracy * sp4.degeneracy);
+                            Real w_inel_med = Real(0);
+                            if (!sp3.is_excited && !sp4.is_excited) {
+                                w_inel_med = (g_out / S_out) * (q_med / M34_med) * jac_ratio * sigma_sym_med / (p1_in.t * p2_in.t);
+                            } else if (p_cm_out > Real(1.0e-12)) {
+                                const Real ips = sp3.is_excited
+                                    ? phase_space_spectral_integral(out3, s_avail_sqrt, m4, *d_norms)
+                                    : phase_space_spectral_integral(out4, s_avail_sqrt, m3, *d_norms);
+                                w_inel_med = (g_out / S_out) * ips * (q_med / p_cm_out) * (Real(1) / M34_med) * jac_ratio * sigma_sym_med / (p1_in.t * p2_in.t);
+                            }
+                            if (crng.uniform_real() * inel_w[chosen] >= w_inel_med) ok = false;
+                        }
                     } else {
                         scatter_general_2to2(p1_in, p2_in, kin.sqrt_s, m3, m4, p_cm_out, cos_theta, phi, p3_out, p4_out);
                     }
@@ -1760,20 +2094,29 @@ __global__ void qmd_collisions_and_decays_kernel(QmdEnsembleView v, Real dt_sub,
                           -1, Real(0), Real(0), Real(0), Real(0), Real(0), Real(0),
                           width_L, eos, gcfg, sx, sy, sz, spx, spy, spz, ssp))
                     : (p1_in.t + p2_in.t);
-                const Real m_R_sq = E_R * E_R - (Pxt * Pxt + Pyt * Pyt + Pzt * Pzt);
+                const Real m_R_sq = E_R * E_R - P2t;
                 const Real m_th = resonance_min_mass(form_res) + Real(1.0e-5);
                 if (E_R > Real(0) && m_R_sq > m_th * m_th) {
-                    if (lane == 0) {
-                        v.species[idx1] = form_res; v.mass[idx1] = std::sqrt(m_R_sq);
-                        v.E[idx1] = E_R; v.px[idx1] = Pxt; v.py[idx1] = Pyt; v.pz[idx1] = Pzt;
-                        v.x[idx1] = rx; v.y[idx1] = ry; v.z[idx1] = rz;
-                        v.collided[idx1] = 3;
-                        v.active[idx2] = 0;
-                        ssp[k1] = static_cast<std::int16_t>(form_res); ssp[k2] = -1;
-                        sx[k1] = static_cast<float>(rx); sy[k1] = static_cast<float>(ry); sz[k1] = static_cast<float>(rz);
-                        spx[k1] = static_cast<float>(Pxt); spy[k1] = static_cast<float>(Pyt); spz[k1] = static_cast<float>(Pzt);
+                    const Real m_R_formed = std::sqrt(m_R_sq);
+                    bool ok_fm = true;
+                    if (use_med_xs) {
+                        const Real w_form_med = formation_in_medium_vmoller_sigma_fm2(
+                            id1, id2, p1_in, p2_in, kin.sqrt_s, m_R_formed, form_res, *d_norms);
+                        if (crng.uniform_real() * w_form >= w_form_med) ok_fm = false;
                     }
-                    rc = 3;
+                    if (ok_fm) {
+                        if (lane == 0) {
+                            v.species[idx1] = form_res; v.mass[idx1] = m_R_formed;
+                            v.E[idx1] = E_R; v.px[idx1] = Pxt; v.py[idx1] = Pyt; v.pz[idx1] = Pzt;
+                            v.x[idx1] = rx; v.y[idx1] = ry; v.z[idx1] = rz;
+                            v.collided[idx1] = 3;
+                            v.active[idx2] = 0;
+                            ssp[k1] = static_cast<std::int16_t>(form_res); ssp[k2] = -1;
+                            sx[k1] = static_cast<float>(rx); sy[k1] = static_cast<float>(ry); sz[k1] = static_cast<float>(rz);
+                            spx[k1] = static_cast<float>(Pxt); spy[k1] = static_cast<float>(Pyt); spz[k1] = static_cast<float>(Pzt);
+                        }
+                        rc = 3;
+                    }
                 }
             }
             if (rc > 0 && lane == 0) {
@@ -2479,6 +2822,7 @@ private:
         ReactionKernelFlags kflags{
             rxn_cfg_.enable_elastic, rxn_cfg_.enable_inelastic_2to2,
             rxn_cfg_.enable_resonance_2to1_and_decays, rxn_cfg_.enable_nuclear_clusters,
+            cfg_.in_medium_cross_sections,
             static_cast<Real>(rxn_cfg_.inelastic_scale)
         };
 #if TRANSPORT_HAS_CUDA
@@ -2492,6 +2836,8 @@ private:
         const Real norm_Lc = static_cast<Real>(1.0 / std::pow(4.0 * phys::PI * cfg_.coll_L_fm2, 1.5));
         const Real r2_cut = static_cast<Real>(14.0 * cfg_.coll_L_fm2);
         const Real lx = static_cast<Real>(gcfg_.lx()), ly = static_cast<Real>(gcfg_.ly()), lz = static_cast<Real>(gcfg_.lz());
+        const bool use_med_ec_host = cfg_.in_medium_energy_conservation && eos_.is_active();
+        const bool use_med_xs_host = cfg_.in_medium_cross_sections && use_med_ec_host;
 
         parallel_events([&](int e) {
             const int base = e * v.stride;
@@ -2516,37 +2862,55 @@ private:
                 for (int k = 0; k < w && n_cur < v.stride; ++k) {
                     const int idx = base + k, res_id = v.species[idx];
                     if (!get_species_info(res_id).is_excited) continue;
-                    const Real m_R = v.mass[idx], E_R = v.E[idx], gam_tot = total_width_gev(res_id, m_R);
-                    if (gam_tot <= Real(0)) continue;
-                    PhiloxRng drng(cfg_.seed ^ 0xDEC41ULL, step_tag, static_cast<std::uint64_t>(idx));
-                    if (drng.uniform_real() >= -std::expm1(-(gam_tot / static_cast<Real>(phys::HBARC)) * (m_R / E_R) * dt_sub)) continue;
-
+                    const Real m_R = v.mass[idx], E_R = v.E[idx];
                     const ResonanceDecaySpec dspec = get_decay_spec(res_id);
                     Real br_w[3] = {}, br_sum = Real(0);
-                    for (int b = 0; b < dspec.n_branches; ++b) { br_w[b] = branch_partial_width_gev(res_id, b, m_R); br_sum += br_w[b]; }
+                    for (int b = 0; b < dspec.n_branches; ++b) {
+                        const Real g0 = branch_partial_width_gev(res_id, b, m_R);
+                        if (use_med_xs_host) {
+                            const Real gp1 = branch_partial_width_gev(res_id, b, m_R + Real(0.10));
+                            const Real gp2 = branch_partial_width_gev(res_id, b, m_R + Real(0.22));
+                            Real gmax = (gp1 > g0) ? gp1 : g0;
+                            if (gp2 > gmax) gmax = gp2;
+                            br_w[b] = Real(1.25) * gmax;
+                        } else {
+                            br_w[b] = g0;
+                        }
+                        br_sum += br_w[b];
+                    }
                     if (br_sum <= Real(0)) continue;
+                    PhiloxRng drng(cfg_.seed ^ 0xDEC41ULL, step_tag, static_cast<std::uint64_t>(idx));
+                    if (drng.uniform_real() >= -std::expm1(-(br_sum / static_cast<Real>(phys::HBARC)) * (m_R / E_R) * dt_sub)) continue;
+
                     const Real tgt = drng.uniform_real() * br_sum;
                     Real acc = Real(0); int ch = 0;
                     for (int b = 0; b < dspec.n_branches; ++b) { acc += br_w[b]; if (tgt <= acc) { ch = b; break; } }
                     const int d1 = dspec.branches[ch].d1, d2 = dspec.branches[ch].d2;
                     const Real ma = static_cast<Real>(get_species_info(d1).pole_mass_gev);
                     const Real mb = static_cast<Real>(get_species_info(d2).pole_mass_gev);
-                    if (m_R <= ma + mb + Real(1.0e-5)) continue;
+                    if (!use_med_xs_host && m_R <= ma + mb + Real(1.0e-5)) continue;
 
                     const Real rx = v.x[idx], ry = v.y[idx], rz = v.z[idx];
                     const FourVector p_res{E_R, v.px[idx], v.py[idx], v.pz[idx]};
                     const Real cth = Real(1) - Real(2) * drng.uniform_real();
                     const Real phi = static_cast<Real>(phys::TWO_PI) * drng.uniform_real();
                     FourVector pa{}, pb{};
-                    if (cfg_.in_medium_energy_conservation && eos_.is_active()) {
+                    if (use_med_ec_host) {
                         const Real omega_in = E_R + qmd_detail::eval_pair_env_potential_gev(
                             v, base, n_cur, k, -1, res_id, rx, ry, rz, p_res.x, p_res.y, p_res.z,
                             -1, Real(0), Real(0), Real(0), Real(0), Real(0), Real(0), static_cast<Real>(cfg_.width_L_fm2), eos_, gcfg_);
                         const Real sth = std::sqrt(std::max(Real(0), Real(1) - cth * cth));
+                        Real q_med = Real(0), jac_ratio = Real(1);
                         if (!qmd_detail::solve_qmd_2body_momenta(
                                 v, base, n_cur, k, -1, d1, ma, rx, ry, rz, d2, mb, rx, ry, rz,
                                 p_res.x, p_res.y, p_res.z, sth * std::cos(phi), sth * std::sin(phi), cth,
-                                two_body_p_cm(m_R, ma, mb), omega_in, static_cast<Real>(cfg_.width_L_fm2), eos_, gcfg_, pa, pb)) continue;
+                                two_body_p_cm(m_R, ma, mb), omega_in, static_cast<Real>(cfg_.width_L_fm2), eos_, gcfg_, pa, pb,
+                                use_med_xs_host ? &q_med : nullptr, use_med_xs_host ? &jac_ratio : nullptr)) continue;
+                        if (use_med_xs_host) {
+                            const Real Mab_med = std::sqrt(ma * ma + q_med * q_med) + std::sqrt(mb * mb + q_med * q_med);
+                            const Real gamma_med = branch_partial_width_gev(res_id, ch, Mab_med) * (m_R / Mab_med) * jac_ratio;
+                            if (drng.uniform_real() * br_w[ch] >= gamma_med) continue;
+                        }
                     } else {
                         decay_isotropic_1to2(p_res, m_R, ma, mb, cth, phi, pa, pb);
                     }
@@ -2586,7 +2950,7 @@ private:
                     const Real wt = qmd_detail::compute_pair_wtot_fm2(
                         v.species[base + j], v.mass[base + j], p1_ev,
                         v.species[base + i], v.mass[base + i], p2_ev,
-                        xs_cfg_, kflags, rxn_cfg_.norms, kin);
+                        xs_cfg_, kflags, rxn_cfg_.norms, use_med_xs_host, kin);
                     const Real prob = wt * dt_sub * rho_ij;
                     if (prob > l_max_p) l_max_p = prob;
                     if (prob > Real(1)) ++n_ovf;

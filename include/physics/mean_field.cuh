@@ -472,6 +472,40 @@ HD_INLINE Real eval_particle_potential_gev(const MeanFieldView& mf, int species_
     return u_tot;
 }
 
+// Exact analytical derivatives at fixed lab pair momentum P = (Px, Py, Pz) and CM unit vector n = (nx, ny, nz):
+//   M34 = sqrt(m3^2 + q^2) + sqrt(m4^2 + q^2)
+//   dEkin_dq = d(E3 + E4)/dq = q * M34^2 / (E_kin * e3s * e4s)
+//   g = dp3/dq = -dp4/dq = n + c3_prime * P
+HD_INLINE void two_body_dp_dq(Real m3, Real m4,
+                              Real Px, Real Py, Real Pz,
+                              Real nx, Real ny, Real nz, Real q,
+                              Real& out_M34, Real& out_dEkin_dq,
+                              Real& out_gx, Real& out_gy, Real& out_gz) {
+    const Real P2 = Px * Px + Py * Py + Pz * Pz;
+    const Real q2 = q * q;
+    const Real e3s = std::sqrt(m3 * m3 + q2);
+    const Real e4s = std::sqrt(m4 * m4 + q2);
+    const Real M34 = e3s + e4s;
+    out_M34 = M34;
+    constexpr Real q_eps = (sizeof(Real) == 4) ? Real(1.0e-7) : static_cast<Real>(1.0e-14);
+    if (e3s <= q_eps || e4s <= q_eps || M34 <= q_eps) {
+        out_dEkin_dq = Real(0);
+        out_gx = nx; out_gy = ny; out_gz = nz;
+        return;
+    }
+    const Real E_kin = std::sqrt(M34 * M34 + P2);
+    const Real e34 = e3s * e4s;
+    out_dEkin_dq = (q * M34 * M34) / (E_kin * e34);
+    const Real Pn = Px * nx + Py * ny + Pz * nz;
+    const Real term_mass = (q * (m4 * m4 - m3 * m3)) / (e34 * M34 * M34);
+    const Real E_plus_M = E_kin + M34;
+    const Real term_boost = (Pn / (M34 * E_plus_M)) * (Real(1) - (q2 * E_plus_M) / (E_kin * e34));
+    const Real c3p = term_mass + term_boost;
+    out_gx = nx + c3p * Px;
+    out_gy = ny + c3p * Py;
+    out_gz = nz + c3p * Pz;
+}
+
 HD_FUNC bool solve_in_medium_2body_momenta(const MeanFieldView& mf,
                                            int id3, Real m3, Real x3, Real y3, Real z3,
                                            int id4, Real m4, Real x4, Real y4, Real z4,
@@ -479,7 +513,9 @@ HD_FUNC bool solve_in_medium_2body_momenta(const MeanFieldView& mf,
                                            Real nx, Real ny, Real nz,
                                            Real q_vac_guess, Real omega_target,
                                            Real& E3, Real& p3x, Real& p3y, Real& p3z,
-                                           Real& E4, Real& p4x, Real& p4y, Real& p4z) {
+                                           Real& E4, Real& p4x, Real& p4y, Real& p4z,
+                                           Real* out_q_med = nullptr,
+                                           Real* out_jac_ratio = nullptr) {
     const Real P2 = Px * Px + Py * Py + Pz * Pz;
     const bool has_md = mf.cfg.enabled && (std::fabs(static_cast<Real>(mf.cfg.C_md_gev)) > Real(1.0e-12));
     const Real lam = static_cast<Real>(mf.cfg.Lambda_md_gev);
@@ -546,16 +582,62 @@ HD_FUNC bool solve_in_medium_2body_momenta(const MeanFieldView& mf,
     Real q_cur = (q_vac_guess > Real(0) && q_vac_guess < q_hi) ? q_vac_guess : Real(0.5) * q_hi;
     constexpr Real f_tol = (sizeof(Real) == 4) ? Real(1.0e-5) : static_cast<Real>(1.0e-13);
     constexpr Real q_tol = (sizeof(Real) == 4) ? Real(5.0e-6) : static_cast<Real>(1.0e-13);
-    for (int it = 0; it < 14; ++it) {
+    Real q_fin = q_cur;
+    bool converged = false;
+    int prev_side = 0;
+    for (int it = 0; it < 16; ++it) {
         const Real f_cur = eval_q(q_cur);
-        if (std::fabs(f_cur) < f_tol || (q_hi - q_lo) < q_tol) return true;
-        if (f_cur < Real(0)) { q_lo = q_cur; f_lo = f_cur; } else { q_hi = q_cur; f_hi = f_cur; }
+        if (std::fabs(f_cur) < f_tol || (q_hi - q_lo) < q_tol) {
+            q_fin = q_cur;
+            converged = true;
+            break;
+        }
+        if (f_cur < Real(0)) {
+            q_lo = q_cur; f_lo = f_cur;
+            if (prev_side < 0) f_hi *= Real(0.5);
+            prev_side = -1;
+        } else {
+            q_hi = q_cur; f_hi = f_cur;
+            if (prev_side > 0) f_lo *= Real(0.5);
+            prev_side = +1;
+        }
         const Real df = f_hi - f_lo;
         const Real q_sec = (std::fabs(df) > Real(1.0e-15)) ? (q_lo - f_lo * (q_hi - q_lo) / df) : Real(0.5) * (q_lo + q_hi);
-        const Real pad = Real(0.10) * (q_hi - q_lo);
+        const Real pad = Real(1.0e-7) * (q_hi - q_lo);
         q_cur = (q_sec > q_lo + pad && q_sec < q_hi - pad) ? q_sec : Real(0.5) * (q_lo + q_hi);
     }
-    eval_q(Real(0.5) * (q_lo + q_hi));
+    if (!converged) {
+        q_fin = Real(0.5) * (q_lo + q_hi);
+        eval_q(q_fin);
+    }
+    if (out_q_med != nullptr) *out_q_med = q_fin;
+    if (out_jac_ratio != nullptr) {
+        if (!has_md || (aud3 == Real(0) && aud4 == Real(0))) {
+            *out_jac_ratio = Real(1);
+        } else {
+            Real M34 = Real(0), dEkin_dq = Real(0), gx = Real(0), gy = Real(0), gz = Real(0);
+            two_body_dp_dq(m3, m4, Px, Py, Pz, nx, ny, nz, q_fin, M34, dEkin_dq, gx, gy, gz);
+            Real dUmd_dq = Real(0);
+            if (aud3 != Real(0)) {
+                const Real q3x = p3x * invA3 - pfx3, q3y = p3y * invA3 - pfy3, q3z = p3z * invA3 - pfz3;
+                const Real D3 = Real(1) + (q3x * q3x + q3y * q3y + q3z * q3z) * inv_lam2;
+                dUmd_dq += -(Real(2) * aud3 * invA3 * inv_lam2 / (D3 * D3)) * (q3x * gx + q3y * gy + q3z * gz);
+            }
+            if (aud4 != Real(0)) {
+                const Real q4x = p4x * invA4 - pfx4, q4y = p4y * invA4 - pfy4, q4z = p4z * invA4 - pfz4;
+                const Real D4 = Real(1) + (q4x * q4x + q4y * q4y + q4z * q4z) * inv_lam2;
+                dUmd_dq += +(Real(2) * aud4 * invA4 * inv_lam2 / (D4 * D4)) * (q4x * gx + q4y * gy + q4z * gz);
+            }
+            if (dEkin_dq > Real(1.0e-12)) {
+                const Real denom_min = Real(0.20) * dEkin_dq;
+                const Real denom = (dEkin_dq + dUmd_dq > denom_min) ? (dEkin_dq + dUmd_dq) : denom_min;
+                const Real ratio = dEkin_dq / denom;
+                *out_jac_ratio = (ratio < Real(1.25)) ? ratio : Real(1.25);
+            } else {
+                *out_jac_ratio = Real(1);
+            }
+        }
+    }
     return true;
 }
 

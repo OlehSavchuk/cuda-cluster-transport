@@ -1,6 +1,6 @@
 # CUDA Relativistic Hadron & Light-Cluster ($A \le 6$) Transport
 
-[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-25%2F25%20passing-brightgreen)](#build--verification)
+[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-26%2F26%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -112,6 +112,13 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 </p>
 </details>
 
+### Microscopic Detailed Balance Verification (In-Medium `MDSoft` Jacobian & Bidirectional Chemical Relaxation)
+
+<p align="center">
+  <img src="assets/detailed_balance_md_meanfield.gif" alt="In-Medium Detailed Balance in Momentum-Dependent Mean Field" width="100%">
+  <img src="assets/detailed_balance_chemical_relaxation.gif" alt="Bidirectional Chemical Relaxation to Detailed-Balance Equilibrium" width="100%">
+</p>
+
 <details>
 <summary><b>Additional Physics Demonstrations (Collision Dynamics, EoS, Pions/Deltas, FP32 vs. FP64, Spinodal)</b></summary>
 <p align="center">
@@ -130,7 +137,7 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 
 - **Species & Resonances (`species.cuh`, `resonances.cuh`)**: 11 stable/ground species ($p, n, \pi^{\pm,0}, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$) + 4 $\Delta(1232)$ states + 43 TUNL $A=2,4,5,6$ resonances with unit-normalized Blatt–Weisskopf Breit–Wigner spectral functions and sequential multi-step cascade decays.
 - **Mean Field & Coulomb (`mean_field.cuh`, `coulomb_poisson.cuh`)**: Density-dependent Skyrme (`skyrme-soft` $K_0=200$, `skyrme-stiff` $K_0=380\;\text{MeV}$) and Lorentzian momentum-dependent (`md-soft` $K_0=215$, `md-stiff` $K_0=380\;\text{MeV}$, $m^*/m \approx 0.70$) potentials with symplectic CIC forces, in-medium collision energy conservation (`--in-medium-ec <off|on|exact>`), and a 3D spectral Poisson Coulomb solver with $\ell \le 2$ multipole open boundaries.
-- **Collisions & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections, $2 \leftrightarrow 1$ resonance formation/decay, 62 reversible $2 \leftrightarrow 2$ inelastic channels, lock-free per-cell `DisjointPairs` sampling, and 6D $(1 - f_3)(1 - f_4)$ Pauli blocking.
+- **Collisions & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections, $2 \leftrightarrow 1$ resonance formation/decay, 62 reversible $2 \leftrightarrow 2$ inelastic channels, analytical Landau effective-mass $(m^*/m)^2$ cross-section & angle-dependent Jacobian scaling (`--in-medium-xs <on|off>`), lock-free per-cell `DisjointPairs` sampling, and 6D $(1 - f_3)(1 - f_4)$ Pauli blocking.
 - **Batched GPU Ensemble QMD (`qmd_ensemble.cuh`, `--mode qmd`)**: Evolves $M_{\text{ev}}$ independent Quantum Molecular Dynamics events simultaneously in GPU shared memory (`1 CUDA block = 1 event`) with pairwise Gaussian Skyrme + symmetry + Lorentzian MDI + exact $\text{erf}(r/\sqrt{4L})/r$ Coulomb forces, Warp-0 cooperative in-medium pair root-finding, 6D Wigner-overlap Pauli blocking, and on-GPU ensemble-averaged `HCGF` $T_B^{\mu\nu}$ coarse-graining.
 - **Eckart HCGF & 3+1D Cornelius Cooper–Frye Freeze-Out (`hcgf_io.cuh`, `cooper_frye_hypersurface.cuh`, `freezeout_clusters.cuh`)**: Supports both 4D Cornelius hypercube hypersurface construction (`--fo-surface cooper-frye`, Huovinen & Petersen `Line -> Square -> Cube -> Hypercube` algorithm with multi-element hypercubes, exact covariant $d\Sigma_\mu$, and $(p^\mu d\Sigma_\mu)\Theta(p^\mu d\Sigma_\mu)$ Cooper–Frye sampling) and discrete cell freeze-out (`--fo-surface cell`), inverting the interacting quantum Fermi/Bose $A \le 6$ cluster-gas EoS with Pratt–Torrieri shear anisotropy ($p_i^* = \Lambda_{ij} q_j, \det\Lambda = 1$).
 
@@ -148,7 +155,7 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 │                                   # init_conditions, hydro_io, hcgf_io, freezeout_clusters, observables, flow_observables
 ├── src/
 │   ├── main.cu                     # CLI driver (BUU + Batched QMD), CSV logger, binary HCGF/CHYD/CTR2 writers
-│   └── tests.cu                    # 25-test automated physics & conservation verification suite
+│   └── tests.cu                    # 26-test automated physics & conservation verification suite
 └── scripts/                        # Benchmark runners and plotting utilities
 ```
 
@@ -164,7 +171,7 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
-# Run all 25 physics & numerical conservation tests
+# Run all 26 physics & numerical conservation tests
 ctest --test-dir build --output-on-failure -V
 
 # Inspect the 58-species table and cross sections

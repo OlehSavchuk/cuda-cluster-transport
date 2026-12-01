@@ -1543,6 +1543,309 @@ void test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye() {
                 rel_dH, dP, cf_surf.num_elements(), b_tot_ev, d_ev, he4_ev);
 }
 
+void test_in_medium_md_cross_sections_and_detailed_balance() {
+    // 1. Exact analytical Jacobian vs numerical finite difference + angular anisotropy in BUU MeanFieldView
+    const GridConfig g1 = make_cube_grid(2, 0.0, 4.0, BoundaryMode::PeriodicBox);
+    const int nc = g1.num_cells();
+    std::vector<Real> h_rhop(nc, Real(0.10)), h_rhon(nc, Real(0.10));
+    std::vector<Real> h_px(nc, Real(0)), h_py(nc, Real(0)), h_pz(nc, Real(0));
+    std::vector<Real> h_uloc_p(nc, Real(-0.045)), h_uloc_n(nc, Real(-0.045));
+    std::vector<Real> h_udual(nc, Real(-0.145));
+
+    MeanFieldView h_mf{};
+    h_mf.cfg = make_mean_field_config(EOSPreset::MDSoft);
+    h_mf.gcfg = g1;
+    h_mf.rho_p = h_rhop.data(); h_mf.rho_n = h_rhon.data();
+    h_mf.px_sum = h_px.data(); h_mf.py_sum = h_py.data(); h_mf.pz_sum = h_pz.data();
+    h_mf.u_loc_p = h_uloc_p.data(); h_mf.u_loc_n = h_uloc_n.data();
+    h_mf.u_md_dual = h_udual.data();
+
+    const Real mp = static_cast<Real>(phys::MASS_PROTON);
+    const Real md = static_cast<Real>(phys::MASS_DELTA_1232);
+    const Real mpi = static_cast<Real>(phys::MASS_PION_CHARGED);
+    {
+        // Unequal-mass boosted pair (p + Delta+) at arbitrary scattering angle
+        const Real Px = Real(0.55), Py = Real(-0.22), Pz = Real(0.38);
+        const Real nx = Real(0.48), ny = Real(-0.64), nz = Real(0.60); // unit vector: 0.2304+0.4096+0.36=1.0
+        const Real omega0 = Real(2.38);
+        Real E3 = 0, p3x = 0, p3y = 0, p3z = 0, E4 = 0, p4x = 0, p4y = 0, p4z = 0;
+        Real q0 = 0, jac_ana = 0;
+        const bool ok0 = mf_detail::solve_in_medium_2body_momenta(
+            h_mf, PROTON, mp, Real(2.0), Real(2.0), Real(2.0),
+            DELTA_PLUS, md, Real(2.0), Real(2.0), Real(2.0),
+            Px, Py, Pz, nx, ny, nz, Real(0.42), omega0,
+            E3, p3x, p3y, p3z, E4, p4x, p4y, p4z, &q0, &jac_ana);
+        TEST_ASSERT(ok0 && q0 > Real(0.15) && jac_ana < Real(0.88),
+                    "Expected suppressed Landau effective-mass Jacobian R_jac < 0.88 in MDSoft matter");
+
+        const Real eps = (sizeof(Real) == 4) ? Real(2.0e-4) : Real(1.0e-5);
+        Real Ep3 = 0, xp3 = 0, yp3 = 0, zp3 = 0, Ep4 = 0, xp4 = 0, yp4 = 0, zp4 = 0, qp = 0;
+        Real Em3 = 0, xm3 = 0, ym3 = 0, zm3 = 0, Em4 = 0, xm4 = 0, ym4 = 0, zm4 = 0, qm = 0;
+        mf_detail::solve_in_medium_2body_momenta(
+            h_mf, PROTON, mp, Real(2.0), Real(2.0), Real(2.0),
+            DELTA_PLUS, md, Real(2.0), Real(2.0), Real(2.0),
+            Px, Py, Pz, nx, ny, nz, Real(0.42), omega0 + eps,
+            Ep3, xp3, yp3, zp3, Ep4, xp4, yp4, zp4, &qp, nullptr);
+        mf_detail::solve_in_medium_2body_momenta(
+            h_mf, PROTON, mp, Real(2.0), Real(2.0), Real(2.0),
+            DELTA_PLUS, md, Real(2.0), Real(2.0), Real(2.0),
+            Px, Py, Pz, nx, ny, nz, Real(0.42), omega0 - eps,
+            Em3, xm3, ym3, zm3, Em4, xm4, ym4, zm4, &qm, nullptr);
+        const double om_p = (Ep3 + Ep4) +
+            mf_detail::eval_particle_potential_gev(h_mf, PROTON, Real(2.0), Real(2.0), Real(2.0), xp3, yp3, zp3) +
+            mf_detail::eval_particle_potential_gev(h_mf, DELTA_PLUS, Real(2.0), Real(2.0), Real(2.0), xp4, yp4, zp4);
+        const double om_m = (Em3 + Em4) +
+            mf_detail::eval_particle_potential_gev(h_mf, PROTON, Real(2.0), Real(2.0), Real(2.0), xm3, ym3, zm3) +
+            mf_detail::eval_particle_potential_gev(h_mf, DELTA_PLUS, Real(2.0), Real(2.0), Real(2.0), xm4, ym4, zm4);
+        const double jac_fd = ((Ep3 + Ep4) - (Em3 + Em4)) / (om_p - om_m);
+        const double tol = (sizeof(Real) == 4) ? 2.0e-4 : 1.0e-9;
+        TEST_ASSERT(std::fabs(static_cast<double>(jac_ana) - jac_fd) < tol,
+                    "BUU analytical Jacobian dE_kin/dOmega disagrees with finite difference");
+
+        // Angle-dependent differential weight check (Item 2): p + pi+ moving through nuclear matter at rest
+        const Real Pz_boost = Real(0.95);
+        const Real om_ppi = Real(1.52);
+        Real q_par = 0, jac_par = 0, q_perp = 0, jac_perp = 0;
+        mf_detail::solve_in_medium_2body_momenta(
+            h_mf, PROTON, mp, Real(2.0), Real(2.0), Real(2.0),
+            PION_PLUS, mpi, Real(2.0), Real(2.0), Real(2.0),
+            Real(0), Real(0), Pz_boost, Real(0), Real(0), Real(1), Real(0.30), om_ppi,
+            E3, p3x, p3y, p3z, E4, p4x, p4y, p4z, &q_par, &jac_par);
+        mf_detail::solve_in_medium_2body_momenta(
+            h_mf, PROTON, mp, Real(2.0), Real(2.0), Real(2.0),
+            PION_PLUS, mpi, Real(2.0), Real(2.0), Real(2.0),
+            Real(0), Real(0), Pz_boost, Real(1), Real(0), Real(0), Real(0.30), om_ppi,
+            E3, p3x, p3y, p3z, E4, p4x, p4y, p4z, &q_perp, &jac_perp);
+        const double M_par = std::sqrt(mp * mp + q_par * q_par) + std::sqrt(mpi * mpi + q_par * q_par);
+        const double M_perp = std::sqrt(mp * mp + q_perp * q_perp) + std::sqrt(mpi * mpi + q_perp * q_perp);
+        const double w_par = (q_par / M_par) * jac_par;
+        const double w_perp = (q_perp / M_perp) * jac_perp;
+        TEST_ASSERT(std::fabs(q_par - q_perp) > Real(0.01) && std::fabs(w_par - w_perp) / w_perp > 0.05,
+                    "Expected angle-dependent in-medium phase-space & Jacobian weight for boosted p+pi scattering");
+    }
+
+    // 2. Exact analytical Jacobian vs finite difference in QMD wavepacket potential
+    double qmd_jac_err = 0.0;
+    {
+        constexpr int NQ = 24;
+        std::vector<int> q_cnt = {NQ}, q_act(NQ, 1), q_sp(NQ, PROTON), q_col(NQ, 0);
+        std::vector<std::uint8_t> q_ed(NQ, 0);
+        std::vector<Real> qx(NQ), qy(NQ), qz(NQ), qE(NQ), qpx(NQ), qpy(NQ), qpz(NQ), qm(NQ, mp), qzbuf(NQ, Real(0));
+        PhiloxRng prng(4455ULL, 0ULL, 1ULL);
+        for (int k = 0; k < NQ; ++k) {
+            qx[k] = static_cast<Real>(-1.8 + 3.6 * prng.uniform());
+            qy[k] = static_cast<Real>(-1.8 + 3.6 * prng.uniform());
+            qz[k] = static_cast<Real>(-1.8 + 3.6 * prng.uniform());
+            qpx[k] = static_cast<Real>(-0.20 + 0.40 * prng.uniform());
+            qpy[k] = static_cast<Real>(-0.20 + 0.40 * prng.uniform());
+            qpz[k] = static_cast<Real>(-0.20 + 0.40 * prng.uniform());
+            qE[k] = std::sqrt(mp * mp + qpx[k] * qpx[k] + qpy[k] * qpy[k] + qpz[k] * qpz[k]);
+            q_sp[k] = (k % 2 == 0) ? PROTON : NEUTRON;
+        }
+        QmdEnsembleView qv{
+            1, NQ, q_cnt.data(), q_act.data(), qx.data(), qy.data(), qz.data(),
+            qE.data(), qpx.data(), qpy.data(), qpz.data(), qm.data(), q_sp.data(), q_col.data(), q_ed.data(),
+            qzbuf.data(), qzbuf.data(), qzbuf.data(), qzbuf.data(), qzbuf.data(), qzbuf.data(),
+            qzbuf.data(), qzbuf.data(), qzbuf.data()
+        };
+        const QmdEosParams qeos = make_qmd_eos_params(EOSPreset::MDSoft, true);
+        const GridConfig gq = make_cube_grid(8, -10.0, 10.0, BoundaryMode::OpenExpanding);
+        FourVector pa0{}, pb0{}, pap{}, pbp{}, pam{}, pbm{};
+        Real q_med = 0, jac_qmd = 0;
+        const Real om_q = Real(2.06);
+        const bool okq = qmd_detail::solve_qmd_2body_momenta(
+            qv, 0, NQ, 0, 1, PROTON, mp, Real(0.2), Real(-0.1), Real(0.1),
+            NEUTRON, mp, Real(-0.2), Real(0.1), Real(-0.1),
+            Real(0.45), Real(-0.15), Real(0.30), Real(0.60), Real(0.0), Real(0.80),
+            Real(0.35), om_q, Real(1.08), qeos, gq, pa0, pb0, &q_med, &jac_qmd);
+        TEST_ASSERT(okq && jac_qmd < Real(0.88), "Expected QMD MDSoft Jacobian suppression < 0.88");
+
+        const Real eps = (sizeof(Real) == 4) ? Real(2.0e-4) : Real(1.0e-5);
+        qmd_detail::solve_qmd_2body_momenta(
+            qv, 0, NQ, 0, 1, PROTON, mp, Real(0.2), Real(-0.1), Real(0.1),
+            NEUTRON, mp, Real(-0.2), Real(0.1), Real(-0.1),
+            Real(0.45), Real(-0.15), Real(0.30), Real(0.60), Real(0.0), Real(0.80),
+            Real(0.35), om_q + eps, Real(1.08), qeos, gq, pap, pbp);
+        qmd_detail::solve_qmd_2body_momenta(
+            qv, 0, NQ, 0, 1, PROTON, mp, Real(0.2), Real(-0.1), Real(0.1),
+            NEUTRON, mp, Real(-0.2), Real(0.1), Real(-0.1),
+            Real(0.45), Real(-0.15), Real(0.30), Real(0.60), Real(0.0), Real(0.80),
+            Real(0.35), om_q - eps, Real(1.08), qeos, gq, pam, pbm);
+        const double om_qp = pap.t + pbp.t + qmd_detail::eval_pair_env_potential_gev(
+            qv, 0, NQ, 0, 1, PROTON, Real(0.2), Real(-0.1), Real(0.1), pap.x, pap.y, pap.z,
+            NEUTRON, Real(-0.2), Real(0.1), Real(-0.1), pbp.x, pbp.y, pbp.z, Real(1.08), qeos, gq);
+        const double om_qm = pam.t + pbm.t + qmd_detail::eval_pair_env_potential_gev(
+            qv, 0, NQ, 0, 1, PROTON, Real(0.2), Real(-0.1), Real(0.1), pam.x, pam.y, pam.z,
+            NEUTRON, Real(-0.2), Real(0.1), Real(-0.1), pbm.x, pbm.y, pbm.z, Real(1.08), qeos, gq);
+        const double jac_qmd_fd = ((pap.t + pbp.t) - (pam.t + pbm.t)) / (om_qp - om_qm);
+        qmd_jac_err = std::fabs(static_cast<double>(jac_qmd) - jac_qmd_fd);
+        TEST_ASSERT(qmd_jac_err < 1.0e-9, "QMD analytical Jacobian disagrees with numerical finite difference");
+    }
+
+    // 3. Macroscopic (m*/m)^2 collision suppression in dense MDSoft nuclear matter (GPU BUU + GPU QMD)
+    const GridConfig g_box = make_cube_grid(6, 0.0, 10.0, BoundaryMode::PeriodicBox); // V = 1000 fm^3
+    MixtureConfig nuc_mix{};
+    nuc_mix.include_ground_clusters = nuc_mix.include_excited_dstar = nuc_mix.include_excited_he4 = false;
+    const auto dense_init = init_box_ensemble(9600, g_box, 0.065, 0.065, 0.850, 0.0, nuc_mix, 7171ULL); // rho = 0.24 fm^-3 at n_test=40
+
+    auto run_buu_xs = [&](bool med_xs_on) -> unsigned long long {
+        ParticleSystem ps; ps.upload(dense_init);
+        SpatialGrid sg(g_box);
+        MeanFieldGrid mf(make_mean_field_config(EOSPreset::MDSoft), g_box);
+        StepperConfig sc{};
+        sc.dt_fm = 0.15; sc.n_test = 40; sc.collision_substeps = 2;
+        sc.in_medium_energy_conservation = true;
+        sc.in_medium_cross_sections = med_xs_on;
+        sc.seed = 8181ULL;
+        ReactionConfig rc{};
+        rc.enable_inelastic_2to2 = rc.enable_resonance_2to1_and_decays = rc.enable_nuclear_clusters = false;
+        TransportStepper stp(sc, CrossSectionConfig{}, rc);
+        for (int s = 0; s < 25; ++s) stp.step(ps, sg, &mf);
+        return stp.read_stats().collisions_elastic;
+    };
+    const unsigned long long el_buu_vac = run_buu_xs(false);
+    const unsigned long long el_buu_med = run_buu_xs(true);
+    const double supp_buu = static_cast<double>(el_buu_med) / std::max(1ULL, el_buu_vac);
+    TEST_ASSERT(el_buu_vac > 1000 && supp_buu > 0.55 && supp_buu < 0.88,
+                "Expected physical in-medium (m*/m) Jacobian suppression of elastic collisions in MDSoft BUU");
+
+    // 4. Canonical detailed balance of p + n + pi <-> Delta in live MDSoft momentum-dependent mean field
+    const SpectralNormTable norms = compute_spectral_norm_table();
+    const GridConfig g_db = make_cube_grid(6, 0.0, 12.0, BoundaryMode::PeriodicBox); // V = 1728 fm^3
+    const MeanFieldConfig mf_db_cfg = make_mean_field_config(EOSPreset::MDSoft);
+    const double T_db = 0.095, mu_B_db = 0.800; // GeV (with nuclear attraction U_B ~ -50 MeV)
+    const int n_test_db = 40;
+
+    // Self-consistently determine uniform u_md_dual and sample exact canonical exp(-(E(p) + U_MD(p))/T) ensemble
+    MixtureConfig db_mix{};
+    db_mix.include_ground_clusters = db_mix.include_excited_dstar = db_mix.include_excited_he4 = false;
+    db_mix.include_pions = db_mix.include_deltas = true;
+    auto trial_p = init_box_ensemble(grand_canonical_test_particles(g_db, n_test_db, T_db, mu_B_db, 0.0, db_mix),
+                                     g_db, T_db, T_db, mu_B_db, 0.0, db_mix, 31415ULL);
+    double u_dual_est = -0.10;
+    for (int iter = 0; iter < 4; ++iter) {
+        ParticleSystem ps_tmp; ps_tmp.upload(trial_p);
+        MeanFieldGrid mf_tmp(mf_db_cfg, g_db);
+        mf_tmp.rebuild_potentials(ps_tmp, n_test_db, false);
+        // Compute exact canonical yields & momenta with U_MD(p) = u_dual / (1 + p^2/Lambda^2)
+        const double e_pot_tot = mf_tmp.compute_potential_energy_test_gev(n_test_db);
+        (void)e_pot_tot;
+        // Direct uniform-matter dual potential u_dual = C_md / rho0 * sum_j 1 / (V * n_test * (1 + p_j^2 / Lambda^2))
+        double psi0 = 0.0;
+        const double lam2 = mf_db_cfg.Lambda_md_gev * mf_db_cfg.Lambda_md_gev;
+        for (const auto& hp : trial_p) {
+            if (get_species_info(hp.species).baryon_num > 0) {
+                const double p2 = hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz;
+                psi0 += 1.0 / (1.0 + p2 / lam2);
+            }
+        }
+        u_dual_est = (mf_db_cfg.C_md_gev / mf_db_cfg.rho0_fm3) * (psi0 / (g_db. lx() * g_db.ly() * g_db.lz() * n_test_db));
+
+        const int sp_list[9] = {PROTON, NEUTRON, PION_MINUS, PION_ZERO, PION_PLUS,
+                                DELTA_MINUS, DELTA_ZERO, DELTA_PLUS, DELTA_PLUSPLUS};
+        double counts_exact[9] = {};
+        const double vol_pref = (g_db.lx() * g_db.ly() * g_db.lz() * n_test_db) /
+                                (2.0 * phys::PI * phys::PI * phys::HBARC * phys::HBARC_SQ);
+        for (int si = 0; si < 9; ++si) {
+            const int id = sp_list[si];
+            const SpeciesInfo sp = get_species_info(id);
+            const double fug = (sp.baryon_num > 0) ? std::exp(mu_B_db / T_db) : 1.0; // absorb constant U_loc + u_dual into mu_B_eff = mu_B_db
+            const int n_m = sp.is_excited ? 48 : 1;
+            const double m_lo = resonance_min_mass(id), m_hi = resonance_max_mass(id);
+            double z_int = 0.0;
+            for (int im = 0; im < n_m; ++im) {
+                const double m = sp.is_excited ? (m_lo + (im + 0.5) * (m_hi - m_lo) / n_m) : sp.pole_mass_gev;
+                const double w_m = sp.is_excited ? (spectral_function(id, m, norms) * (m_hi - m_lo) / n_m) : 1.0;
+                if (w_m <= 0.0) continue;
+                constexpr int NP = 96;
+                const double p_max = 2.2, dp = p_max / NP;
+                double p_int = 0.0;
+                for (int ip = 0; ip < NP; ++ip) {
+                    const double p = (ip + 0.5) * dp;
+                    const double dU = (sp.baryon_num > 0) ? (u_dual_est / (1.0 + p * p / lam2) - u_dual_est) : 0.0;
+                    p_int += p * p * std::exp(-(std::sqrt(m * m + p * p) + dU) / T_db) * dp;
+                }
+                z_int += w_m * p_int;
+            }
+            counts_exact[si] = vol_pref * sp.degeneracy * fug * z_int;
+        }
+
+        std::vector<HostParticle> next_p;
+        PhiloxRng irng(51515ULL + iter, 0ULL, 1ULL);
+        std::size_t uid = 0;
+        for (int si = 0; si < 9; ++si) {
+            const int id = sp_list[si];
+            const SpeciesInfo sp = get_species_info(id);
+            const int cnt = static_cast<int>(std::llround(counts_exact[si]));
+            const double m_lo = resonance_min_mass(id), m_hi = resonance_max_mass(id);
+            const double A_peak = sp.is_excited ? (1.15 * spectral_function(id, sp.pole_mass_gev, norms)) : 1.0;
+            for (int c = 0; c < cnt; ++c) {
+                PhiloxRng pr(98765ULL, iter, uid++);
+                double m = sp.pole_mass_gev;
+                FourVector fv{};
+                while (true) {
+                    if (sp.is_excited) {
+                        m = m_lo + (m_hi - m_lo) * pr.uniform();
+                        if (pr.uniform() * A_peak > spectral_function(id, m, norms)) continue;
+                    }
+                    fv = sample_maxwell_juttner(m, T_db, pr);
+                    if (sp.baryon_num > 0) {
+                        const double p2 = fv.x * fv.x + fv.y * fv.y + fv.z * fv.z;
+                        const double dU = u_dual_est / (1.0 + p2 / lam2) - u_dual_est; // dU >= 0 since u_dual_est < 0
+                        if (pr.uniform() > std::exp(-dU / T_db)) continue;
+                    }
+                    break;
+                }
+                HostParticle hp{};
+                hp.x = g_db.lx() * irng.uniform();
+                hp.y = g_db.ly() * irng.uniform();
+                hp.z = g_db.lz() * irng.uniform();
+                hp.species = id; hp.mass = m;
+                hp.E = fv.t; hp.px = fv.x; hp.py = fv.y; hp.pz = fv.z;
+                next_p.push_back(hp);
+            }
+        }
+        trial_p.swap(next_p);
+    }
+
+    ParticleSystem ps_db; ps_db.upload(trial_p);
+    SpatialGrid sg_db(g_db);
+    MeanFieldGrid mf_db(mf_db_cfg, g_db);
+    StepperConfig sc_db{};
+    sc_db.dt_fm = 0.08; sc_db.n_test = n_test_db; sc_db.collision_substeps = 2;
+    sc_db.in_medium_energy_conservation = true;
+    sc_db.in_medium_cross_sections = true;
+    sc_db.exact_hamiltonian_projection = true;
+    sc_db.seed = 202626ULL;
+    ReactionConfig rc_db{};
+    rc_db.enable_nuclear_clusters = false;
+    TransportStepper stp_db(sc_db, CrossSectionConfig{}, rc_db);
+    ObservableCalculator oc_db;
+
+    const GlobalObservables o_db0 = oc_db.compute(ps_db);
+    const int pi_db0 = o_db0.counts[PION_MINUS] + o_db0.counts[PION_ZERO] + o_db0.counts[PION_PLUS];
+    const int del_db0 = o_db0.counts[DELTA_MINUS] + o_db0.counts[DELTA_ZERO] + o_db0.counts[DELTA_PLUS] + o_db0.counts[DELTA_PLUSPLUS];
+
+    for (int s = 0; s < 60; ++s) stp_db.step(ps_db, sg_db, &mf_db);
+
+    const GlobalObservables o_db1 = oc_db.compute(ps_db);
+    const StepStats st_db = stp_db.read_stats();
+    const int pi_db1 = o_db1.counts[PION_MINUS] + o_db1.counts[PION_ZERO] + o_db1.counts[PION_PLUS];
+    const int del_db1 = o_db1.counts[DELTA_MINUS] + o_db1.counts[DELTA_ZERO] + o_db1.counts[DELTA_PLUS] + o_db1.counts[DELTA_PLUSPLUS];
+    const double rel_21 = std::fabs(static_cast<double>(st_db.formations_2to1) - static_cast<double>(st_db.decays_1to2)) /
+                          std::max(1.0, static_cast<double>(st_db.formations_2to1));
+    const double rel_pi = std::fabs(static_cast<double>(pi_db1 - pi_db0)) / std::max(1, pi_db0);
+    const double rel_del = std::fabs(static_cast<double>(del_db1 - del_db0)) / std::max(1, del_db0);
+
+    TEST_ASSERT(st_db.formations_2to1 > 800 && st_db.decays_1to2 > 800,
+                "Expected active N+pi <-> Delta turnover in MDSoft detailed-balance box");
+    TEST_ASSERT(rel_21 < 0.10 && rel_pi < 0.12 && rel_del < 0.12,
+                "In-medium MDSoft cross sections & Jacobian violated canonical N+pi <-> Delta detailed balance");
+
+    std::printf("[PASS] test_in_medium_md_xs_and_detailed_balance (QMD jac err=%.2e, el med/vac=%.3f, MD-DB form=%llu dec=%llu, pi:%d->%d, Del:%d->%d)\n",
+                qmd_jac_err, supp_buu, st_db.formations_2to1, st_db.decays_1to2, pi_db0, pi_db1, del_db0, del_db1);
+}
+
 }  // namespace
 
 int main() {
@@ -1574,6 +1877,7 @@ int main() {
     test_freezeout_oversampling_and_backflow_remelt();
     test_cooper_frye_4d_hypersurface_and_flux();
     test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye();
+    test_in_medium_md_cross_sections_and_detailed_balance();
 
     std::printf("=== ALL TESTS PASSED ===\n");
     return 0;

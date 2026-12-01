@@ -215,6 +215,7 @@ void print_usage(const char* prog) {
         "  --coulomb <on|off>                 Coulomb interaction (default: auto ON in hic/qmd)\n"
         "  --anisotropy <on|off>              Pratt-Torrieri momentum anisotropy (default: on)\n"
         "  --in-medium-ec <off|on|exact>      In-medium energy conservation\n"
+        "  --in-medium-xs <on|off>            In-medium m* cross-section & angular Jacobian scaling (default: auto)\n"
         "  --inelastic-scale <float>          Scale factor on 2<->2 couplings (default: 1.0)\n"
         "  --npart <int>                      Initial test particles (default: 32000)\n"
         "  --ntest <int>                      BUU oversampling N_test or QMD ensemble size (default: 20)\n"
@@ -224,6 +225,8 @@ void print_usage(const char* prog) {
         "  --box <float>                      Box length L [fm] (default: 20.0)\n"
         "  --grid <int>                       Grid cells per axis Nx=Ny=Nz (default: 10)\n"
         "  --temp <float>                     Temperature T [MeV] (default: 55.0)\n"
+        "  --muB-mev <float>                  Effective baryon chemical potential [MeV] (default: 780.0)\n"
+        "  --gc-box                           Initialize exact grand-canonical / MD-canonical box counts\n"
         "  --include-pions                    Include thermal pi & Delta in initial box/fireball\n"
         "  --cluster-boost <float>            Initial cluster boost (default: 1.0)\n"
         "  --excited-boost <float>            Initial excited boost (default: 1.0)\n"
@@ -255,14 +258,14 @@ int main(int argc, char** argv) {
     std::string flow_csv_path, dump_hydro_dir, dump_tmunu_dir, freezeout_cells_csv, csv_path, dump_dir;
     std::string dump_xs_path, dump_bw_path, dump_eos_path;
 
-    double inelastic_scale = 1.0, dt_fm = 0.20, box_L = 20.0, temp_mev = 55.0, qmd_L_fm2 = 1.08;
+    double inelastic_scale = 1.0, dt_fm = 0.20, box_L = 20.0, temp_mev = 55.0, muB_mev = 780.0, qmd_L_fm2 = 1.08;
     double cluster_boost = 1.0, excited_boost = 1.0, elab_amev = 250.0, impact_b = 5.5;
     double nfr_fm3 = 0.040, freezeout_tmin = -1.0;
     int n_particles = 32000, n_test = 20, n_steps = 100, substeps = 2, grid_n = 10;
     int A_nuc = 197, Z_nuc = 79, dump_hydro_every = 5, dump_tmunu_every = 5;
-    int fo_oversample = 1, pauli_override = -1, coulomb_override = -1, max_cluster_A = 6;
+    int fo_oversample = 1, pauli_override = -1, coulomb_override = -1, med_xs_override = -1, max_cluster_A = 6;
     int freezeout_every = 2, dump_every = 1, dump_limit = 4000;
-    bool init_thermal_pions = false, local_anisotropy = true, only_print_species = false;
+    bool init_thermal_pions = false, gc_box_init = false, local_anisotropy = true, only_print_species = false;
 
     CrossSectionConfig xs_cfg{};
     StepperConfig step_cfg{};
@@ -304,6 +307,8 @@ int main(int argc, char** argv) {
             const std::string v = next_str();
             step_cfg.in_medium_energy_conservation = (parse_on(v) || v == "exact");
             step_cfg.exact_hamiltonian_projection = (v == "exact");
+        } else if (arg == "--in-medium-xs" || arg == "--med-xs") {
+            med_xs_override = parse_on(next_str()) ? 1 : 0;
         } else if (arg == "--inelastic-scale") inelastic_scale = std::stod(next_str());
         else if (arg == "--npart") n_particles = std::stoi(next_str());
         else if (arg == "--ntest" || arg == "--nevents") n_test = std::stoi(next_str());
@@ -313,6 +318,8 @@ int main(int argc, char** argv) {
         else if (arg == "--box") box_L = std::stod(next_str());
         else if (arg == "--grid") grid_n = std::stoi(next_str());
         else if (arg == "--temp") temp_mev = std::stod(next_str());
+        else if (arg == "--muB-mev") muB_mev = std::stod(next_str());
+        else if (arg == "--gc-box") gc_box_init = true;
         else if (arg == "--include-pions") init_thermal_pions = true;
         else if (arg == "--cluster-boost") cluster_boost = std::stod(next_str());
         else if (arg == "--excited-boost") excited_boost = std::stod(next_str());
@@ -356,6 +363,8 @@ int main(int argc, char** argv) {
     step_cfg.n_test = n_test;
     step_cfg.collision_substeps = substeps;
     step_cfg.pauli_blocking = (pauli_override >= 0) ? (pauli_override == 1) : is_hic_scenario;
+    step_cfg.in_medium_cross_sections = (med_xs_override >= 0) ? (med_xs_override == 1)
+                                                                : step_cfg.in_medium_energy_conservation;
 
     ClusterMode cluster_mode = ClusterMode::FreezeoutThermal;
     if (cluster_mode_str == "microscopic" || cluster_mode_str == "micro") cluster_mode = ClusterMode::Microscopic;
@@ -386,7 +395,7 @@ int main(int argc, char** argv) {
     mix.excited_yield_boost = excited_boost;
 
     const double T_gev = temp_mev * phys::MEV_TO_GEV;
-    const double mu_B_gev = 0.780, mu_Q_gev = -0.006;
+    const double mu_B_gev = muB_mev * phys::MEV_TO_GEV, mu_Q_gev = -0.006;
     double y_cm_beam = 0.3464;
     std::vector<HostParticle> host_init;
 
@@ -416,7 +425,18 @@ int main(int argc, char** argv) {
     } else if (mode == "slabs") {
         host_init = init_colliding_slabs(n_particles, gcfg, 0.48, 0.35 * T_gev, mu_B_gev, mu_Q_gev, mix, step_cfg.seed);
     } else if (mode == "box") {
-        host_init = init_box_ensemble(n_particles, gcfg, T_gev, T_gev, mu_B_gev, mu_Q_gev, mix, step_cfg.seed);
+        if (gc_box_init) {
+            double u_dual_init = 0.0;
+            host_init = init_canonical_md_box_ensemble(
+                gcfg, n_test, T_gev, mu_B_gev, 0.0, mix,
+                mf_cfg.enabled ? mf_cfg.C_md_gev : 0.0, mf_cfg.Lambda_md_gev, mf_cfg.rho0_fm3,
+                step_cfg.seed, &u_dual_init);
+            n_particles = static_cast<int>(host_init.size());
+            std::printf(" Canonical Box  : T = %.2f MeV, mu_B_eff = %.2f MeV, u_md_dual = %.6f GeV (N_part = %d)\n",
+                        temp_mev, muB_mev, u_dual_init, n_particles);
+        } else {
+            host_init = init_box_ensemble(n_particles, gcfg, T_gev, T_gev, mu_B_gev, mu_Q_gev, mix, step_cfg.seed);
+        }
     } else {
         host_init = init_box_ensemble(n_particles, gcfg, 0.55 * T_gev, 1.85 * T_gev, mu_B_gev, mu_Q_gev, mix, step_cfg.seed);
     }
@@ -456,9 +476,10 @@ int main(int argc, char** argv) {
     std::printf("=======================================================================================\n");
     std::printf(" CUDA Relativistic Hadron & Cluster Transport [%s]\n", use_qmd ? "Batched Ensemble QMD" : "Grid Vlasov-BUU");
     std::printf(" Backend        : %s\n", backend_description().c_str());
-    std::printf(" Scenario       : %s (%s) | EOS: %s | Coulomb: %s | Freeze-Out: %s/%s (n_fr=%.3f fm^-3)\n",
+    std::printf(" Scenario       : %s (%s) | EOS: %s | Coulomb: %s | Med-XS: %s | Freeze-Out: %s/%s (n_fr=%.3f fm^-3)\n",
                 mode.c_str(), (gcfg.boundary == BoundaryMode::PeriodicBox) ? "Periodic" : "Open",
                 eos_name.c_str(), mf_cfg.coulomb_enabled ? "ON" : "OFF",
+                (step_cfg.in_medium_cross_sections && mf_cfg.is_active()) ? "ON" : "OFF",
                 cluster_mode_str.c_str(), use_cf_hypersurface ? "4D-Cooper-Frye" : "3D-Cell", fo_cfg.n_fr_fm3);
     std::printf(" Initial N_part : %d %s (%s = %d) | Grid: %dx%dx%d, dV = %.3f fm^3\n",
                 n_particles, use_qmd ? "wavepackets" : "test particles",
@@ -481,7 +502,8 @@ int main(int argc, char** argv) {
     const int report_every = (n_steps >= 10) ? (n_steps / 10) : 1;
     int frame_idx = 0, hydro_idx = 0, tmunu_idx = 0;
 
-    auto print_step_row = [&](int step, double t_now, const GlobalObservables& obs, const StepStats& st, double epot, double contrast) {
+    auto print_step_row = [&](int step, double t_now, const GlobalObservables& obs, const StepStats& st,
+                              double epot, double contrast, bool print_stdout = true) {
         const int n_nuc = obs.counts[PROTON] + obs.counts[NEUTRON];
         const int n_d = obs.counts[DEUTERON];
         const int n_dstar = obs.counts[D_STAR_NN] + obs.counts[D_STAR_PN] + obs.counts[D_STAR_PP];
@@ -492,9 +514,11 @@ int main(int argc, char** argv) {
         const int n_delta = obs.counts[DELTA_MINUS] + obs.counts[DELTA_ZERO] + obs.counts[DELTA_PLUS] + obs.counts[DELTA_PLUSPLUS];
         const int n_pi = obs.counts[PION_MINUS] + obs.counts[PION_ZERO] + obs.counts[PION_PLUS];
 
-        std::printf("%5d %7.2f %7d %6d %6d %6d %5d %6d %6d %6d %9llu %8llu %8llu %8llu\n",
-                    step, t_now, n_nuc, n_d, n_dstar, n_a3, n_he4, n_a4_exc, n_delta, n_pi,
-                    st.collisions_elastic, st.collisions_inelastic_2to2, st.formations_2to1, st.decays_1to2);
+        if (print_stdout) {
+            std::printf("%5d %7.2f %7d %6d %6d %6d %5d %6d %6d %6d %9llu %8llu %8llu %8llu\n",
+                        step, t_now, n_nuc, n_d, n_dstar, n_a3, n_he4, n_a4_exc, n_delta, n_pi,
+                        st.collisions_elastic, st.collisions_inelastic_2to2, st.formations_2to1, st.decays_1to2);
+        }
         if (csv.is_open()) {
             csv << step << "," << t_now << "," << obs.n_active << ","
                 << obs.E_tot << "," << epot << "," << (obs.E_tot + epot) << ","
@@ -514,6 +538,7 @@ int main(int argc, char** argv) {
         qcfg.collision_substeps = substeps;
         qcfg.pauli_blocking = step_cfg.pauli_blocking;
         qcfg.in_medium_energy_conservation = step_cfg.in_medium_energy_conservation;
+        qcfg.in_medium_cross_sections = step_cfg.in_medium_cross_sections;
         qcfg.seed = step_cfg.seed;
 
         const QmdEosParams qeos = make_qmd_eos_params(eos_preset, mf_cfg.coulomb_enabled);
@@ -640,7 +665,8 @@ int main(int argc, char** argv) {
                 }
             }
         } else {
-            const bool do_fo_check = (cluster_mode != ClusterMode::Microscopic) &&
+            const bool do_fo_check = (gcfg.boundary != BoundaryMode::PeriodicBox) &&
+                                     (cluster_mode == ClusterMode::FreezeoutThermal) &&
                                      ((step % freezeout_every == 0 && t_now >= fo_cfg.peak_track_time_fm) || step == n_steps);
             if (do_fo_check || do_tmunu) {
                 const HcgfGridSnapshot tmunu_snap = fo_clusterizer.process_step(
@@ -651,17 +677,19 @@ int main(int argc, char** argv) {
 
         const bool do_frame = (!dump_dir.empty() && (step % dump_every == 0));
         const bool do_hydro = (!dump_hydro_dir.empty() && (step % dump_hydro_every == 0));
-        if ((step % report_every == 0) || (step == n_steps) || do_frame || do_hydro) {
+        const bool do_print = (step % report_every == 0) || (step == n_steps);
+        const bool do_csv = csv.is_open();
+        if (do_print || do_csv || do_frame || do_hydro) {
             const GlobalObservables obs = obs_calc.compute(particles);
             const StepStats st = stepper.read_stats();
-            if (step % report_every == 0 || step == n_steps) {
+            if (do_print || do_csv) {
                 double epot = 0.0, contrast = 0.0;
-                if (csv.is_open()) {
+                if (do_csv) {
                     mean_field.rebuild_potentials(particles, n_test);
                     epot = mean_field.compute_potential_energy_test_gev(n_test);
                     contrast = mean_field.density_contrast_rms();
                 }
-                print_step_row(step, t_now, obs, st, epot, contrast);
+                print_step_row(step, t_now, obs, st, epot, contrast, do_print);
             }
             if (do_frame || do_hydro) {
                 const auto host_snap = particles.download();

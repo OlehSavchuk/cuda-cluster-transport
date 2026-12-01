@@ -291,10 +291,11 @@ HD_FUNC Real sample_breit_wigner_2to2_mass(int res_id, Real sqrt_s, Real m_spec,
     return Real(0.5) * (m_min + upper);
 }
 
-HD_FUNC Real formation_vmoller_sigma_fm2(int id1, int id2,
-                                         const FourVector& p1, const FourVector& p2,
-                                         Real sqrt_s, int res_id, const SpectralNormTable& norms) {
-    if (sqrt_s <= resonance_min_mass(res_id) || sqrt_s > resonance_max_mass(res_id)) return Real(0);
+HD_FUNC Real formation_in_medium_vmoller_sigma_fm2(int id1, int id2,
+                                                   const FourVector& p1, const FourVector& p2,
+                                                   Real kin_sqrt_s, Real m_R_formed,
+                                                   int res_id, const SpectralNormTable& norms) {
+    if (m_R_formed <= resonance_min_mass(res_id) || m_R_formed > resonance_max_mass(res_id)) return Real(0);
     const ResonanceDecaySpec dspec = get_decay_spec(res_id);
     int match_branch = -1;
     for (int b = 0; b < dspec.n_branches; ++b) {
@@ -303,15 +304,65 @@ HD_FUNC Real formation_vmoller_sigma_fm2(int id1, int id2,
     }
     if (match_branch < 0) return Real(0);
 
-    const Real A_val = spectral_function(res_id, sqrt_s, norms);
-    const Real red_gamma = branch_reduced_width_over_q(res_id, match_branch, sqrt_s);
+    const Real A_val = spectral_function(res_id, m_R_formed, norms);
+    const Real red_gamma = branch_reduced_width_over_q(res_id, match_branch, kin_sqrt_s);
     if (A_val <= Real(0) || red_gamma <= Real(0)) return Real(0);
 
     const SpeciesInfo sp1 = get_species_info(id1), sp2 = get_species_info(id2), spR = get_species_info(res_id);
     const Real S_ab = (id1 == id2) ? Real(2) : Real(1);
     const Real spin_factor = static_cast<Real>(spR.degeneracy) / static_cast<Real>(sp1.degeneracy * sp2.degeneracy);
-    return (sqrt_s / (p1.t * p2.t)) * S_ab * spin_factor *
+    return (m_R_formed / (p1.t * p2.t)) * S_ab * spin_factor *
            static_cast<Real>(2.0 * phys::PI * phys::PI * phys::HBARC_SQ) * A_val * red_gamma;
+}
+
+HD_FUNC Real formation_in_medium_majorant_fm2(int id1, int id2,
+                                              const FourVector& p1, const FourVector& p2,
+                                              Real kin_sqrt_s, int res_id,
+                                              const SpectralNormTable& norms,
+                                              Real max_shift_gev = Real(0.22)) {
+    const ResonanceDecaySpec dspec = get_decay_spec(res_id);
+    int match_branch = -1;
+    for (int b = 0; b < dspec.n_branches; ++b) {
+        const int d1 = dspec.branches[b].d1, d2 = dspec.branches[b].d2;
+        if ((id1 == d1 && id2 == d2) || (id1 == d2 && id2 == d1)) { match_branch = b; break; }
+    }
+    if (match_branch < 0) return Real(0);
+    const Real red_gamma = branch_reduced_width_over_q(res_id, match_branch, kin_sqrt_s);
+    if (red_gamma <= Real(0)) return Real(0);
+
+    const SpeciesInfo sp1 = get_species_info(id1), sp2 = get_species_info(id2), spR = get_species_info(res_id);
+    const Real m_min = resonance_min_mass(res_id) + Real(1.0e-5);
+    const Real m_max = resonance_max_mass(res_id) - Real(1.0e-5);
+    Real a = kin_sqrt_s - max_shift_gev;
+    Real b = kin_sqrt_s + max_shift_gev;
+    if (a < m_min) a = m_min;
+    if (b > m_max) b = m_max;
+    if (b <= a) return Real(0);
+
+    auto mA = [&](Real m) -> Real {
+        return (m > m_min && m < m_max) ? (m * spectral_function(res_id, m, norms)) : Real(0);
+    };
+    const Real mid = Real(0.5) * (a + b);
+    Real peak = mA(a);
+    const Real p_mid = mA(mid); if (p_mid > peak) peak = p_mid;
+    const Real p_b = mA(b);     if (p_b > peak) peak = p_b;
+    const Real m0 = static_cast<Real>(spR.pole_mass_gev);
+    if (m0 >= a && m0 <= b) {
+        const Real p0 = mA(m0);
+        if (p0 > peak) peak = p0;
+    }
+    if (peak <= Real(0)) return Real(0);
+
+    const Real S_ab = (id1 == id2) ? Real(2) : Real(1);
+    const Real spin_factor = static_cast<Real>(spR.degeneracy) / static_cast<Real>(sp1.degeneracy * sp2.degeneracy);
+    return Real(1.15) * (peak / (p1.t * p2.t)) * S_ab * spin_factor *
+           static_cast<Real>(2.0 * phys::PI * phys::PI * phys::HBARC_SQ) * red_gamma;
+}
+
+HD_FUNC Real formation_vmoller_sigma_fm2(int id1, int id2,
+                                         const FourVector& p1, const FourVector& p2,
+                                         Real sqrt_s, int res_id, const SpectralNormTable& norms) {
+    return formation_in_medium_vmoller_sigma_fm2(id1, id2, p1, p2, sqrt_s, sqrt_s, res_id, norms);
 }
 
 }  // namespace transport

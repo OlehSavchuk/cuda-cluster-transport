@@ -371,4 +371,119 @@ inline std::vector<HostParticle> init_heavy_ion_collision(int A_nuc, int Z_nuc, 
     return out;
 }
 
+inline std::vector<HostParticle> init_canonical_md_box_ensemble(
+    const GridConfig& grid, int n_test, double T_gev, double mu_B_eff_gev, double mu_Q_gev,
+    const MixtureConfig& mix, double C_md_gev, double Lambda_md_gev, double rho0_fm3,
+    std::uint64_t seed, double* out_u_dual = nullptr) {
+    if (std::fabs(C_md_gev) <= 1.0e-12) {
+        if (out_u_dual) *out_u_dual = 0.0;
+        const int n_init = grand_canonical_test_particles(grid, n_test, T_gev, mu_B_eff_gev, mu_Q_gev, mix);
+        return init_box_ensemble(n_init, grid, T_gev, T_gev, mu_B_eff_gev, mu_Q_gev, mix, seed);
+    }
+
+    const SpectralNormTable norms = compute_spectral_norm_table();
+    const double vol = grid.lx() * grid.ly() * grid.lz();
+    const double lam2 = Lambda_md_gev * Lambda_md_gev;
+    const double vol_pref = (vol * static_cast<double>(n_test)) /
+                            (2.0 * phys::PI * phys::PI * phys::HBARC * phys::HBARC_SQ);
+
+    auto species_allowed = [&](int id) {
+        const SpeciesInfo sp = get_species_info(id);
+        if (is_pion(id) && !mix.include_pions) return false;
+        if (is_delta(id) && !mix.include_deltas) return false;
+        if (sp.baryon_num == 1 && !sp.is_excited && !mix.include_nucleons) return false;
+        if (sp.baryon_num >= 2 && !sp.is_excited && !mix.include_ground_clusters) return false;
+        if (sp.baryon_num == 2 && sp.is_excited && !mix.include_excited_dstar) return false;
+        if (sp.baryon_num >= 4 && sp.is_excited && !mix.include_excited_he4) return false;
+        if (is_a56_excited(id) && !mix.include_a56_cascade) return false;
+        return true;
+    };
+
+    const int n0 = grand_canonical_test_particles(grid, n_test, T_gev, mu_B_eff_gev, mu_Q_gev, mix);
+    std::vector<HostParticle> cur = init_box_ensemble(n0 > 2 ? n0 : 2, grid, T_gev, T_gev, mu_B_eff_gev, mu_Q_gev, mix, seed);
+    double u_dual = -0.10;
+
+    for (int iter = 0; iter < 5; ++iter) {
+        double psi0 = 0.0;
+        for (const auto& hp : cur) {
+            const int B = get_species_info(hp.species).baryon_num;
+            if (B > 0) {
+                const double inv_B = 1.0 / static_cast<double>(B);
+                const double q2 = (hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz) * (inv_B * inv_B);
+                psi0 += static_cast<double>(B) / (1.0 + q2 / lam2);
+            }
+        }
+        u_dual = (C_md_gev / rho0_fm3) * (psi0 / (vol * static_cast<double>(n_test)));
+
+        std::vector<HostParticle> next_p;
+        PhiloxRng pos_rng(seed ^ 0x51515ULL, static_cast<std::uint64_t>(iter), 1ULL);
+        std::size_t uid = 0;
+
+        for (int id = 0; id < NUM_SPECIES; ++id) {
+            if (!species_allowed(id)) continue;
+            const SpeciesInfo sp = get_species_info(id);
+            const double B = static_cast<double>(sp.baryon_num);
+            const double fug = std::exp((B * mu_B_eff_gev + sp.charge * mu_Q_gev) / T_gev);
+            const bool bw_on = sp.is_excited && mix.use_breit_wigner;
+            const int n_m = bw_on ? 48 : 1;
+            const double m_lo = resonance_min_mass(id), m_hi = resonance_max_mass(id);
+
+            double z_int = 0.0;
+            for (int im = 0; im < n_m; ++im) {
+                const double m = bw_on ? (m_lo + (im + 0.5) * (m_hi - m_lo) / n_m) : sp.pole_mass_gev;
+                const double w_m = bw_on ? (spectral_function(id, m, norms) * (m_hi - m_lo) / n_m) : 1.0;
+                if (w_m <= 0.0) continue;
+                constexpr int NP = 96;
+                const double p_max = 2.4 * (B > 1.0 ? B : 1.0), dp = p_max / NP;
+                double p_int = 0.0;
+                for (int ip = 0; ip < NP; ++ip) {
+                    const double p = (ip + 0.5) * dp;
+                    const double q2 = (B > 0.0) ? ((p * p) / (B * B)) : 0.0;
+                    const double dU = (B > 0.0) ? (B * u_dual / (1.0 + q2 / lam2) - B * u_dual) : 0.0;
+                    p_int += p * p * std::exp(-(std::sqrt(m * m + p * p) + dU) / T_gev) * dp;
+                }
+                z_int += w_m * p_int;
+            }
+            double mean_cnt = vol_pref * sp.degeneracy * fug * z_int;
+            if (sp.baryon_num >= 2) mean_cnt *= mix.cluster_yield_boost;
+            if (sp.is_excited) mean_cnt *= mix.excited_yield_boost;
+            const int cnt = static_cast<int>(std::llround(mean_cnt));
+            if (cnt <= 0) continue;
+
+            const double dU_min = (B > 0.0 && u_dual > 0.0) ? (-B * u_dual) : 0.0;
+            for (int c = 0; c < cnt; ++c) {
+                PhiloxRng pr(seed ^ 0x98765ULL, static_cast<std::uint64_t>(iter), uid++);
+                double m = sp.pole_mass_gev;
+                FourVector fv{};
+                while (true) {
+                    if (bw_on) m = sample_thermal_breit_wigner_mass(id, T_gev, pr);
+                    fv = sample_maxwell_juttner(m, T_gev, pr);
+                    if (B > 0.0) {
+                        const double q2 = (fv.x * fv.x + fv.y * fv.y + fv.z * fv.z) / (B * B);
+                        const double dU = B * u_dual / (1.0 + q2 / lam2) - B * u_dual - dU_min;
+                        if (pr.uniform() > std::exp(-dU / T_gev)) continue;
+                    }
+                    break;
+                }
+                HostParticle hp{};
+                hp.x = grid.xmin + grid.lx() * pos_rng.uniform();
+                hp.y = grid.ymin + grid.ly() * pos_rng.uniform();
+                hp.z = grid.zmin + grid.lz() * pos_rng.uniform();
+                hp.species = id; hp.mass = m;
+                hp.E = fv.t; hp.px = fv.x; hp.py = fv.y; hp.pz = fv.z;
+                next_p.push_back(hp);
+            }
+        }
+        cur.swap(next_p);
+    }
+
+    PhiloxRng shuf(seed ^ 0xABCDEFULL, 777ULL, 1ULL);
+    for (int i = static_cast<int>(cur.size()) - 1; i > 0; --i) {
+        const int j = static_cast<int>(shuf.uniform_int(static_cast<std::uint32_t>(i + 1)));
+        std::swap(cur[i], cur[j]);
+    }
+    if (out_u_dual) *out_u_dual = u_dual;
+    return cur;
+}
+
 }  // namespace transport
