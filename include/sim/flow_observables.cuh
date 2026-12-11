@@ -72,12 +72,66 @@ inline std::vector<HostParticle> decay_all_unstable_for_detection(
     return cur;
 }
 
+// Deterministic resonance cascade integration over 6 octahedral antipodal CM directions (exact B, Q, P^mu conservation, zero RNG)
+inline std::vector<HostParticle> decay_all_unstable_deterministic(const std::vector<HostParticle>& in_particles) {
+    static constexpr double OCT_CTH[6] = {1.0, -1.0, 0.0, 0.0, 0.0, 0.0};
+    static constexpr double OCT_PHI[6] = {0.0,  0.0, 0.0, phys::PI, 0.5 * phys::PI, 1.5 * phys::PI};
+    std::vector<HostParticle> cur = in_particles;
+    for (int pass = 0; pass < 6; ++pass) {
+        bool any_excited = false;
+        std::vector<HostParticle> next;
+        next.reserve(cur.size() + 4096);
+        for (const HostParticle& hp : cur) {
+            const SpeciesInfo sp = get_species_info(hp.species);
+            if (!sp.is_excited) { next.push_back(hp); continue; }
+            any_excited = true;
+            const double w_parent = host_particle_weight(hp);
+            if (std::fabs(w_parent) <= 1.0e-18) continue;
+
+            const ResonanceDecaySpec dspec = get_decay_spec(hp.species);
+            double br_w[3] = {}, br_sum = 0.0;
+            for (int b = 0; b < dspec.n_branches; ++b) {
+                br_w[b] = branch_partial_width_gev(hp.species, b, hp.mass);
+                br_sum += br_w[b];
+            }
+            if (br_sum <= 0.0) {
+                for (int b = 0; b < dspec.n_branches; ++b) { br_w[b] = dspec.branches[b].br_pole; br_sum += br_w[b]; }
+            }
+            const bool full_oct = (pass == 0 && std::fabs(w_parent) >= 1.0e-2);
+            const int d_start = full_oct ? 0 : (2 * ((pass + hp.event_id) % 3));
+            const int d_end   = full_oct ? 6 : (d_start + 2);
+            const double inv_nd = 1.0 / static_cast<double>(d_end - d_start);
+            for (int b = 0; b < dspec.n_branches; ++b) {
+                if (br_w[b] <= 0.0) continue;
+                const double w_sub = w_parent * (br_w[b] / br_sum) * inv_nd;
+                const int d1 = dspec.branches[b].d1, d2 = dspec.branches[b].d2;
+                const double ma = get_species_info(d1).pole_mass_gev, mb = get_species_info(d2).pole_mass_gev;
+                const double m_eff = (hp.mass > ma + mb + 1.0e-6) ? hp.mass : (ma + mb + 1.0e-4);
+                const double E_eff = std::sqrt(m_eff * m_eff + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+                for (int d = d_start; d < d_end; ++d) {
+                    FourVector pa{}, pb{};
+                    decay_isotropic_1to2(FourVector{E_eff, hp.px, hp.py, hp.pz}, m_eff, ma, mb, OCT_CTH[d], OCT_PHI[d], pa, pb);
+                    HostParticle ha = hp, hb = hp;
+                    ha.species = d1; ha.mass = ma; ha.E = pa.t; ha.px = pa.x; ha.py = pa.y; ha.pz = pa.z; ha.weight = w_sub;
+                    hb.species = d2; hb.mass = mb; hb.E = pb.t; hb.px = pb.x; hb.py = pb.y; hb.pz = pb.z; hb.weight = w_sub;
+                    next.push_back(ha); next.push_back(hb);
+                }
+            }
+        }
+        cur.swap(next);
+        if (!any_excited) break;
+    }
+    return cur;
+}
+
 inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_particles,
                                         int n_test,
                                         double y_cm_beam,
                                         const std::string& flow_csv_path,
-                                        std::uint64_t seed) {
-    const auto det = decay_all_unstable_for_detection(raw_particles, seed);
+                                        std::uint64_t seed,
+                                        bool deterministic_decay = false) {
+    const auto det = deterministic_decay ? decay_all_unstable_deterministic(raw_particles)
+                                         : decay_all_unstable_for_detection(raw_particles, seed);
     const double y0_norm = (y_cm_beam > 1.0e-6) ? y_cm_beam : 0.35723;
     const double u_proj = std::sinh(y0_norm);
 
@@ -129,7 +183,7 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
 
     for (const auto& hp : det) {
         if (hp.E <= std::fabs(hp.pz) + 1.0e-9) continue;
-        const double w_fo = (hp.freezeout_tag > 1) ? (1.0 / static_cast<double>(hp.freezeout_tag)) : 1.0;
+        const double w_fo = host_particle_weight(hp);
         const double y0 = (0.5 * std::log((hp.E + hp.pz) / (hp.E - hp.pz))) / y0_norm;
         const int yb = static_cast<int>(std::floor((y0 - Y0_MIN) / dy0));
         const double pt = std::sqrt(hp.px * hp.px + hp.py * hp.py);
@@ -160,11 +214,15 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
 
     if (flow_csv_path.empty()) return;
     auto eval_stat = [](const RapAcc& a, double& m1, double& e1, double& m2, double& e2, double& neff) {
-        neff = (a.w2 > 0.0) ? ((a.w * a.w) / a.w2) : 0.0;
-        m1 = (a.w > 0.0) ? (a.v1 / a.w) : 0.0;
-        m2 = (a.w > 0.0) ? (a.v2 / a.w) : 0.0;
-        e1 = (neff > 1.0) ? std::sqrt(std::max(0.0, a.v1_sq / a.w - m1 * m1) / neff) : 0.0;
-        e2 = (neff > 1.0) ? std::sqrt(std::max(0.0, a.v2_sq / a.w - m2 * m2) / neff) : 0.0;
+        if (a.w <= 1.0e-3 || a.w2 <= 0.0) {
+            m1 = e1 = m2 = e2 = neff = 0.0;
+            return;
+        }
+        neff = (a.w * a.w) / a.w2;
+        m1 = std::clamp(a.v1 / a.w, -1.0, 1.0);
+        m2 = std::clamp(a.v2 / a.w, -1.0, 1.0);
+        e1 = (neff > 1.0) ? std::sqrt(std::max(0.0, std::fabs(a.v1_sq / a.w) - m1 * m1) / neff) : 0.0;
+        e2 = (neff > 1.0) ? std::sqrt(std::max(0.0, std::fabs(a.v2_sq / a.w) - m2 * m2) / neff) : 0.0;
     };
 
     std::ofstream f(flow_csv_path);

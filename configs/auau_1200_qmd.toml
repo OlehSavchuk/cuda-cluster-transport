@@ -1,0 +1,49 @@
+# ==============================================================================
+# FOPI Au + Au @ 1.2 A GeV — Batched GPU QMD + Huber-Aichelin + 4D Cooper-Frye
+# Run:
+#   ./build/cluster_transport_fp32 configs/auau_1200_qmd.toml
+# Override any key from CLI:
+#   ./build/cluster_transport_fp32 configs/auau_1200_qmd.toml --nevents 5000 --out runs/auau_1200_5k
+# Analyze in Python (Polars or Pandas):
+#   python3 python/cluster_transport_io.py runs/auau_1200_qmd
+# ==============================================================================
+
+[run]
+mode      = "qmd"
+transport = "qmd"
+nevents   = 200          # Parallel QMD events on GPU (set 5000 for full FOPI precision)
+steps     = 180
+dt_fm     = 0.25
+substeps  = 2
+box_fm    = 60.0
+grid         = 48
+qmd_sigma_fm = 0.85      # Gaussian wavepacket spatial RMS width sigma_r [fm] (L = sigma_r^2 = 0.7225 fm^2)
+seed         = 20261209
+
+[system]
+A_nuc        = 197       # 197Au + 197Au
+Z_nuc        = 79
+elab_amev    = 1200.0    # Lab kinetic energy [A MeV]
+impact_b_fm  = 5.5       # Semi-central FOPI b0 < 0.45
+
+[physics]
+eos          = "md-soft"         # Momentum-dependent soft EoS (K0 = 215 MeV, m*/m = 0.70)
+coulomb      = true
+pauli        = true
+reactions    = "all"
+inel_model   = "huber-aichelin"  # Huber-Aichelin (1994) OBE NN <-> NDelta + anisotropic cosh(b cos theta)
+in_medium_ec = "on"
+in_medium_xs = true              # Analytical in-medium Landau-m* & boost-anisotropic Jacobian
+
+[freezeout]
+cluster_mode  = "freezeout"
+fo_surface    = "cooper-frye"    # 4D Cornelius marching-hypercube isosurface
+n_fr_fm3      = 0.080            # Freeze-out baryon density [fm^-3]
+fo_oversample = 10               # 10x Cooper-Frye oversampling (stored in CTRP `weight` column)
+anisotropy    = true             # Pratt-Torrieri shear-stress momentum deformation
+decay_final   = true             # Decay unstable A<=6 & Delta resonances into detector yields
+
+[output]
+output_dir   = "runs/auau_1200_qmd"
+frames_every = 45                # Save intermediate 64B-aligned CTRP frames in runs/auau_1200_qmd/frames/
+tmunu_every  = 30                # Save 24-field HCGF T^munu & Eckart velocity grids for streamlines

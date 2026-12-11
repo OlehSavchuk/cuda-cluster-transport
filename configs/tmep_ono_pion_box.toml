@@ -1,0 +1,36 @@
+# ==============================================================================
+# TMEP Ono et al. (PRC 100, 044617, 2019) Asymmetric NN <-> NDelta <-> Npi Box
+# Run:
+#   ./build/cluster_transport_fp32 configs/tmep_ono_pion_box.toml
+# ==============================================================================
+
+[run]
+mode      = "box"
+transport = "qmd"
+nevents   = 16           # 16 independent 1280-nucleon periodic boxes (rho = 0.16 fm^-3)
+npart     = 20480        # 1280 * 16 nucleons (512 p + 768 n per box, delta = 0.2)
+steps     = 160
+dt_fm     = 0.25
+substeps  = 2
+box_fm    = 20.0
+grid      = 10
+seed      = 20190446
+
+[system]
+temp_mev    = 60.0
+proton_frac = 0.40       # Neutron-rich asymmetry delta = (rho_n - rho_p)/rho_B = 0.20
+
+[physics]
+eos        = "none"
+coulomb    = false
+pauli      = false
+reactions  = "all"
+inel_model = "huber-aichelin"
+
+[freezeout]
+cluster_mode = "none"
+decay_final  = false     # Keep in-box Delta(1232) resonances undecayed in final CTRP table
+
+[output]
+output_dir   = "runs/tmep_ono_box"
+frames_every = 40

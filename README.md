@@ -1,7 +1,9 @@
 # CUDA Relativistic Hadron & Light-Cluster ($A \le 6$) Transport
 
-[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-26%2F26%20passing-brightgreen)](#build--verification)
+[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-32%2F32%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
+[![Technical & Physics Guide](https://img.shields.io/badge/docs-TECHNICAL__AND__PHYSICS__GUIDE-0969da)](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)
+[![CPC Manuscript](https://img.shields.io/badge/paper-CPC%20Manuscript-b31b1b)](paper/cpc_manuscript.tex)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 > [!IMPORTANT]
@@ -86,7 +88,9 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 </p>
 </details>
 
-### Batched GPU Ensemble QMD + 4D Cornelius Cooper–Frye (`0.09–1.50 A GeV`, $M_{\text{ev}} = 5{,}000$, $10\times$ Oversampling)
+### Batched GPU Ensemble QMD + Covariant 24-Field `HCGF` + 4D Cornelius Cooper–Frye (`0.09–1.50 A GeV`, `SM` vs. `HM` with MDI)
+
+40-run FOPI $\text{Au}+\text{Au}$ momentum-dependent EoS benchmark (`90–1500 A MeV`, `scripts/run_fopi_qmd_all_energies.py --eos sm-hm`, $M_{\text{ev}} = 1{,}000$, $\sigma_r = 0.85\;\text{fm}$, Slater+CoMD antisymmetrization, Maruyama Lorentz-contracted wavepackets, Huber–Aichelin OBE cross sections, covariant MD $T_B^{\mu\nu}$ with vertex $4\times 4$ Eckart boost, Pratt–Torrieri viscous shear $\det\mathbf{\Lambda}=1$, non-condensing $A \le 6$ quantum HRG with $T_{\min}=3.0\;\text{MeV}$, deterministic outward quadrature at $E_{\text{lab}} \le 250\,A\;\text{MeV}$, and $15\times$ signed Cooper–Frye oversampling at $E_{\text{lab}} \ge 400\,A\;\text{MeV}$) comparing **`SM`** (`md-soft`, $K_0 = 215\;\text{MeV}, m^*/m = 0.70$) and **`HM`** (`md-stiff`, $K_0 = 380\;\text{MeV}, m^*/m = 0.70$):
 
 <p align="center">
   <img src="assets/fopi_qmd_all_energies_summary.png" alt="FOPI Au+Au Batched QMD + 4D Cornelius Cooper-Frye Summary" width="100%">
@@ -112,6 +116,22 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 </p>
 </details>
 
+### TMEP Periodic-Box & Colliding-Slab Verification Suite (Huber–Aichelin + BUU & QMD)
+
+Four-panel Transport Model Evaluation Project (TMEP) verification (`scripts/run_tmep_benchmarks.py`) covering Zhang et al. (*Phys. Rev. C* **97**, 034918, 2018) degenerate Fermi–Dirac Pauli blocking, Ono et al. (*Phys. Rev. C* **100**, 044617, 2019) $NN \leftrightarrow N\Delta \leftrightarrow N\pi$ chemical & isospin equilibration with Huber–Aichelin (*Nucl. Phys. A* **573**, 587, 1994) OBE cross sections, Colonna et al. (*Phys. Rev. C* **104**, 024603, 2021) Vlasov zero-sound standing waves, and 1D colliding nuclear slabs:
+
+<p align="center">
+  <img src="assets/tmep_box_slab_verification.png" alt="TMEP Box and Colliding-Slab Verification Suite" width="100%">
+</p>
+
+### Antisymmetrized Fermionic QMD (`--antisym on`), `pBUU`-Grade 6D Pauli Grid & Lorentz-Contracted Wavepackets (`--lorentz-qmd on`)
+
+Spin-resolved complex Hermitian **Slater-determinant Cholesky Gram-matrix projector** ($\|\mathbf{L}^{-1}\mathbf{b}\|^2$) + **CoMD $\det B$-ascending two-body fermion exchange** (Papa, Maruyama, & Bonasera, *Phys. Rev. C* **64**, 024612, 2001) + quantum Slater one-body occupation $\text{Tr}[B^{-1}|\varphi\rangle\langle\varphi|(\mathbf{p})]$, alongside **Maruyama RQMD/QMD Lorentz-contracted wavepackets** ($\rho_{ij}^{\text{LC}} = \gamma_{ij}(4\pi L)^{-3/2}e^{-r_{ij,\text{cm}}^2/(4L)}$) with exact canonical momentum-derivative velocities $\Delta\mathbf{v}_i^{\text{LC}} = \partial V_{\text{LC}}/\partial\mathbf{p}_i$ (`scripts/run_antisym_lorentz_demo.py`):
+
+<p align="center">
+  <img src="assets/antisym_lorentz_verification.png" alt="Antisymmetrized QMD and Lorentz-Contracted Wavepackets Verification" width="100%">
+</p>
+
 ### Microscopic Detailed Balance Verification (In-Medium `MDSoft` Jacobian & Bidirectional Chemical Relaxation)
 
 <p align="center">
@@ -135,11 +155,45 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 
 ## Physics Summary
 
+Full derivations, cross-section formulas, detailed-balance Jacobians, covariant momentum-dependent stress–energy tensor & vertex $4\times 4$ Eckart boost, GPU shared-memory kernel layouts, binary file specifications, and a complete critical evaluation of model approximations are documented in **[`docs/TECHNICAL_AND_PHYSICS_GUIDE.md`](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)**, **[`docs/PHYSICS_MANUAL.md`](docs/PHYSICS_MANUAL.md)**, and the companion **Computer Physics Communications** manuscript **[`paper/cpc_manuscript.tex`](paper/cpc_manuscript.tex)**.
+
 - **Species & Resonances (`species.cuh`, `resonances.cuh`)**: 11 stable/ground species ($p, n, \pi^{\pm,0}, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$) + 4 $\Delta(1232)$ states + 43 TUNL $A=2,4,5,6$ resonances with unit-normalized Blatt–Weisskopf Breit–Wigner spectral functions and sequential multi-step cascade decays.
 - **Mean Field & Coulomb (`mean_field.cuh`, `coulomb_poisson.cuh`)**: Density-dependent Skyrme (`skyrme-soft` $K_0=200$, `skyrme-stiff` $K_0=380\;\text{MeV}$) and Lorentzian momentum-dependent (`md-soft` $K_0=215$, `md-stiff` $K_0=380\;\text{MeV}$, $m^*/m \approx 0.70$) potentials with symplectic CIC forces, in-medium collision energy conservation (`--in-medium-ec <off|on|exact>`), and a 3D spectral Poisson Coulomb solver with $\ell \le 2$ multipole open boundaries.
-- **Collisions & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections, $2 \leftrightarrow 1$ resonance formation/decay, 62 reversible $2 \leftrightarrow 2$ inelastic channels, analytical Landau effective-mass $(m^*/m)^2$ cross-section & angle-dependent Jacobian scaling (`--in-medium-xs <on|off>`), lock-free per-cell `DisjointPairs` sampling, and 6D $(1 - f_3)(1 - f_4)$ Pauli blocking.
+- **Collisions, Huber–Aichelin OBE Cross Sections & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections, **Huber–Aichelin (1994)** OBE $NN \leftrightarrow N\Delta(1232)$ cross sections and $\cosh(b(\sqrt{s})\cos\theta)$ angular distributions (`--inel-model <huber-aichelin|tmep-ono|parametric>`) with exact off-shell spectral-integral detailed balance, $2 \leftrightarrow 1$ resonance formation/decay, 62 reversible $2 \leftrightarrow 2$ inelastic channels, analytical Landau effective-mass $(m^*/m)^2$ cross-section & angle-dependent Jacobian scaling (`--in-medium-xs <on|off>`), lock-free per-cell `DisjointPairs` sampling, and 6D $(1 - f_3)(1 - f_4)$ Pauli blocking.
 - **Batched GPU Ensemble QMD (`qmd_ensemble.cuh`, `--mode qmd`)**: Evolves $M_{\text{ev}}$ independent Quantum Molecular Dynamics events simultaneously in GPU shared memory (`1 CUDA block = 1 event`) with pairwise Gaussian Skyrme + symmetry + Lorentzian MDI + exact $\text{erf}(r/\sqrt{4L})/r$ Coulomb forces, Warp-0 cooperative in-medium pair root-finding, 6D Wigner-overlap Pauli blocking, and on-GPU ensemble-averaged `HCGF` $T_B^{\mu\nu}$ coarse-graining.
 - **Eckart HCGF & 3+1D Cornelius Cooper–Frye Freeze-Out (`hcgf_io.cuh`, `cooper_frye_hypersurface.cuh`, `freezeout_clusters.cuh`)**: Supports both 4D Cornelius hypercube hypersurface construction (`--fo-surface cooper-frye`, Huovinen & Petersen `Line -> Square -> Cube -> Hypercube` algorithm with multi-element hypercubes, exact covariant $d\Sigma_\mu$, and $(p^\mu d\Sigma_\mu)\Theta(p^\mu d\Sigma_\mu)$ Cooper–Frye sampling) and discrete cell freeze-out (`--fo-surface cell`), inverting the interacting quantum Fermi/Bose $A \le 6$ cluster-gas EoS with Pratt–Torrieri shear anisotropy ($p_i^* = \Lambda_{ij} q_j, \det\Lambda = 1$).
+
+---
+
+## Input Decks (`.toml`), Zero-Copy Columnar Binary (`CTRP`), & Polars / Pandas Analysis
+
+Start any run directly from a human-readable `.toml` input file (with optional CLI overrides) and write a self-describing output directory (`--out <dir>`) containing 64-byte-aligned **`CTRP` columnar binary** tables (`magic = "CTRP"`) that memory-map **zero-copy** into **Polars** or **Pandas** in `< 1 ms`:
+
+```bash
+# 1. Start directly from a TOML input deck (any CLI flags passed afterward override deck keys!)
+./build/cluster_transport_fp32 configs/auau_1200_qmd.toml --nevents 500 --out runs/auau_1200
+
+# 2. Or inject your own external initial particle distribution (.ctrp binary or .csv)
+./build/cluster_transport_fp32 configs/tmep_ono_pion_box.toml --init-particles my_init.ctrp
+
+# 3. Quick CLI summary of yields, <pT>, and mid-rapidity v2 via Polars/Pandas
+python3 python/cluster_transport_io.py runs/auau_1200
+```
+
+```python
+import sys; sys.path.insert(0, "python")
+import cluster_transport_io as ctio
+
+# Auto-selects Polars if installed, else Pandas (or pass backend="polars" | "pandas")
+run = ctio.load_run("runs/auau_1200")
+df  = run.particles()          # Zero-copy 64B-aligned memmap -> DataFrame + y0, ut0, pt, v1, v2
+ts  = run.timeseries()         # Step-by-step E_kin, E_pot, H_tot, reaction counters
+sl  = run.streamlines(idx=-1)  # RK2 reaction-plane (x-z) Eckart fluid velocity streamlines DataFrame
+print(run.yield_summary())     # Per-species dN/N_ev, <pT>, <E_kin>, and mid-rapidity v2
+
+# Export directly to Parquet or HDF5, or write a custom initial state back to .ctrp
+run.to_hdf5("runs/auau_1200/particles.h5")
+```
 
 ---
 
@@ -147,19 +201,30 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 
 ```text
 ├── CMakeLists.txt                  # Builds FP64, FP32, and test targets (CUDA GPU or C++17 host)
+├── configs/                        # Ready-to-run TOML input decks (Au+Au QMD, Au+Au BUU+HCGF, TMEP box)
 ├── include/
 │   ├── backend/                    # cuda_compat.cuh (DeviceBuffer, atomics), philox_rng.cuh
-│   ├── physics/                    # constants, species, kinematics, cross_sections, resonances,
+│   ├── io/                         # config_file.cuh (TOML/INI parser), columnar_io.cuh (64B CTRP binary)
+│   ├── physics/                    # constants, species (PDG IDs), kinematics, cross_sections, resonances,
 │   │                               # inelastic_channels, pauli_blocking, coulomb_poisson, mean_field
 │   └── sim/                        # particles, grid, stepper, qmd_ensemble, cooper_frye_hypersurface,
 │                                   # init_conditions, hydro_io, hcgf_io, freezeout_clusters, observables, flow_observables
+├── python/
+│   └── cluster_transport_io.py     # Zero-copy Polars / Pandas / NumPy / HDF5 reader, writer & streamlines
+├── docs/
+│   ├── TECHNICAL_AND_PHYSICS_GUIDE.md  # Complete derivations, GPU layout, design choices & critical audit
+│   └── PHYSICS_MANUAL.md               # Companion equations and numerical algorithms reference
+├── paper/
+│   ├── cpc_manuscript.tex          # Elsevier Computer Physics Communications (elsarticle) manuscript
+│   └── references.bib              # BibTeX bibliography
 ├── src/
-│   ├── main.cu                     # CLI driver (BUU + Batched QMD), CSV logger, binary HCGF/CHYD/CTR2 writers
-│   └── tests.cu                    # 26-test automated physics & conservation verification suite
-└── scripts/                        # Benchmark runners and plotting utilities
+│   ├── main.cu                     # Unified driver (TOML input + CLI), CTRP/HCGF/CHYD/CTR2 binary writers
+│   └── tests.cu                    # 32-test automated physics, TMEP box/slab, I/O & conservation suite
+└── scripts/                        # TMEP & FOPI benchmark runners and plotting utilities
 ```
 
-- **`HCGF` (`--dump-tmunu-dir <dir>`)**: 88-byte header (`magic = "HCGF"`, `n_fields = 24`) + 24 `float32` `(nz, ny, nx)` grids over baryons ($B > 0$): `[0..9]` $T_B^{\mu\nu}$ (with $V_{\text{pot}}$ in $T_B^{00}$), `[10..13]` $J_B^\mu$, `[14..17]` $J_{Q,B}^\mu$, `[18..23]` Eckart $\varepsilon, P, n_B, \vec{v}_E$.
+- **`CTRP` (`--out <dir>` / `--out-particles <file.ctrp>`)**: 128-byte header (`magic = "CTRP"`, 64-byte aligned) + 16 contiguous 64-byte-aligned columns (`event_id: i32`, `pdg_id: i32`, `species_id: i16`, `A: i8`, `Z: i8`, `origin: i8`, `weight: f32`, `t, x, y, z, E, px, py, pz, mass: f32`) for zero-copy `np.memmap` ingestion into Polars and Pandas.
+- **`HCGF` (`--tmunu-every <N>` / `--dump-tmunu-dir <dir>`)**: 88-byte header (`magic = "HCGF"`, `n_fields = 24`) + 24 `float32` `(nz, ny, nx)` grids over baryons ($B > 0$): `[0..9]` $T_B^{\mu\nu}$ (with $V_{\text{pot}}$ in $T_B^{00}$), `[10..13]` $J_B^\mu$, `[14..17]` $J_{Q,B}^\mu$, `[18..23]` Eckart $\varepsilon, P, n_B, \vec{v}_E$.
 - **`CHYD` (`--dump-hydro-dir <dir>`)**: 88-byte header (`magic = "CHYD"`, `n_fields = 8`) + 8 `float32` `(nz, ny, nx)` grids (`rho_B_lab`, `rho_B_lrf`, `rho_Q_lab`, `e_tot_lab`, `eps_lrf`, `vx, vy, vz`).
 
 ---
@@ -171,8 +236,11 @@ Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energi
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
-# Run all 26 physics & numerical conservation tests
+# Run all 28 physics, TMEP box/slab & numerical conservation tests
 ctest --test-dir build --output-on-failure -V
+
+# Generate the 4-panel TMEP Box & Colliding-Slab verification figure
+python3 scripts/run_tmep_benchmarks.py
 
 # Inspect the 58-species table and cross sections
 ./build/cluster_transport_fp32 --print-species

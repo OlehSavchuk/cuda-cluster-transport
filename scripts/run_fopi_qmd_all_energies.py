@@ -33,7 +33,7 @@ from matplotlib.lines import Line2D
 ROOT = Path(__file__).resolve().parent.parent
 BIN_FP32 = ROOT / "build" / "cluster_transport_fp32"
 FOPI_ALL_JSON = ROOT / "scripts" / "fopi_exp_auau_all.json"
-OUT_ROOT = ROOT / "output" / "fopi_qmd_nevents5000_m10"
+OUT_ROOT = ROOT / "output" / "fopi_qmd_sm_hm_final"
 ASSETS_DIR = ROOT / "assets"
 
 B_MAX_AUAU = 1.15 * 2.0 * (197.0 ** (1.0 / 3.0))
@@ -72,18 +72,23 @@ def run_single_job(job):
     eos_arg = "none" if is_cascade else eos_cli
     med_ec = "off" if is_cascade else "on"
     coul_cli = "off" if is_cascade else "on"
+    lorentz_cli = "off" if is_cascade else "on"
 
     steps, dt_fm, substeps = ENERGY_TIME_GRID[elab]
+    cf_mode_cli = "integrate-outward" if elab <= 250 else "signed"
     cmd = [
-        str(BIN_FP32), "--mode", "qmd", "--fo-surface", "cooper-frye",
-        "--A-nuc", "197", "--Z-nuc", "79",
+        str(BIN_FP32), "--mode", "qmd", "--fo-surface", "cooper-frye", "--cf-mode", cf_mode_cli,
+        "--A-nuc", "197", "--Z-nuc", "79", "--qmd-sigma", "0.85",
         "--elab-amev", f"{float(elab):.1f}", "--impact-b", f"{b_fm:.4f}",
-        "--nevents", str(nevents), "--box", "68.0", "--grid", "68",
+        "--nevents", str(nevents), "--box", "68.0", "--grid", "56",
         "--steps", str(steps), "--dt", f"{dt_fm:.2f}", "--substeps", str(substeps),
-        "--eos", eos_arg, "--in-medium-ec", med_ec, "--pauli", "on", "--coulomb", coul_cli,
-        "--cluster-mode", "freezeout", "--sampling", "gc",
+        "--eos", eos_arg, "--in-medium-ec", med_ec, "--in-medium-xs", med_ec,
+        "--inel-model", "huber-aichelin",
+        "--pauli", "on", "--antisym", "on", "--lorentz-qmd", lorentz_cli, "--coulomb", coul_cli,
+        "--cluster-mode", "freezeout", "--backflow", "ghost", "--sampling", "gc",
         "--fo-oversample", str(m_over), "--anisotropy", "on",
-        "--max-cluster-A", "6", "--nfr", f"{N_FR:.5f}", "--freezeout-every", "2",
+        "--max-cluster-A", "6", "--nfr", f"{N_FR:.5f}", "--min-T-fr", "3.0", "--forbid-alpha-cond", "on",
+        "--freezeout-every", "2",
         "--seed", str(seed), "--flow-csv", str(fl_csv),
     ]
     if save_cells:
@@ -93,8 +98,9 @@ def run_single_job(job):
     res = subprocess.run(cmd, capture_output=True, text=True, check=True)
     dt_s = time.time() - t0
     t_file.write_text(f"{dt_s:.2f}\n")
-    fo_ln = [ln.strip() for ln in res.stdout.splitlines() if "Cooper-Frye 4D" in ln]
-    return tag, elab, dt_s, (fo_ln[-1] if fo_ln else "done"), fl_csv
+    cons_lns = [ln.strip() for ln in res.stdout.splitlines() if ("Cooper-Frye 4D" in ln or "CF 5D Conserv." in ln or "Conservation   :" in ln)]
+    (runs_dir / f"{tag}.conserv.txt").write_text("\n".join(cons_lns) + "\n")
+    return tag, elab, dt_s, (" | ".join(cons_lns[-2:]) if cons_lns else "done"), fl_csv
 
 
 def pool_mean_err(vals_errs_cnts):
@@ -972,8 +978,8 @@ def main():
     ap.add_argument("--fo-oversample", type=int, default=10)
     ap.add_argument("--n-central", type=int, default=1)
     ap.add_argument("--n-semicentral", type=int, default=1)
-    ap.add_argument("--eos", type=str, default="all",
-                    choices=["all", "sm", "hm", "soft", "hard", "casc", "cascade",
+    ap.add_argument("--eos", type=str, default="sm-hm",
+                    choices=["all", "sm-hm", "sm,hm", "md", "sm", "hm", "soft", "hard", "casc", "cascade",
                              "md-soft", "md-stiff", "skyrme-soft", "skyrme-stiff"])
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--energies", type=int, nargs="*", default=FOPI_ENERGIES)
@@ -1000,6 +1006,11 @@ def main():
         eos_runs = [("sm_nomd", "skyrme-soft")]
     elif args.eos in ("hard", "skyrme-stiff"):
         eos_runs = [("hm_nomd", "skyrme-stiff")]
+    elif args.eos in ("sm-hm", "sm,hm", "md"):
+        eos_runs = [
+            ("sm", "md-soft"),
+            ("hm", "md-stiff"),
+        ]
     elif args.eos in ("sm", "md-soft"):
         eos_runs = [("sm", "md-soft")]
     else:

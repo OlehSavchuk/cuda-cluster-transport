@@ -40,16 +40,17 @@ struct HcgfGridSnapshot {
 namespace hcgf_detail {
 
 template <typename T>
-HD_INLINE void project_stress_to_rest_frame(T vx, T vy, T vz,
-                                            T T00, T T0x, T T0y, T T0z,
-                                            T Txx, T Txy, T Txz, T Tyy, T Tyz, T Tzz,
-                                            T Pstar[6]) {
+HD_INLINE void boost_tensor_to_rest_frame(T vx, T vy, T vz,
+                                          T T00, T T0x, T T0y, T T0z,
+                                          T Txx, T Txy, T Txz, T Tyy, T Tyz, T Tzz,
+                                          T& T00_star, T Pstar[6]) {
     const T v2_raw = vx * vx + vy * vy + vz * vz;
     const T v2 = (v2_raw < T(0.9990)) ? v2_raw : T(0.9990);
     const T u0 = T(1) / std::sqrt(T(1) - v2);
     const T ux = u0 * vx, uy = u0 * vy, uz = u0 * vz;
     const T ig = T(1) / (u0 + T(1));
-    const T L[3][4] = {
+    const T L[4][4] = {
+        { u0,                -ux,                -uy,                -uz},
         {-ux, T(1) + ux * ux * ig,       ux * uy * ig,       ux * uz * ig},
         {-uy,       uy * ux * ig, T(1) + uy * uy * ig,       uy * uz * ig},
         {-uz,       uz * ux * ig,       uz * uy * ig, T(1) + uz * uz * ig}
@@ -60,15 +61,28 @@ HD_INLINE void project_stress_to_rest_frame(T vx, T vy, T vz,
         {T0y, Txy, Tyy, Tyz},
         {T0z, Txz, Tyz, Tzz}
     };
+    T s00 = T(0);
+    for (int a = 0; a < 4; ++a)
+        for (int b = 0; b < 4; ++b) s00 += L[0][a] * L[0][b] * Tm[a][b];
+    T00_star = (s00 > T(0)) ? s00 : T(0);
     int idx = 0;
-    for (int i = 0; i < 3; ++i) {
-        for (int j = i; j < 3; ++j) {
+    for (int i = 1; i < 4; ++i) {
+        for (int j = i; j < 4; ++j) {
             T s = T(0);
             for (int a = 0; a < 4; ++a)
                 for (int b = 0; b < 4; ++b) s += L[i][a] * L[j][b] * Tm[a][b];
             Pstar[idx++] = s;
         }
     }
+}
+
+template <typename T>
+HD_INLINE void project_stress_to_rest_frame(T vx, T vy, T vz,
+                                            T T00, T T0x, T T0y, T T0z,
+                                            T Txx, T Txy, T Txz, T Tyy, T Tyz, T Tzz,
+                                            T Pstar[6]) {
+    T t00_star = T(0);
+    boost_tensor_to_rest_frame(vx, vy, vz, T00, T0x, T0y, T0z, Txx, Txy, Txz, Tyy, Tyz, Tzz, t00_star, Pstar);
 }
 
 template <typename T>
@@ -87,14 +101,10 @@ HD_INLINE void eval_eckart_frame(T JB0, T JBx, T JBy, T JBz,
         vx_e *= sc; vy_e *= sc; vz_e *= sc;
     }
     const T u0 = T(1) / std::sqrt(T(1) - (vx_e * vx_e + vy_e * vy_e + vz_e * vz_e));
-    const T ux = u0 * vx_e, uy = u0 * vy_e, uz = u0 * vz_e;
     nB_e = JB0 / u0;
-
-    eps_e = u0 * u0 * T00 - T(2) * u0 * (ux * T0x + uy * T0y + uz * T0z) +
-            (ux * ux * Txx + uy * uy * Tyy + uz * uz * Tzz) +
-            T(2) * (ux * uy * Txy + ux * uz * Txz + uy * uz * Tyz);
-    if (eps_e < T(0)) eps_e = T(0);
-    P_e = (eps_e - (T00 - (Txx + Tyy + Tzz))) / T(3);
+    T pstar[6] = {};
+    boost_tensor_to_rest_frame(vx_e, vy_e, vz_e, T00, T0x, T0y, T0z, Txx, Txy, Txz, Tyy, Tyz, Tzz, eps_e, pstar);
+    P_e = (pstar[0] + pstar[3] + pstar[5]) / T(3);
 }
 
 // Pratt-Torrieri symmetric transformation p*_i = Lambda_ij q_j with det(Lambda) == 1
@@ -132,9 +142,9 @@ inline void compute_pratt_torrieri_lambda(const double Pstar[6], double Lambda[9
         }
     }
     double a[3];
-    for (int m = 0; m < 3; ++m) a[m] = std::sqrt(std::max(A[m][m], 0.04 * p_mean) + 0.01 * p_mean);
+    for (int m = 0; m < 3; ++m) a[m] = std::sqrt(std::max(A[m][m], 0.09 * p_mean));
     const double g1 = std::cbrt(a[0] * a[1] * a[2]);
-    for (int m = 0; m < 3; ++m) a[m] = std::clamp(a[m] / g1, 0.40, 2.50);
+    for (int m = 0; m < 3; ++m) a[m] = std::clamp(a[m] / g1, 0.50, 2.00);
     const double g2 = std::cbrt(a[0] * a[1] * a[2]);
     for (int m = 0; m < 3; ++m) alpha_out[m] = a[m] / g2;
     for (int i = 0; i < 3; ++i)

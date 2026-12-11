@@ -104,6 +104,27 @@ HD_INLINE Real two_body_p_cm(Real sqrt_s, Real ma, Real mb) {
     return (lam > Real(0)) ? (Real(0.5) * std::sqrt(lam) / sqrt_s) : Real(0);
 }
 
+HD_INLINE void cm_rotated_unit_dir(const FourVector& p1_in, const FourVector& p2_in,
+                                   Real sqrt_s, Real cos_theta, Real phi,
+                                   Real& ux, Real& uy, Real& uz) {
+    const Real E_tot = p1_in.t + p2_in.t;
+    const Real inv_E = Real(1) / E_tot;
+    const Real bx = (p1_in.x + p2_in.x) * inv_E;
+    const Real by = (p1_in.y + p2_in.y) * inv_E;
+    const Real bz = (p1_in.z + p2_in.z) * inv_E;
+    const Real gamma = E_tot / sqrt_s;
+
+    Real p1x_cm, p1y_cm, p1z_cm;
+    lorentz_boost_to_cm(p1_in.t, p1_in.x, p1_in.y, p1_in.z, bx, by, bz, gamma, p1x_cm, p1y_cm, p1z_cm);
+    const Real p1_norm = std::sqrt(p1x_cm * p1x_cm + p1y_cm * p1y_cm + p1z_cm * p1z_cm);
+    Real nx = Real(0), ny = Real(0), nz = Real(1);
+    if (p1_norm > Real(1.0e-12)) {
+        const Real inv_n = Real(1) / p1_norm;
+        nx = p1x_cm * inv_n; ny = p1y_cm * inv_n; nz = p1z_cm * inv_n;
+    }
+    rotate_from_axis(nx, ny, nz, Real(1), cos_theta, phi, ux, uy, uz);
+}
+
 HD_INLINE void scatter_general_2to2(const FourVector& p1_in, const FourVector& p2_in,
                                     Real sqrt_s, Real m3, Real m4, Real p_cm_out,
                                     Real cos_theta, Real phi,
@@ -115,18 +136,9 @@ HD_INLINE void scatter_general_2to2(const FourVector& p1_in, const FourVector& p
     const Real bz = (p1_in.z + p2_in.z) * inv_E;
     const Real gamma = E_tot / sqrt_s;
 
-    Real p1x_cm, p1y_cm, p1z_cm;
-    lorentz_boost_to_cm(p1_in.t, p1_in.x, p1_in.y, p1_in.z, bx, by, bz, gamma, p1x_cm, p1y_cm, p1z_cm);
-
-    const Real p1_norm = std::sqrt(p1x_cm * p1x_cm + p1y_cm * p1y_cm + p1z_cm * p1z_cm);
-    Real nx = Real(0), ny = Real(0), nz = Real(1);
-    if (p1_norm > Real(1.0e-12)) {
-        const Real inv_n = Real(1) / p1_norm;
-        nx = p1x_cm * inv_n; ny = p1y_cm * inv_n; nz = p1z_cm * inv_n;
-    }
-
-    Real qx_cm, qy_cm, qz_cm;
-    rotate_from_axis(nx, ny, nz, p_cm_out, cos_theta, phi, qx_cm, qy_cm, qz_cm);
+    Real ux, uy, uz;
+    cm_rotated_unit_dir(p1_in, p2_in, sqrt_s, cos_theta, phi, ux, uy, uz);
+    const Real qx_cm = p_cm_out * ux, qy_cm = p_cm_out * uy, qz_cm = p_cm_out * uz;
 
     const Real E3_cm = std::sqrt(m3 * m3 + p_cm_out * p_cm_out);
     const Real E4_cm = std::sqrt(m4 * m4 + p_cm_out * p_cm_out);

@@ -26,6 +26,7 @@ struct ReactionConfig {
     bool enable_inelastic_2to2 = true;
     bool enable_resonance_2to1_and_decays = true;
     bool enable_nuclear_clusters = true;
+    InelasticModel inel_model = InelasticModel::HuberAichelin;
     double inelastic_scale = 1.0;
     SpectralNormTable norms{};
 };
@@ -36,6 +37,7 @@ struct ReactionKernelFlags {
     bool enable_resonance_2to1_and_decays = true;
     bool enable_nuclear_clusters = true;
     bool in_medium_xs = false;
+    InelasticModel inel_model = InelasticModel::HuberAichelin;
     Real inelastic_scale = Real(1);
 };
 
@@ -128,34 +130,13 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
     const Real w_el = use_med_xs ? (EL_MED_MAJ * w_el_vac) : w_el_vac;
 
     int inel_ch[24], inel_out3[24], inel_out4[24], n_inel = 0;
-    Real inel_w[24], w_inel_sum = Real(0);
-    if (rxn_cfg.enable_inelastic_2to2) {
-        constexpr int HADRON_ONLY_CHS[8] = {46, 47, 48, 49, 50, 51, 55, 56};
-        const int n_ch_scan = rxn_cfg.enable_nuclear_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 8;
-        for (int ci = 0; ci < n_ch_scan; ++ci) {
-            const int ch = rxn_cfg.enable_nuclear_clusters ? ci : HADRON_ONLY_CHS[ci];
-            int o3 = -1, o4 = -1;
-            if (!match_inelastic_2to2_channel(ch, id1, id2, o3, o4)) continue;
-            Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s, norms, rxn_cfg.inelastic_scale, o3, o4);
-            if (use_med_xs) {
-                int t3 = -1, t4 = -1;
-                const Real wp1 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s + Real(0.11), norms, rxn_cfg.inelastic_scale, t3, t4);
-                const Real wp2 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s + Real(0.22), norms, rxn_cfg.inelastic_scale, t3, t4);
-                const Real wm = (kin.sqrt_s > Real(0.15))
-                    ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1_in, p2_in, kin.sqrt_s - Real(0.11), norms, rxn_cfg.inelastic_scale, t3, t4)
-                    : Real(0);
-                Real wmax = (wp1 > w) ? wp1 : w;
-                if (wp2 > wmax) wmax = wp2;
-                if (wm > wmax) wmax = wm;
-                w = Real(1.35) * wmax;
-            }
-            if (w > Real(0) && n_inel < 24) {
-                inel_ch[n_inel] = ch;
-                inel_out3[n_inel] = o3; inel_out4[n_inel] = o4; inel_w[n_inel] = w;
-                w_inel_sum += w; ++n_inel;
-            }
-        }
-    }
+    Real inel_w[24];
+    const Real w_inel_sum = rxn_cfg.enable_inelastic_2to2
+        ? scan_inelastic_2to2_majorants(id1, id2, p1_in, p2_in, kin.sqrt_s,
+                                        rxn_cfg.enable_nuclear_clusters, use_med_xs,
+                                        rxn_cfg.inelastic_scale, rxn_cfg.inel_model, norms,
+                                        inel_ch, inel_out3, inel_out4, inel_w, &n_inel, 24)
+        : Real(0);
 
     const Real x1 = p.x[idx1], y1 = p.y[idx1], z1 = p.z[idx1];
     const Real x2 = p.x[idx2], y2 = p.y[idx2], z2 = p.z[idx2];
@@ -240,28 +221,23 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
         Real cos_theta = Real(0), phi = Real(0);
         sample_elastic_angles(id1, id2, kin, xs_cfg, rng, cos_theta, phi);
         FourVector p1_out{}, p2_out{};
-        scatter_elastic_2to2(p1_in, m1, p2_in, m2, kin, cos_theta, phi, p1_out, p2_out);
         if (use_med_ec) {
-            const Real inv_s = Real(1) / kin.sqrt_s;
-            const Real ux = Px_tot * inv_s, uy = Py_tot * inv_s, uz = Pz_tot * inv_s;
-            const Real gam = (p1_in.t + p2_in.t) * inv_s;
-            const Real c_boost = (ux * p1_out.x + uy * p1_out.y + uz * p1_out.z) / (Real(1) + gam) - p1_out.t;
-            const Real qx = p1_out.x + c_boost * ux, qy = p1_out.y + c_boost * uy, qz = p1_out.z + c_boost * uz;
-            const Real qn = std::sqrt(qx * qx + qy * qy + qz * qz);
-            constexpr Real qn_eps = (sizeof(Real) == 4) ? Real(1.0e-7) : static_cast<Real>(1.0e-14);
+            Real nx = Real(0), ny = Real(0), nz = Real(1);
+            cm_rotated_unit_dir(p1_in, p2_in, kin.sqrt_s, cos_theta, phi, nx, ny, nz);
             Real q_med = kin.p_cm, jac_ratio = Real(1);
-            if (qn <= qn_eps || !mf_detail::solve_in_medium_2body_momenta(
+            if (!mf_detail::solve_in_medium_2body_momenta(
                     mf_view, id1, m1, x1, y1, z1, id2, m2, x2, y2, z2,
-                    Px_tot, Py_tot, Pz_tot, qx / qn, qy / qn, qz / qn, kin.p_cm, omega_in,
+                    Px_tot, Py_tot, Pz_tot, nx, ny, nz, kin.p_cm, omega_in,
                     p1_out.t, p1_out.x, p1_out.y, p1_out.z, p2_out.t, p2_out.x, p2_out.y, p2_out.z,
                     use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr)) {
                 return 0;
             }
-            if (use_med_xs) {
-                const Real M12_med = std::sqrt(m1 * m1 + q_med * q_med) + std::sqrt(m2 * m2 + q_med * q_med);
-                const Real w_el_med = w_el_vac * (q_med / kin.p_cm) * (kin.sqrt_s / M12_med) * jac_ratio;
-                if (rng.uniform_real() * w_el >= w_el_med) return 0;
+            if (use_med_xs && rng.uniform_real() * w_el >=
+                    eval_2to2_elastic_med_weight(w_el_vac, m1, m2, kin.p_cm, kin.sqrt_s, q_med, jac_ratio)) {
+                return 0;
             }
+        } else {
+            scatter_elastic_2to2(p1_in, m1, p2_in, m2, kin, cos_theta, phi, p1_out, p2_out);
         }
         if (pauli_view.cfg.enabled) {
             const Real f3 = eval_pauli_f(pauli_view, id1, x1, y1, z1, p1_out.x, p1_out.y, p1_out.z);
@@ -289,7 +265,7 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
         const int out3 = inel_out3[chosen], out4 = inel_out4[chosen];
         const SpeciesInfo sp3 = get_species_info(out3), sp4 = get_species_info(out4);
 
-        Real sigma_sym_med = Real(0);
+        Real sigma_sym_med = Real(0), s_sym_sqrt = kin.sqrt_s;
         if (use_med_xs) {
             Real xm = Real(0.5) * (x1 + x2), ym = Real(0.5) * (y1 + y2), zm = Real(0.5) * (z1 + z2);
             if (gcfg.boundary == BoundaryMode::PeriodicBox) {
@@ -311,15 +287,15 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
             const Real e_sym = omega_in - Real(0.5) * (u_ab0 + u_cd0);
             const Real s_sym2 = e_sym * e_sym - P2_tot;
             if (e_sym <= Real(0) || s_sym2 <= Real(0)) return 0;
-            sigma_sym_med = inelastic_2to2_sigma_sym_fm2(chosen_ch, std::sqrt(s_sym2), rxn_cfg.inelastic_scale);
+            s_sym_sqrt = std::sqrt(s_sym2);
+            sigma_sym_med = inelastic_2to2_sigma_sym_fm2(chosen_ch, s_sym_sqrt, rxn_cfg.inelastic_scale, rxn_cfg.inel_model, norms);
             if (sigma_sym_med <= Real(0)) return 0;
         }
 
         Real m3 = static_cast<Real>(sp3.pole_mass_gev), m4 = static_cast<Real>(sp4.pole_mass_gev);
         Real s_avail_sqrt = kin.sqrt_s;
         if (use_med_ec && (sp3.is_excited || sp4.is_excited)) {
-            const Real f3 = m3 / (m3 + m4);
-            const Real f4 = Real(1) - f3;
+            const Real f3 = m3 / (m3 + m4), f4 = Real(1) - f3;
             const Real u0 = mf_detail::eval_particle_potential_gev(mf_view, out3, x1, y1, z1, f3 * Px_tot, f3 * Py_tot, f3 * Pz_tot) +
                             mf_detail::eval_particle_potential_gev(mf_view, out4, x2, y2, z2, f4 * Px_tot, f4 * Py_tot, f4 * Pz_tot);
             const Real e_kin_avail = omega_in - u0 + (use_med_xs ? Real(0.008) : Real(0));
@@ -338,34 +314,24 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
         const Real p_cm_out = two_body_p_cm(s_avail_sqrt, m3, m4);
         if (!use_med_ec && p_cm_out <= Real(0)) return 0;
 
-        const Real cos_theta = Real(1) - Real(2) * rng.uniform_real();
-        const Real phi = static_cast<Real>(phys::TWO_PI) * rng.uniform_real();
+        Real cos_theta = Real(0), phi = Real(0);
+        sample_inelastic_angles(chosen_ch, s_sym_sqrt, rxn_cfg.inel_model, xs_cfg.angular_mode, rng, cos_theta, phi);
         FourVector p3_out{}, p4_out{};
         if (use_med_ec) {
-            const Real sth2 = Real(1) - cos_theta * cos_theta;
-            const Real sth = std::sqrt((sth2 > Real(0)) ? sth2 : Real(0));
+            Real nx = Real(0), ny = Real(0), nz = Real(1);
+            cm_rotated_unit_dir(p1_in, p2_in, kin.sqrt_s, cos_theta, phi, nx, ny, nz);
             Real q_med = p_cm_out, jac_ratio = Real(1);
             if (!mf_detail::solve_in_medium_2body_momenta(
                     mf_view, out3, m3, x1, y1, z1, out4, m4, x2, y2, z2,
-                    Px_tot, Py_tot, Pz_tot, sth * std::cos(phi), sth * std::sin(phi), cos_theta, p_cm_out, omega_in,
+                    Px_tot, Py_tot, Pz_tot, nx, ny, nz, p_cm_out, omega_in,
                     p3_out.t, p3_out.x, p3_out.y, p3_out.z, p4_out.t, p4_out.x, p4_out.y, p4_out.z,
                     use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr)) {
                 return 0;
             }
-            if (use_med_xs) {
-                const Real M34_med = std::sqrt(m3 * m3 + q_med * q_med) + std::sqrt(m4 * m4 + q_med * q_med);
-                const Real S_out = (out3 == out4) ? Real(2) : Real(1);
-                const Real g_out = static_cast<Real>(sp3.degeneracy * sp4.degeneracy);
-                Real w_inel_med = Real(0);
-                if (!sp3.is_excited && !sp4.is_excited) {
-                    w_inel_med = (g_out / S_out) * (q_med / M34_med) * jac_ratio * sigma_sym_med / (p1_in.t * p2_in.t);
-                } else if (p_cm_out > Real(1.0e-12)) {
-                    const Real ips = sp3.is_excited
-                        ? phase_space_spectral_integral(out3, s_avail_sqrt, m4, norms)
-                        : phase_space_spectral_integral(out4, s_avail_sqrt, m3, norms);
-                    w_inel_med = (g_out / S_out) * ips * (q_med / p_cm_out) * (Real(1) / M34_med) * jac_ratio * sigma_sym_med / (p1_in.t * p2_in.t);
-                }
-                if (rng.uniform_real() * inel_w[chosen] >= w_inel_med) return 0;
+            if (use_med_xs && rng.uniform_real() * inel_w[chosen] >=
+                    eval_2to2_inel_med_weight(out3, out4, m3, m4, p1_in.t, p2_in.t, s_avail_sqrt,
+                                              p_cm_out, q_med, jac_ratio, sigma_sym_med, norms)) {
+                return 0;
             }
         } else {
             scatter_general_2to2(p1_in, p2_in, kin.sqrt_s, m3, m4, p_cm_out, cos_theta, phi, p3_out, p4_out);
@@ -437,20 +403,8 @@ HD_FUNC bool try_resonance_decay(ParticleSoAView& p, int i, Real dt, const MeanF
     const bool use_med_xs = in_medium_xs && use_med_ec;
 
     const ResonanceDecaySpec dspec = get_decay_spec(res_id);
-    Real br_w[3] = {}, br_sum = Real(0);
-    for (int b = 0; b < dspec.n_branches; ++b) {
-        const Real g0 = branch_partial_width_gev(res_id, b, m_R);
-        if (use_med_xs) {
-            const Real gp1 = branch_partial_width_gev(res_id, b, m_R + Real(0.10));
-            const Real gp2 = branch_partial_width_gev(res_id, b, m_R + Real(0.22));
-            Real gmax = (gp1 > g0) ? gp1 : g0;
-            if (gp2 > gmax) gmax = gp2;
-            br_w[b] = Real(1.25) * gmax;
-        } else {
-            br_w[b] = g0;
-        }
-        br_sum += br_w[b];
-    }
+    Real br_w[3] = {};
+    const Real br_sum = eval_1to2_decay_branch_weights(res_id, m_R, use_med_xs, dspec, br_w);
     if (br_sum <= Real(0)) return false;
 
     const Real prob_decay = -std::expm1(-(br_sum / static_cast<Real>(phys::HBARC)) * (m_R / E_R) * dt);
@@ -488,10 +442,9 @@ HD_FUNC bool try_resonance_decay(ParticleSoAView& p, int i, Real dt, const MeanF
                 use_med_xs ? &q_med : nullptr, use_med_xs ? &jac_ratio : nullptr)) {
             return false;
         }
-        if (use_med_xs) {
-            const Real Mab_med = std::sqrt(ma * ma + q_med * q_med) + std::sqrt(mb * mb + q_med * q_med);
-            const Real gamma_med = branch_partial_width_gev(res_id, chosen, Mab_med) * (m_R / Mab_med) * jac_ratio;
-            if (rng.uniform_real() * br_w[chosen] >= gamma_med) return false;
+        if (use_med_xs && rng.uniform_real() * br_w[chosen] >=
+                eval_1to2_decay_med_weight(res_id, chosen, m_R, ma, mb, q_med, jac_ratio)) {
+            return false;
         }
     } else {
         decay_isotropic_1to2(p_res, m_R, ma, mb, cos_theta, phi, pa_out, pb_out);
@@ -730,7 +683,10 @@ public:
         }
 
         const MeanFieldView mf_view = use_mf ? mf->view() : MeanFieldView{};
-        if (step_cfg_.pauli_blocking) pauli_grid_.rebuild(particles, step_cfg_.n_test);
+        if (step_cfg_.pauli_blocking) {
+            pauli_grid_.sync_grid_bounds(grid.config());
+            pauli_grid_.rebuild(particles, step_cfg_.n_test);
+        }
         if (rxn_cfg_.enable_resonance_2to1_and_decays) decay_resonances(particles, half_dt, step_index_ * 2ULL, mf_view);
         grid.build(particles);
         collide(particles, grid, mf_view);
@@ -811,7 +767,7 @@ public:
         const ReactionKernelFlags rxn_flags{
             rxn_cfg_.enable_elastic, rxn_cfg_.enable_inelastic_2to2,
             rxn_cfg_.enable_resonance_2to1_and_decays, rxn_cfg_.enable_nuclear_clusters,
-            step_cfg_.in_medium_cross_sections,
+            step_cfg_.in_medium_cross_sections, rxn_cfg_.inel_model,
             static_cast<Real>(rxn_cfg_.inelastic_scale)
         };
 

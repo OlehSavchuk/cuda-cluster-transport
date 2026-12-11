@@ -22,8 +22,10 @@ __pycache__/
 # Simulation scratch dumps
 dumps/
 output/
+runs/
 *.bin
 *.csv
+*.ctrp
 
 # OS & editor metadata
 .DS_Store

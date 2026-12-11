@@ -138,7 +138,10 @@ HD_INLINE void sample_elastic_angles(int id1, int id2,
 
     const SpeciesInfo sp1 = get_species_info(id1);
     const SpeciesInfo sp2 = get_species_info(id2);
-    Real B_gev_inv2 = Real(5.5);
+    // Huber-Aichelin / Cugnon energy-dependent NN t-slope A(s) (isotropic S-wave near threshold -> 6 (GeV/c)^-2)
+    const Real ds_el = (kin.sqrt_s > Real(1.8766)) ? (Real(3.65) * (kin.sqrt_s - Real(1.8766))) : Real(0);
+    const Real ds2 = ds_el * ds_el, ds6 = ds2 * ds2 * ds2;
+    Real B_gev_inv2 = Real(6.0) * ds6 / (Real(1) + ds6);
     if (sp1.baryon_num > 1 || sp2.baryon_num > 1) {
         const Real R1 = static_cast<Real>(sp1.rms_radius_fm) * (sp1.is_excited ? static_cast<Real>(cfg.excited_radius_scale) : Real(1));
         const Real R2 = static_cast<Real>(sp2.rms_radius_fm) * (sp2.is_excited ? static_cast<Real>(cfg.excited_radius_scale) : Real(1));

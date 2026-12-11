@@ -486,4 +486,241 @@ inline std::vector<HostParticle> init_canonical_md_box_ensemble(
     return cur;
 }
 
+// TMEP Box Benchmark 1/2 (Zhang et al. 2018 / Ono et al. 2019): exact fixed (Z, N) Maxwell-Juttner nucleon box
+inline std::vector<HostParticle> init_fixed_nucleon_mj_box(
+    int n_protons, int n_neutrons, const GridConfig& grid, double T_gev, std::uint64_t seed) {
+    const int n_tot = n_protons + n_neutrons;
+    std::vector<HostParticle> out(n_tot);
+    double spx = 0.0, spy = 0.0, spz = 0.0;
+    for (int i = 0; i < n_tot; ++i) {
+        PhiloxRng rng(seed, 501ULL, static_cast<std::uint64_t>(i));
+        const int sp_id = (i < n_protons) ? PROTON : NEUTRON;
+        const double m = get_species_info(sp_id).pole_mass_gev;
+        const FourVector p4 = sample_maxwell_juttner(m, T_gev, rng);
+        out[i] = HostParticle{
+            0.0,
+            grid.xmin + grid.lx() * rng.uniform(),
+            grid.ymin + grid.ly() * rng.uniform(),
+            grid.zmin + grid.lz() * rng.uniform(),
+            p4.t, p4.x, p4.y, p4.z, m, sp_id, 0, 0
+        };
+        spx += p4.x; spy += p4.y; spz += p4.z;
+    }
+    if (n_tot > 0) {
+        const double inv_n = 1.0 / static_cast<double>(n_tot);
+        for (auto& hp : out) {
+            hp.px -= spx * inv_n; hp.py -= spy * inv_n; hp.pz -= spz * inv_n;
+            hp.E = std::sqrt(hp.mass * hp.mass + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+        }
+    }
+    PhiloxRng shuf(seed ^ 0x55AA11ULL, 502ULL, 1ULL);
+    for (int i = n_tot - 1; i > 0; --i) {
+        std::swap(out[i], out[shuf.uniform_int(static_cast<std::uint32_t>(i + 1))]);
+    }
+    return out;
+}
+
+// TMEP Box Benchmark 1B (Zhang et al., PRC 97, 034918 (2018)): degenerate Fermi-Dirac nucleon box
+inline std::vector<HostParticle> init_fermi_dirac_nucleon_box(
+    int n_protons, int n_neutrons, const GridConfig& grid, double T_gev, int n_test, std::uint64_t seed) {
+    using namespace phys;
+    const double vol = grid.lx() * grid.ly() * grid.lz();
+    const int counts[2] = {n_protons, n_neutrons};
+    const int ids[2] = {PROTON, NEUTRON};
+
+    auto solve_mu = [&](double m, double rho_target) -> double {
+        if (rho_target <= 1.0e-12) return m - 0.5;
+        const double pF0 = HBARC * std::cbrt(3.0 * PI * PI * rho_target);
+        if (T_gev <= 1.0e-5) return std::sqrt(m * m + pF0 * pF0);
+        double lo = m - 15.0 * T_gev, hi = std::sqrt(m * m + pF0 * pF0) + 5.0 * T_gev;
+        const double pref = 1.0 / (PI * PI * HBARC * HBARC_SQ);
+        auto eval_rho = [&](double mu) {
+            const double p_max = std::sqrt(std::max(0.0, (mu + 18.0 * T_gev) * (mu + 18.0 * T_gev) - m * m));
+            constexpr int NP = 256;
+            const double dp = std::max(0.4, p_max) / NP;
+            double s = 0.0;
+            for (int k = 0; k < NP; ++k) {
+                const double p = (k + 0.5) * dp;
+                const double E = std::sqrt(m * m + p * p);
+                s += (p * p * dp) / (1.0 + std::exp(std::clamp((E - mu) / T_gev, -80.0, 80.0)));
+            }
+            return pref * s;
+        };
+        for (int it = 0; it < 40; ++it) {
+            const double mid = 0.5 * (lo + hi);
+            if (eval_rho(mid) < rho_target) lo = mid; else hi = mid;
+        }
+        return 0.5 * (lo + hi);
+    };
+
+    std::vector<HostParticle> out;
+    out.reserve(n_protons + n_neutrons);
+    double spx = 0.0, spy = 0.0, spz = 0.0;
+    std::uint64_t uid = 0;
+    for (int iso = 0; iso < 2; ++iso) {
+        const int cnt = counts[iso];
+        if (cnt <= 0) continue;
+        const double m = get_species_info(ids[iso]).pole_mass_gev;
+        const double rho_q = static_cast<double>(cnt) / (std::max(1, n_test) * vol);
+        const double pF = HBARC * std::cbrt(3.0 * PI * PI * rho_q);
+        const double mu = solve_mu(m, rho_q);
+        const double p_max = (T_gev <= 1.0e-5) ? pF : (pF + 14.0 * std::sqrt(2.0 * m * T_gev) + 12.0 * T_gev);
+        double w_peak = 0.0;
+        for (int k = 0; k < 256; ++k) {
+            const double p = (k + 0.5) * p_max / 256.0;
+            const double f = (T_gev <= 1.0e-5) ? ((p <= pF) ? 1.0 : 0.0)
+                                               : (1.0 / (1.0 + std::exp(std::clamp((std::sqrt(m * m + p * p) - mu) / T_gev, -80.0, 80.0))));
+            w_peak = std::max(w_peak, p * p * f);
+        }
+        w_peak *= 1.04;
+
+        for (int c = 0; c < cnt; ++c) {
+            PhiloxRng rng(seed, 601ULL + iso, uid++);
+            double pmag = 0.0;
+            if (T_gev <= 1.0e-5) {
+                pmag = pF * std::cbrt(rng.uniform());
+            } else {
+                while (true) {
+                    const double p_try = p_max * rng.uniform();
+                    const double f = 1.0 / (1.0 + std::exp(std::clamp((std::sqrt(m * m + p_try * p_try) - mu) / T_gev, -80.0, 80.0)));
+                    if (rng.uniform() * w_peak <= p_try * p_try * f) { pmag = p_try; break; }
+                }
+            }
+            const double cth = 1.0 - 2.0 * rng.uniform();
+            const double sth = std::sqrt(std::max(0.0, 1.0 - cth * cth));
+            const double phi = TWO_PI * rng.uniform();
+            const double px = pmag * sth * std::cos(phi), py = pmag * sth * std::sin(phi), pz = pmag * cth;
+            out.push_back(HostParticle{
+                0.0,
+                grid.xmin + grid.lx() * rng.uniform(),
+                grid.ymin + grid.ly() * rng.uniform(),
+                grid.zmin + grid.lz() * rng.uniform(),
+                std::sqrt(m * m + pmag * pmag), px, py, pz, m, ids[iso], 0, 0
+            });
+            spx += px; spy += py; spz += pz;
+        }
+    }
+    const int n_tot = static_cast<int>(out.size());
+    if (n_tot > 0) {
+        const double inv_n = 1.0 / static_cast<double>(n_tot);
+        for (auto& hp : out) {
+            hp.px -= spx * inv_n; hp.py -= spy * inv_n; hp.pz -= spz * inv_n;
+            hp.E = std::sqrt(hp.mass * hp.mass + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+        }
+    }
+    PhiloxRng shuf(seed ^ 0x77BB33ULL, 603ULL, 1ULL);
+    for (int i = n_tot - 1; i > 0; --i) {
+        std::swap(out[i], out[shuf.uniform_int(static_cast<std::uint32_t>(i + 1))]);
+    }
+    return out;
+}
+
+// TMEP Box Benchmark 3 (Colonna et al., PRC 104, 024603 (2021)): sinusoidal standing wave rho(z) = rho0*(1 + A*sin(2*pi*z/Lz))
+inline std::vector<HostParticle> init_vlasov_standing_wave_box(
+    int n_protons, int n_neutrons, const GridConfig& grid, double amp, double T_gev, int n_test, std::uint64_t seed) {
+    using namespace phys;
+    const double vol = grid.lx() * grid.ly() * grid.lz();
+    const double kz = TWO_PI / grid.lz();
+    const double a_cl = std::clamp(amp, -0.90, 0.90);
+    const int n_tot = n_protons + n_neutrons;
+    std::vector<HostParticle> out(n_tot);
+    double spx = 0.0, spy = 0.0, spz = 0.0;
+
+    for (int i = 0; i < n_tot; ++i) {
+        PhiloxRng rng(seed, 701ULL, static_cast<std::uint64_t>(i));
+        const int sp_id = (i < n_protons) ? PROTON : NEUTRON;
+        const double m = get_species_info(sp_id).pole_mass_gev;
+        double z = grid.zmin;
+        while (true) {
+            const double z_try = grid.zmin + grid.lz() * rng.uniform();
+            if (rng.uniform() * (1.0 + std::fabs(a_cl)) <= 1.0 + a_cl * std::sin(kz * (z_try - grid.zmin))) {
+                z = z_try;
+                break;
+            }
+        }
+        const double rho_q_loc = (static_cast<double>((sp_id == PROTON) ? n_protons : n_neutrons) / (std::max(1, n_test) * vol)) *
+                                 (1.0 + a_cl * std::sin(kz * (z - grid.zmin)));
+        double px = 0.0, py = 0.0, pz = 0.0, E = m;
+        if (T_gev > 1.0e-4) {
+            const FourVector p4 = sample_maxwell_juttner(m, T_gev, rng);
+            E = p4.t; px = p4.x; py = p4.y; pz = p4.z;
+        } else {
+            const double pF = HBARC * std::cbrt(3.0 * PI * PI * std::max(0.0, rho_q_loc));
+            const double pmag = pF * std::cbrt(rng.uniform());
+            const double cth = 1.0 - 2.0 * rng.uniform();
+            const double sth = std::sqrt(std::max(0.0, 1.0 - cth * cth));
+            const double phi = TWO_PI * rng.uniform();
+            px = pmag * sth * std::cos(phi); py = pmag * sth * std::sin(phi); pz = pmag * cth;
+            E = std::sqrt(m * m + pmag * pmag);
+        }
+        out[i] = HostParticle{
+            0.0,
+            grid.xmin + grid.lx() * rng.uniform(),
+            grid.ymin + grid.ly() * rng.uniform(),
+            z, E, px, py, pz, m, sp_id, 0, 0
+        };
+        spx += px; spy += py; spz += pz;
+    }
+    if (n_tot > 0) {
+        const double inv_n = 1.0 / static_cast<double>(n_tot);
+        for (auto& hp : out) {
+            hp.px -= spx * inv_n; hp.py -= spy * inv_n; hp.pz -= spz * inv_n;
+            hp.E = std::sqrt(hp.mass * hp.mass + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+        }
+    }
+    return out;
+}
+
+// Ono-Horiuchi / Feldmeier AMD Slater-determinant periodic nucleon box:
+// Jittered per-(spin,isospin) body lattice + zero-point-deconvolved centroid Fermi sphere
+// (<p_cent^2> + (5/4) hbar^2 / L_wp = <p^2>_FD) so the antisymmetrized Slater operator
+// Tr[B^{-1} |phi><phi|(p)] reproduces a sharp quantum Fermi-Dirac sea with f_Slater(0) -> 0.95, f_Slater(p_F) -> 0.50.
+inline std::vector<HostParticle> init_amd_slater_nucleon_box(
+    int n_protons, int n_neutrons, const GridConfig& grid, double width_L_fm2, std::uint64_t seed) {
+    using namespace phys;
+    const double vol = grid.lx() * grid.ly() * grid.lz();
+    const double L_wp = std::max(2.15, width_L_fm2);
+    std::vector<HostParticle> out;
+    out.reserve(static_cast<std::size_t>(n_protons + n_neutrons));
+    double spx = 0.0, spy = 0.0, spz = 0.0;
+
+    const int counts[2] = {n_protons, n_neutrons};
+    const int ids[2] = {PROTON, NEUTRON};
+    for (int iso = 0; iso < 2; ++iso) {
+        for (int sp_idx = 0; sp_idx < 2; ++sp_idx) {
+            const int sp_sgn = (sp_idx == 0) ? +1 : -1;
+            const int nf = (sp_idx == 0) ? ((counts[iso] + 1) / 2) : (counts[iso] / 2);
+            if (nf <= 0) continue;
+            const int nc = std::max(1, static_cast<int>(std::ceil(std::cbrt(static_cast<double>(nf)))));
+            const double rho_f = static_cast<double>(nf) / vol;
+            const double pF = HBARC * std::cbrt(6.0 * PI * PI * rho_f);
+            const double pF_cent = std::sqrt(std::max(0.0025, pF * pF - 1.25 * (HBARC * HBARC) / L_wp));
+            const double m = get_species_info(ids[iso]).pole_mass_gev;
+
+            for (int k = 0; k < nf; ++k) {
+                PhiloxRng rng(seed, 810ULL + static_cast<std::uint64_t>(2 * iso + sp_idx), static_cast<std::uint64_t>(k));
+                const int ix = k % nc, iy = (k / nc) % nc, iz = (k / (nc * nc)) % nc;
+                const double jx = detail::wrap_periodic(grid.xmin + (ix + 0.5 + 0.44 * (rng.uniform() - 0.5)) * (grid.lx() / nc), grid.xmin, grid.lx());
+                const double jy = detail::wrap_periodic(grid.ymin + (iy + 0.5 + 0.44 * (rng.uniform() - 0.5)) * (grid.ly() / nc), grid.ymin, grid.ly());
+                const double jz = detail::wrap_periodic(grid.zmin + (iz + 0.5 + 0.44 * (rng.uniform() - 0.5)) * (grid.lz() / nc), grid.zmin, grid.lz());
+                const double pmag = pF_cent * std::cbrt(rng.uniform());
+                const double cth = 1.0 - 2.0 * rng.uniform();
+                const double sth = std::sqrt(std::max(0.0, 1.0 - cth * cth));
+                const double phi = TWO_PI * rng.uniform();
+                const double px = pmag * sth * std::cos(phi), py = pmag * sth * std::sin(phi), pz = pmag * cth;
+                out.push_back(HostParticle{0.0, jx, jy, jz, std::sqrt(m * m + pmag * pmag), px, py, pz, m, ids[iso], 0, 0, 0, sp_sgn});
+                spx += px; spy += py; spz += pz;
+            }
+        }
+    }
+    if (!out.empty()) {
+        const double inv_n = 1.0 / static_cast<double>(out.size());
+        for (auto& hp : out) {
+            hp.px -= spx * inv_n; hp.py -= spy * inv_n; hp.pz -= spz * inv_n;
+            hp.E = std::sqrt(hp.mass * hp.mass + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+        }
+    }
+    return out;
+}
+
 }  // namespace transport

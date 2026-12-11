@@ -506,6 +506,59 @@ HD_INLINE void two_body_dp_dq(Real m3, Real m4,
     out_gz = nz + c3p * Pz;
 }
 
+HD_INLINE Real clamp_jacobian_ratio(Real dEkin_dq, Real dUmd_dq) {
+    if (dEkin_dq <= Real(1.0e-12)) return Real(1);
+    const Real dmin = Real(0.20) * dEkin_dq;
+    const Real den = (dEkin_dq + dUmd_dq > dmin) ? (dEkin_dq + dUmd_dq) : dmin;
+    const Real ratio = dEkin_dq / den;
+    return (ratio < Real(1.25)) ? ratio : Real(1.25);
+}
+
+template <typename EvalFn>
+HD_INLINE bool illinois_solve_q_1d(EvalFn&& eval_fn, Real q_vac_guess, Real& q_fin) {
+    Real q_lo = Real(0), f_lo = eval_fn(Real(0));
+    if (f_lo >= Real(-1.0e-6)) return false;
+    Real q_hi = (q_vac_guess > Real(0.05)) ? (Real(1.25) * q_vac_guess + Real(0.10)) : Real(0.25);
+    Real f_hi = eval_fn(q_hi);
+    for (int ex = 0; ex < 6 && f_hi < Real(0); ++ex) {
+        q_lo = q_hi; f_lo = f_hi;
+        q_hi *= Real(1.85);
+        f_hi = eval_fn(q_hi);
+    }
+    if (f_hi < Real(0)) return false;
+
+    q_fin = Real(0.5) * (q_lo + q_hi);
+    bool converged = false;
+    int prev_side = 0;
+    constexpr Real f_tol = (sizeof(Real) == 4) ? Real(1.0e-6) : static_cast<Real>(1.0e-12);
+    for (int it = 0; it < 14; ++it) {
+        const Real df = f_hi - f_lo;
+        Real q_mid = (std::fabs(df) > Real(1.0e-15)) ? (q_lo - f_lo * (q_hi - q_lo) / df) : Real(0.5) * (q_lo + q_hi);
+        const Real pad = Real(1.0e-7) * (q_hi - q_lo);
+        if (q_mid <= q_lo + pad || q_mid >= q_hi - pad) q_mid = Real(0.5) * (q_lo + q_hi);
+        const Real f_mid = eval_fn(q_mid);
+        if (std::fabs(f_mid) < f_tol || (q_hi - q_lo) < f_tol) {
+            q_fin = q_mid;
+            converged = true;
+            break;
+        }
+        if (f_mid < Real(0)) {
+            q_lo = q_mid; f_lo = f_mid;
+            if (prev_side < 0) f_hi *= Real(0.5);
+            prev_side = -1;
+        } else {
+            q_hi = q_mid; f_hi = f_mid;
+            if (prev_side > 0) f_lo *= Real(0.5);
+            prev_side = +1;
+        }
+    }
+    if (!converged) {
+        q_fin = Real(0.5) * (q_lo + q_hi);
+        (void)eval_fn(q_fin);
+    }
+    return true;
+}
+
 HD_FUNC bool solve_in_medium_2body_momenta(const MeanFieldView& mf,
                                            int id3, Real m3, Real x3, Real y3, Real z3,
                                            int id4, Real m4, Real x4, Real y4, Real z4,
@@ -572,44 +625,8 @@ HD_FUNC bool solve_in_medium_2body_momenta(const MeanFieldView& mf,
         return E3 + E4 + u_const + u_md;
     };
 
-    Real q_lo = Real(0), f_lo = eval_q(Real(0));
-    if (f_lo > Real(0)) return false;
-    Real q_hi = (q_vac_guess > Real(0.02) ? q_vac_guess : Real(0.02)) + Real(0.25);
-    Real f_hi = eval_q(q_hi);
-    for (int b = 0; b < 6 && f_hi < Real(0); ++b) { q_hi *= Real(2); f_hi = eval_q(q_hi); }
-    if (f_hi < Real(0)) return false;
-
-    Real q_cur = (q_vac_guess > Real(0) && q_vac_guess < q_hi) ? q_vac_guess : Real(0.5) * q_hi;
-    constexpr Real f_tol = (sizeof(Real) == 4) ? Real(1.0e-5) : static_cast<Real>(1.0e-13);
-    constexpr Real q_tol = (sizeof(Real) == 4) ? Real(5.0e-6) : static_cast<Real>(1.0e-13);
-    Real q_fin = q_cur;
-    bool converged = false;
-    int prev_side = 0;
-    for (int it = 0; it < 16; ++it) {
-        const Real f_cur = eval_q(q_cur);
-        if (std::fabs(f_cur) < f_tol || (q_hi - q_lo) < q_tol) {
-            q_fin = q_cur;
-            converged = true;
-            break;
-        }
-        if (f_cur < Real(0)) {
-            q_lo = q_cur; f_lo = f_cur;
-            if (prev_side < 0) f_hi *= Real(0.5);
-            prev_side = -1;
-        } else {
-            q_hi = q_cur; f_hi = f_cur;
-            if (prev_side > 0) f_lo *= Real(0.5);
-            prev_side = +1;
-        }
-        const Real df = f_hi - f_lo;
-        const Real q_sec = (std::fabs(df) > Real(1.0e-15)) ? (q_lo - f_lo * (q_hi - q_lo) / df) : Real(0.5) * (q_lo + q_hi);
-        const Real pad = Real(1.0e-7) * (q_hi - q_lo);
-        q_cur = (q_sec > q_lo + pad && q_sec < q_hi - pad) ? q_sec : Real(0.5) * (q_lo + q_hi);
-    }
-    if (!converged) {
-        q_fin = Real(0.5) * (q_lo + q_hi);
-        eval_q(q_fin);
-    }
+    Real q_fin = Real(0);
+    if (!illinois_solve_q_1d(eval_q, q_vac_guess, q_fin)) return false;
     if (out_q_med != nullptr) *out_q_med = q_fin;
     if (out_jac_ratio != nullptr) {
         if (!has_md || (aud3 == Real(0) && aud4 == Real(0))) {
@@ -628,14 +645,7 @@ HD_FUNC bool solve_in_medium_2body_momenta(const MeanFieldView& mf,
                 const Real D4 = Real(1) + (q4x * q4x + q4y * q4y + q4z * q4z) * inv_lam2;
                 dUmd_dq += +(Real(2) * aud4 * invA4 * inv_lam2 / (D4 * D4)) * (q4x * gx + q4y * gy + q4z * gz);
             }
-            if (dEkin_dq > Real(1.0e-12)) {
-                const Real denom_min = Real(0.20) * dEkin_dq;
-                const Real denom = (dEkin_dq + dUmd_dq > denom_min) ? (dEkin_dq + dUmd_dq) : denom_min;
-                const Real ratio = dEkin_dq / denom;
-                *out_jac_ratio = (ratio < Real(1.25)) ? ratio : Real(1.25);
-            } else {
-                *out_jac_ratio = Real(1);
-            }
+            *out_jac_ratio = clamp_jacobian_ratio(dEkin_dq, dUmd_dq);
         }
     }
     return true;

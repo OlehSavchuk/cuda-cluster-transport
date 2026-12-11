@@ -4,11 +4,18 @@
 #include "backend/cuda_compat.cuh"
 #include "backend/philox_rng.cuh"
 #include "physics/constants.cuh"
+#include "physics/cross_sections.cuh"
 #include "physics/kinematics.cuh"
 #include "physics/resonances.cuh"
 #include "physics/species.cuh"
 
 namespace transport {
+
+enum class InelasticModel : int {
+    HuberAichelin = 0,       // Huber & Aichelin, Nucl. Phys. A 573, 587 (1994) OBE NN <-> NDelta + cosh(b cos theta)
+    TmepOno2019 = 1,         // TMEP Ono et al., Phys. Rev. C 100, 044617 (2019) box benchmark NN <-> NDelta
+    ParametricFormFactor = 2 // Legacy rational form-factor parametrization
+};
 
 // Reversible 2 <-> 2 inelastic channel a + b <-> c + d parameterized by symmetric reduced strength
 struct BinaryInelasticChannel {
@@ -102,6 +109,10 @@ HD_INLINE constexpr BinaryInelasticChannel get_inelastic_2to2_channel(int idx) {
 #endif
 }
 
+HD_INLINE constexpr bool is_nn_ndelta_channel(int ch_idx) {
+    return ch_idx >= 46 && ch_idx <= 51;
+}
+
 HD_INLINE constexpr bool channel_involves_nuclear_cluster(int ch_idx) {
     return (ch_idx <= 45) || (ch_idx >= 52 && ch_idx <= 54) || (ch_idx >= 57);
 }
@@ -109,20 +120,91 @@ HD_INLINE constexpr bool channel_involves_nuclear_cluster(int ch_idx) {
 HD_INLINE bool match_inelastic_2to2_channel(int ch_idx, int id1, int id2, int& out_id3, int& out_id4) {
     const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
     if ((id1 == ch.a && id2 == ch.b) || (id1 == ch.b && id2 == ch.a)) {
-        out_id3 = ch.c;
-        out_id4 = ch.d;
+        out_id3 = ch.c; out_id4 = ch.d;
         return true;
     }
     if ((id1 == ch.c && id2 == ch.d) || (id1 == ch.d && id2 == ch.c)) {
-        out_id3 = ch.a;
-        out_id4 = ch.b;
+        out_id3 = ch.a; out_id4 = ch.b;
         return true;
     }
     return false;
 }
 
-HD_INLINE Real inelastic_2to2_sigma_sym_fm2(int ch_idx, Real sqrt_s_sym, Real scale_factor) {
+// Huber & Aichelin, Nucl. Phys. A 573, 587 (1994) OBE NN -> NDelta(1232) cross section [mb]
+// Exact I=1 -> 3/2 Clebsch-Gordan weights: 3/4 for pp->nDelta++, nn->pDelta-; 1/4 for pp->pDelta+, pn->pDelta0, pn->nDelta+, nn->nDelta0
+HD_INLINE Real huber_aichelin_nn_ndelta_mb(int ch_idx, Real sqrt_s) {
+    if (!is_nn_ndelta_channel(ch_idx)) return Real(0);
     const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
+    const Real m_th = static_cast<Real>(get_species_info(ch.c).pole_mass_gev) + resonance_min_mass(ch.d);
+    if (sqrt_s <= m_th) return Real(0);
+    const Real x = sqrt_s - m_th;
+    const Real x2 = x * x;
+    const Real f_th = x / std::sqrt(x2 + Real(0.024 * 0.024));
+    const Real sig_34_mb = (Real(27.0) * x2 * f_th) / (Real(0.0135) + x2 + Real(0.55) * x2 * x * std::sqrt(x));
+    const Real cg_scale = (ch_idx == 46 || ch_idx == 50) ? Real(1) : Real(1.0 / 3.0);
+    return cg_scale * sig_34_mb;
+}
+
+// TMEP Ono et al., Phys. Rev. C 100, 044617 (2019) Eq. (5) NN -> NDelta(1232) cross section [mb]
+HD_INLINE Real tmep_ono_nn_ndelta_mb(int ch_idx, Real sqrt_s) {
+    if (!is_nn_ndelta_channel(ch_idx)) return Real(0);
+    const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
+    const Real m_th = static_cast<Real>(get_species_info(ch.c).pole_mass_gev) + resonance_min_mass(ch.d);
+    if (sqrt_s <= m_th) return Real(0);
+    const Real x = sqrt_s - m_th, x2 = x * x;
+    const Real sig_I1_mb = (Real(20.0) * x2) / (Real(0.015) + x2);
+    const Real cg_w = (ch_idx == 46 || ch_idx == 50) ? Real(0.75) : Real(0.25);
+    return cg_w * sig_I1_mb;
+}
+
+// Huber & Aichelin (1994) Table II CM angular slope b(sqrt_s) in dsigma/dOmega ~ cosh(b(sqrt_s) cos theta)
+HD_INLINE Real huber_aichelin_inelastic_slope_b(Real sqrt_s) {
+    if (sqrt_s <= Real(2.135)) return Real(0);
+    const Real ds = sqrt_s - Real(2.135);
+    return (Real(9.2) * std::pow(ds, Real(1.15))) / (Real(0.30) + std::pow(ds, Real(0.85)));
+}
+
+HD_INLINE void sample_inelastic_angles(int ch_idx, Real sqrt_s, InelasticModel model, AngularMode ang_mode,
+                                       PhiloxRng& rng, Real& cos_theta, Real& phi) {
+    phi = static_cast<Real>(phys::TWO_PI) * rng.uniform_real();
+    if (ang_mode == AngularMode::Isotropic || model != InelasticModel::HuberAichelin || !is_nn_ndelta_channel(ch_idx)) {
+        cos_theta = Real(1) - Real(2) * rng.uniform_real();
+        return;
+    }
+    const Real b = huber_aichelin_inelastic_slope_b(sqrt_s);
+    const Real u = rng.uniform_real();
+    if (b < Real(1.0e-4)) {
+        cos_theta = Real(1) - Real(2) * u;
+        return;
+    }
+    if (b > Real(35.0)) {
+        cos_theta = Real(1) + std::log(Real(1) - u) / b;
+        if (cos_theta < Real(-1)) cos_theta = Real(-1);
+    } else {
+        cos_theta = Real(1) + std::log(Real(1) + u * std::expm1(Real(-2) * b)) / b;
+    }
+    if (rng.uniform_real() < Real(0.5)) cos_theta = -cos_theta;
+}
+
+HD_FUNC Real inelastic_2to2_sigma_sym_fm2(int ch_idx, Real sqrt_s_sym, Real scale_factor,
+                                          InelasticModel model, const SpectralNormTable& norms) {
+    const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
+    if (is_nn_ndelta_channel(ch_idx) && model != InelasticModel::ParametricFormFactor) {
+        const Real sig_mb = (model == InelasticModel::TmepOno2019)
+            ? tmep_ono_nn_ndelta_mb(ch_idx, sqrt_s_sym)
+            : huber_aichelin_nn_ndelta_mb(ch_idx, sqrt_s_sym);
+        if (sig_mb <= Real(0)) return Real(0);
+        const Real ma = static_cast<Real>(get_species_info(ch.a).pole_mass_gev);
+        const Real mb = static_cast<Real>(get_species_info(ch.b).pole_mass_gev);
+        const Real mc = static_cast<Real>(get_species_info(ch.c).pole_mass_gev);
+        const Real p_nn = two_body_p_cm(sqrt_s_sym, ma, mb);
+        const Real i_nd = phase_space_spectral_integral(ch.d, sqrt_s_sym, mc, norms);
+        if (p_nn <= Real(0) || i_nd <= Real(1.0e-12)) return Real(0);
+        const Real s = sqrt_s_sym * sqrt_s_sym;
+        const Real sym_raw = scale_factor * (sig_mb * static_cast<Real>(phys::MB_TO_FM2)) *
+                             (s * p_nn) / (Real(8) * i_nd);
+        return (sym_raw < Real(250)) ? sym_raw : Real(250);
+    }
     const Real m_ab = get_species_info(ch.a).pole_mass_gev + get_species_info(ch.b).pole_mass_gev;
     const Real m_cd_min = resonance_min_mass(ch.c) + resonance_min_mass(ch.d);
     const Real m_th = (m_ab > m_cd_min) ? m_ab : m_cd_min;
@@ -134,13 +216,14 @@ HD_INLINE Real inelastic_2to2_sigma_sym_fm2(int ch_idx, Real sqrt_s_sym, Real sc
 HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx, int id1, int id2,
                                               const FourVector& p1, const FourVector& p2,
                                               Real sqrt_s, const SpectralNormTable& norms,
-                                              Real scale_factor, int& out_id3, int& out_id4) {
+                                              Real scale_factor, int& out_id3, int& out_id4,
+                                              InelasticModel model = InelasticModel::HuberAichelin) {
     int out1 = -1, out2 = -1;
     if (!match_inelastic_2to2_channel(ch_idx, id1, id2, out1, out2)) return Real(0);
     out_id3 = out1;
     out_id4 = out2;
 
-    const Real sigma_sym = inelastic_2to2_sigma_sym_fm2(ch_idx, sqrt_s, scale_factor);
+    const Real sigma_sym = inelastic_2to2_sigma_sym_fm2(ch_idx, sqrt_s, scale_factor, model, norms);
     if (sigma_sym <= Real(0)) return Real(0);
 
     const SpeciesInfo sp_out1 = get_species_info(out1);
@@ -159,6 +242,75 @@ HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx, int id1, int id2,
     const Real S_out = (out1 == out2) ? Real(2) : Real(1);
     const Real g_out = static_cast<Real>(sp_out1.degeneracy * sp_out2.degeneracy);
     return (g_out / S_out) * p_out_eff * sigma_sym / (sqrt_s * p1.t * p2.t);
+}
+
+// Shared Stage-A inelastic channel scanner (returns sum of majorant weights; optionally populates arrays)
+HD_FUNC Real scan_inelastic_2to2_majorants(int id1, int id2, const FourVector& p1, const FourVector& p2,
+                                           Real sqrt_s, bool enable_clusters, bool use_med_xs,
+                                           Real scale_factor, InelasticModel model,
+                                           const SpectralNormTable& norms,
+                                           int* out_ch = nullptr, int* out_id3 = nullptr,
+                                           int* out_id4 = nullptr, Real* out_w = nullptr,
+                                           int* out_n = nullptr, int max_keep = 24) {
+    if (out_n) *out_n = 0;
+    const Real nn_cut = use_med_xs ? Real(1.790) : Real(2.010);
+    if (!enable_clusters && id1 <= NEUTRON && id2 <= NEUTRON && sqrt_s <= nn_cut) return Real(0);
+
+    constexpr int HADRON_ONLY_CHS[8] = {46, 47, 48, 49, 50, 51, 55, 56};
+    const int n_scan = enable_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 8;
+    Real w_sum = Real(0);
+    int n_kept = 0;
+    for (int ci = 0; ci < n_scan; ++ci) {
+        const int ch = enable_clusters ? ci : HADRON_ONLY_CHS[ci];
+        int o3 = -1, o4 = -1;
+        if (!match_inelastic_2to2_channel(ch, id1, id2, o3, o4)) continue;
+        Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s, norms, scale_factor, o3, o4, model);
+        if (use_med_xs) {
+            int t3 = -1, t4 = -1;
+            const Real wp1 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s + Real(0.11), norms, scale_factor, t3, t4, model);
+            const Real wp2 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s + Real(0.22), norms, scale_factor, t3, t4, model);
+            const Real wm = (sqrt_s > Real(0.15))
+                ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s - Real(0.11), norms, scale_factor, t3, t4, model)
+                : Real(0);
+            Real wmax = (wp1 > w) ? wp1 : w;
+            if (wp2 > wmax) wmax = wp2;
+            if (wm > wmax) wmax = wm;
+            w = Real(1.35) * wmax;
+        }
+        if (w > Real(0)) {
+            if (!out_ch || n_kept < max_keep) {
+                if (out_ch)  { out_ch[n_kept] = ch; out_id3[n_kept] = o3; out_id4[n_kept] = o4; out_w[n_kept] = w; }
+                ++n_kept;
+                w_sum += w;
+            }
+        }
+    }
+    if (out_n) *out_n = n_kept;
+    return w_sum;
+}
+
+HD_INLINE Real eval_2to2_elastic_med_weight(Real w_el_vac, Real m1, Real m2,
+                                            Real p_cm_vac, Real sqrt_s_vac,
+                                            Real q_med, Real jac_ratio) {
+    const Real M12_med = std::sqrt(m1 * m1 + q_med * q_med) + std::sqrt(m2 * m2 + q_med * q_med);
+    return w_el_vac * (q_med / p_cm_vac) * (sqrt_s_vac / M12_med) * jac_ratio;
+}
+
+HD_FUNC Real eval_2to2_inel_med_weight(int out3, int out4, Real m3, Real m4,
+                                       Real E1_in, Real E2_in, Real s_avail_sqrt,
+                                       Real p_cm_out, Real q_med, Real jac_ratio,
+                                       Real sigma_sym_med, const SpectralNormTable& norms) {
+    const SpeciesInfo sp3 = get_species_info(out3), sp4 = get_species_info(out4);
+    const Real M34_med = std::sqrt(m3 * m3 + q_med * q_med) + std::sqrt(m4 * m4 + q_med * q_med);
+    const Real S_out = (out3 == out4) ? Real(2) : Real(1);
+    const Real g_out = static_cast<Real>(sp3.degeneracy * sp4.degeneracy);
+    if (!sp3.is_excited && !sp4.is_excited) {
+        return (g_out / S_out) * (q_med / M34_med) * jac_ratio * sigma_sym_med / (E1_in * E2_in);
+    }
+    if (p_cm_out <= Real(1.0e-12)) return Real(0);
+    const Real ips = sp3.is_excited ? phase_space_spectral_integral(out3, s_avail_sqrt, m4, norms)
+                                    : phase_space_spectral_integral(out4, s_avail_sqrt, m3, norms);
+    return (g_out / S_out) * ips * (q_med / p_cm_out) * (Real(1) / M34_med) * jac_ratio * sigma_sym_med / (E1_in * E2_in);
 }
 
 }  // namespace transport

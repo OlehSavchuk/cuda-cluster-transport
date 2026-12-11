@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,8 @@
 
 #include "backend/cuda_compat.cuh"
 #include "backend/philox_rng.cuh"
+#include "io/columnar_io.cuh"
+#include "io/config_file.cuh"
 #include "physics/constants.cuh"
 #include "physics/cross_sections.cuh"
 #include "physics/inelastic_channels.cuh"
@@ -860,6 +863,14 @@ void test_pure_hadron_and_grid_freezeout_clusters() {
     ObservableCalculator oc_m;
     const GlobalObservables om0 = oc_m.compute(ps_m);
     FreezeoutConfig fcm{}; fcm.mode = ClusterMode::FreezeoutThermal; fcm.n_fr_fm3 = 0.040; fcm.min_time_fm = 0.0;
+    {
+        // Default GhostFreeStream leaves emitted clusters free-streaming without re-entering the medium
+        ParticleSystem ps_fs; ps_fs.upload(dense_p);
+        FreezeoutCellClusterizer foc_fs(fcm, box_g);
+        foc_fs.process_step(ps_fs, 1, 1.0, 15, make_mean_field_config(EOSPreset::None), 99ULL, false);
+        TEST_ASSERT(foc_fs.remelted_clusters() == 0, "Default GhostFreeStream should not remelt emitted clusters");
+    }
+    fcm.backflow = BackflowMode::RemeltInDense;
     FreezeoutCellClusterizer foc_m(fcm, box_g);
     foc_m.process_step(ps_m, 1, 1.0, 15, make_mean_field_config(EOSPreset::None), 99ULL, false);
     const GlobalObservables om1 = oc_m.compute(ps_m);
@@ -1254,6 +1265,7 @@ void test_freezeout_oversampling_and_backflow_remelt() {
     ParticleSystem ps2; ps2.upload(core_p);
     FreezeoutConfig fc2{};
     fc2.mode = ClusterMode::FreezeoutThermal;
+    fc2.backflow = BackflowMode::RemeltInDense;
     fc2.sampling = FreezeoutSampling::GrandCanonical;
     fc2.oversample_factor = M_OVER;
     fc2.n_fr_fm3 = 0.020;
@@ -1412,7 +1424,7 @@ void test_cooper_frye_4d_hypersurface_and_flux() {
     const auto sampled = decay_all_unstable_for_detection(cf_hub.sample_particles(N_EV, 202611ULL), 202611ULL);
     double b_samp = 0.0, q_samp = 0.0, pr_sum = 0.0, n_cl = 0.0;
     for (const auto& hp : sampled) {
-        const double w = 1.0 / (N_EV * fc.oversample_factor);
+        const double w = host_particle_weight(hp) / N_EV;
         const SpeciesInfo sp = get_species_info(hp.species);
         b_samp += w * sp.baryon_num;
         q_samp += w * sp.charge;
@@ -1529,7 +1541,7 @@ void test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye() {
     const auto cf_final = decay_all_unstable_for_detection(qmd.build_cooper_frye_final_state(cf_surf, halo_b), qcfg.seed);
     double b_tot_ev = 0.0, d_ev = 0.0, he4_ev = 0.0;
     for (const auto& hp : cf_final) {
-        const double w = ((hp.freezeout_tag > 1) ? (1.0 / hp.freezeout_tag) : 1.0) / qcfg.n_events;
+        const double w = host_particle_weight(hp) / qcfg.n_events;
         b_tot_ev += w * get_species_info(hp.species).baryon_num;
         if (hp.species == DEUTERON) d_ev += w;
         if (hp.species == ALPHA) he4_ev += w;
@@ -1846,38 +1858,881 @@ void test_in_medium_md_cross_sections_and_detailed_balance() {
                 qmd_jac_err, supp_buu, st_db.formations_2to1, st_db.decays_1to2, pi_db0, pi_db1, del_db0, del_db1);
 }
 
+void test_huber_aichelin_cross_sections_and_detailed_balance() {
+    const SpectralNormTable norms = compute_spectral_norm_table();
+    const double mp = phys::MASS_PROTON, mn = phys::MASS_NEUTRON;
+
+    // 1. Threshold, OBE peak (~21-22 mb), high-energy falloff, and exact I=1 -> 3/2 Clebsch-Gordan ratios
+    TEST_ASSERT(huber_aichelin_nn_ndelta_mb(46, Real(2.005)) == Real(0), "Huber-Aichelin must vanish below NN->NDelta threshold");
+    const double s_600 = 2.160, s_pk = 2.330, s_hi = 3.500;
+    const double sig_600 = huber_aichelin_nn_ndelta_mb(46, static_cast<Real>(s_600));
+    const double sig_pk  = huber_aichelin_nn_ndelta_mb(46, static_cast<Real>(s_pk));
+    const double sig_hi  = huber_aichelin_nn_ndelta_mb(46, static_cast<Real>(s_hi));
+    TEST_ASSERT(sig_600 > 13.0 && sig_600 < 19.0, "Expected ~16 mb for pp->nDelta++ near Elab=600 MeV");
+    TEST_ASSERT(sig_pk > 20.0 && sig_pk < 24.0 && sig_hi < sig_pk, "Expected ~22 mb Huber-Aichelin peak and high-energy OBE falloff");
+
+    const double sig_pp_dpp = huber_aichelin_nn_ndelta_mb(46, Real(2.35));
+    const double sig_pp_dp  = huber_aichelin_nn_ndelta_mb(47, Real(2.35));
+    const double sig_pn_d0  = huber_aichelin_nn_ndelta_mb(48, Real(2.35));
+    const double sig_pn_dp  = huber_aichelin_nn_ndelta_mb(49, Real(2.35));
+    const double sig_nn_dm  = huber_aichelin_nn_ndelta_mb(50, Real(2.35));
+    const double sig_nn_d0  = huber_aichelin_nn_ndelta_mb(51, Real(2.35));
+    TEST_ASSERT(std::fabs(sig_pp_dpp / sig_pp_dp - 3.0) < 0.03 &&
+                std::fabs(sig_nn_dm / sig_nn_d0 - 3.0) < 0.03 &&
+                std::fabs((sig_pp_dpp + sig_pp_dp) / (sig_pn_d0 + sig_pn_dp) - 2.0) < 0.03,
+                "Huber-Aichelin channels 46..51 violated I=1 -> 3/2 Clebsch-Gordan ratios");
+
+    // 2. Exact forward recovery and off-shell spectral-integral detailed balance for n + Delta++(m_Delta) -> p + p
+    const double sqs = 2.32, m_del = 1.215;
+    const double p_pp = two_body_p_cm(sqs, mp, mp);
+    const FourVector p1_pp{std::sqrt(mp * mp + p_pp * p_pp), 0.0, 0.0,  p_pp};
+    const FourVector p2_pp{std::sqrt(mp * mp + p_pp * p_pp), 0.0, 0.0, -p_pp};
+    const PairKinematics kin_pp = compute_pair_kinematics(p1_pp, mp, p2_pp, mp);
+    int o3 = -1, o4 = -1;
+    const double w_fwd = inelastic_2to2_vmoller_sigma_fm2(
+        46, PROTON, PROTON, p1_pp, p2_pp, static_cast<Real>(sqs), norms, Real(1), o3, o4, InelasticModel::HuberAichelin);
+    const double sig_fwd_mb = (w_fwd / kin_pp.v_moller) * phys::FM2_TO_MB;
+    const double sig_ha_ref = huber_aichelin_nn_ndelta_mb(46, static_cast<Real>(sqs));
+    TEST_ASSERT(std::fabs(sig_fwd_mb - sig_ha_ref) / sig_ha_ref < 1.0e-4,
+                "Forward v_moller*sigma failed to recover exact Huber-Aichelin cross section");
+
+    const double p_nd = two_body_p_cm(sqs, mn, m_del);
+    const FourVector p1_nd{std::sqrt(mn * mn + p_nd * p_nd),       0.0, 0.0,  p_nd};
+    const FourVector p2_nd{std::sqrt(m_del * m_del + p_nd * p_nd), 0.0, 0.0, -p_nd};
+    const PairKinematics kin_nd = compute_pair_kinematics(p1_nd, mn, p2_nd, m_del);
+    const double w_rev = inelastic_2to2_vmoller_sigma_fm2(
+        46, NEUTRON, DELTA_PLUSPLUS, p1_nd, p2_nd, static_cast<Real>(sqs), norms, Real(1), o3, o4, InelasticModel::HuberAichelin);
+    const double sig_rev_mb = (w_rev / kin_nd.v_moller) * phys::FM2_TO_MB;
+    const double i_nd = phase_space_spectral_integral(DELTA_PLUSPLUS, static_cast<Real>(sqs), static_cast<Real>(mn), norms);
+    // g_p*g_p / (S_pp * g_n * g_Delta) = 4 / (2 * 2 * 4) = 1/4
+    const double sig_rev_exact = 0.25 * (p_pp * p_pp) / (p_nd * i_nd) * sig_ha_ref;
+    const double rev_rel_err = std::fabs(sig_rev_mb - sig_rev_exact) / sig_rev_exact;
+    TEST_ASSERT(rev_rel_err < 1.0e-4, "Reverse NDelta->NN violated Wolf/Danielewicz/TMEP spectral detailed balance");
+
+    // 3. Huber-Aichelin cosh(b(s) cos theta) CM angular distribution moments vs analytical expectation
+    PhiloxRng arng(202694ULL, 1ULL, 1ULL);
+    double c1_lo = 0.0, c2_lo = 0.0, c1_hi = 0.0, c2_hi = 0.0;
+    constexpr int N_ANG = 20000;
+    for (int k = 0; k < N_ANG; ++k) {
+        Real cth = Real(0), phi = Real(0);
+        sample_inelastic_angles(46, Real(2.10), InelasticModel::HuberAichelin, AngularMode::ForwardDiffractive, arng, cth, phi);
+        c1_lo += cth; c2_lo += cth * cth;
+        sample_inelastic_angles(46, Real(2.55), InelasticModel::HuberAichelin, AngularMode::ForwardDiffractive, arng, cth, phi);
+        c1_hi += cth; c2_hi += cth * cth;
+    }
+    c1_lo /= N_ANG; c2_lo /= N_ANG; c1_hi /= N_ANG; c2_hi /= N_ANG;
+    const double b_hi = huber_aichelin_inelastic_slope_b(Real(2.55));
+    const double c2_hi_exact = 1.0 - (2.0 / (b_hi * std::tanh(b_hi))) + 2.0 / (b_hi * b_hi);
+    TEST_ASSERT(std::fabs(c1_lo) < 0.02 && std::fabs(c2_lo - 1.0 / 3.0) < 0.015, "Near-threshold HA angular distribution should be isotropic");
+    TEST_ASSERT(std::fabs(c1_hi) < 0.02 && c2_hi > 0.58 && std::fabs(c2_hi - c2_hi_exact) < 0.015,
+                "High-energy HA cosh(b cos theta) angular moments disagreed with exact analytical formula");
+
+    std::printf("[PASS] test_huber_aichelin_xs_and_db (pp->nDel++ pk=%.1f mb, rev DB err=%.2e, <cos^2 th>@2.55=%.3f vs %.3f)\n",
+                sig_pk, rev_rel_err, c2_hi, c2_hi_exact);
+}
+
+void test_tmep_collision_pauli_pion_and_vlasov_slab_benchmarks() {
+    // TMEP Box geometry: L = 20 fm (V = 8000 fm^3), rho0 = 0.16 fm^-3 -> 1280 nucleons/event
+    const GridConfig g_tmep = make_cube_grid(10, 0.0, 20.0, BoundaryMode::PeriodicBox);
+    const double vol = g_tmep.lx() * g_tmep.ly() * g_tmep.lz();
+
+    // --- TMEP Benchmark 1A (Zhang et al., PRC 97, 034918 (2018)): Boltzmann collision rate at T=60 MeV, sigma=40 mb ---
+    CrossSectionConfig xs40{};
+    xs40.model = CrossSectionModel::ConstantIsotropic;
+    xs40.angular_mode = AngularMode::Isotropic;
+    xs40.sigma_const_mb = 40.0;
+    ReactionConfig rxn_el{};
+    rxn_el.enable_elastic = true;
+    rxn_el.enable_inelastic_2to2 = rxn_el.enable_resonance_2to1_and_decays = rxn_el.enable_nuclear_clusters = false;
+
+    const int n_test_1a = 12;
+    const auto box_t60 = init_fixed_nucleon_mj_box(640 * n_test_1a, 640 * n_test_1a, g_tmep, 0.060, 1801ULL);
+    // Exact thermal <v_moller> by Monte Carlo pair sampling over the initialized Maxwell-Juttner ensemble
+    double vmol_sum = 0.0;
+    constexpr int N_PAIR_MC = 40000;
+    PhiloxRng mrng(1802ULL, 1ULL, 1ULL);
+    for (int k = 0; k < N_PAIR_MC; ++k) {
+        const int i = static_cast<int>(mrng.uniform_int(static_cast<std::uint32_t>(box_t60.size())));
+        int j = static_cast<int>(mrng.uniform_int(static_cast<std::uint32_t>(box_t60.size() - 1)));
+        if (j >= i) ++j;
+        vmol_sum += compute_pair_kinematics(
+            FourVector{box_t60[i].E, box_t60[i].px, box_t60[i].py, box_t60[i].pz}, box_t60[i].mass,
+            FourVector{box_t60[j].E, box_t60[j].px, box_t60[j].py, box_t60[j].pz}, box_t60[j].mass).v_moller;
+    }
+    const double vmol_avg = vmol_sum / N_PAIR_MC;
+    const double rho0 = 1280.0 / vol;
+    const double rate_exact_per_ev_fm = 0.5 * rho0 * 1280.0 * vmol_avg * (40.0 * phys::MB_TO_FM2);
+
+    double rate_buu = 0.0, rate_qmd = 0.0;
+    {
+        ParticleSystem ps; ps.upload(box_t60);
+        SpatialGrid sg(g_tmep);
+        StepperConfig sc{};
+        sc.dt_fm = 0.10; sc.n_test = n_test_1a; sc.collision_substeps = 2; sc.pauli_blocking = false; sc.seed = 1803ULL;
+        TransportStepper stp(sc, xs40, rxn_el);
+        for (int s = 0; s < 20; ++s) stp.step(ps, sg);
+        rate_buu = static_cast<double>(stp.read_stats().collisions_elastic) / (n_test_1a * 20 * sc.dt_fm);
+    }
+    {
+        QmdConfig qcfg{};
+        qcfg.n_events = 12; qcfg.slot_stride = 1344; qcfg.dt_fm = 0.10; qcfg.collision_substeps = 2;
+        qcfg.pauli_blocking = false; qcfg.in_medium_energy_conservation = false; qcfg.seed = 1804ULL;
+        QmdEnsemble qmd(qcfg, make_qmd_eos_params(EOSPreset::None, false), xs40, rxn_el, g_tmep);
+        std::vector<std::vector<HostParticle>> evs(qcfg.n_events);
+        for (int e = 0; e < qcfg.n_events; ++e) evs[e] = init_fixed_nucleon_mj_box(640, 640, g_tmep, 0.060, 1810ULL + e);
+        qmd.upload_event_lists(evs);
+        for (int s = 0; s < 20; ++s) qmd.step();
+        rate_qmd = static_cast<double>(qmd.read_stats().collisions_elastic) / (qcfg.n_events * 20 * qcfg.dt_fm);
+    }
+    TEST_ASSERT(std::fabs(rate_buu - rate_exact_per_ev_fm) / rate_exact_per_ev_fm < 0.06,
+                "TMEP Zhang 2018 BUU Boltzmann collision rate deviated from exact integral");
+    TEST_ASSERT(std::fabs(rate_qmd - rate_exact_per_ev_fm) / rate_exact_per_ev_fm < 0.08,
+                "TMEP Zhang 2018 QMD Boltzmann collision rate deviated from exact integral");
+
+    // --- TMEP Benchmark 1B (Zhang et al., PRC 97, 034918 (2018)): Fermi-Dirac T=5 MeV Pauli blocking ---
+    double pauli_supp_buu = 1.0, pauli_supp_qmd = 1.0;
+    {
+        const int nt_fd = 15;
+        const auto fd_init = init_fermi_dirac_nucleon_box(640 * nt_fd, 640 * nt_fd, g_tmep, 0.005, nt_fd, 1901ULL);
+        auto run_fd_buu = [&](bool pauli_on) {
+            ParticleSystem ps; ps.upload(fd_init);
+            SpatialGrid sg(g_tmep);
+            StepperConfig sc{};
+            sc.dt_fm = 0.20; sc.n_test = nt_fd; sc.collision_substeps = 2;
+            sc.pauli_blocking = pauli_on; sc.pauli_p_half_gev = 0.54; sc.seed = 1902ULL;
+            TransportStepper stp(sc, xs40, rxn_el);
+            for (int s = 0; s < 15; ++s) stp.step(ps, sg);
+            return stp.read_stats().collisions_elastic;
+        };
+        pauli_supp_buu = static_cast<double>(run_fd_buu(true)) / std::max(1ULL, run_fd_buu(false));
+
+        std::vector<std::vector<HostParticle>> fd_evs(8);
+        for (int e = 0; e < 8; ++e) fd_evs[e] = init_fermi_dirac_nucleon_box(640, 640, g_tmep, 0.005, 1, 1910ULL + e);
+        auto run_fd_qmd = [&](bool pauli_on) {
+            QmdConfig qc{};
+            qc.n_events = 8; qc.slot_stride = 1344; qc.dt_fm = 0.20; qc.collision_substeps = 2;
+            qc.pauli_blocking = pauli_on; qc.in_medium_energy_conservation = false; qc.seed = 1920ULL;
+            QmdEnsemble qmd(qc, make_qmd_eos_params(EOSPreset::None, false), xs40, rxn_el, g_tmep);
+            qmd.upload_event_lists(fd_evs);
+            for (int s = 0; s < 15; ++s) qmd.step();
+            return qmd.read_stats().collisions_elastic;
+        };
+        pauli_supp_qmd = static_cast<double>(run_fd_qmd(true)) / std::max(1ULL, run_fd_qmd(false));
+    }
+    TEST_ASSERT(pauli_supp_buu < 0.28 && pauli_supp_qmd < 0.32,
+                "TMEP Zhang 2018 degenerate T=5 MeV box failed strong Pauli blocking suppression");
+
+    // --- TMEP Benchmark 2 (Ono et al., PRC 100, 044617 (2019)): Asymmetric (delta=0.2) NN <-> NDelta <-> Npi box ---
+    double pi_like_per_ev = 0.0, pim_over_pip = 0.0;
+    {
+        const int nt_ono = 10;
+        const auto ono_init = init_fixed_nucleon_mj_box(512 * nt_ono, 768 * nt_ono, g_tmep, 0.060, 2019ULL);
+        ParticleSystem ps; ps.upload(ono_init);
+        SpatialGrid sg(g_tmep);
+        StepperConfig sc{};
+        sc.dt_fm = 0.20; sc.n_test = nt_ono; sc.collision_substeps = 2; sc.pauli_blocking = false; sc.seed = 2020ULL;
+        ReactionConfig rc{};
+        rc.enable_nuclear_clusters = false;
+        rc.inel_model = InelasticModel::HuberAichelin;
+        TransportStepper stp(sc, xs40, rc);
+        ObservableCalculator oc;
+        const GlobalObservables o0 = oc.compute(ps);
+        for (int s = 0; s < 160; ++s) stp.step(ps, sg); // 32 fm/c chemical equilibration
+        const GlobalObservables o1 = oc.compute(ps);
+        TEST_ASSERT(o1.baryon_tot == o0.baryon_tot && o1.charge_tot == o0.charge_tot &&
+                    std::fabs(o1.E_tot - o0.E_tot) / o0.E_tot < 1.0e-11,
+                    "TMEP Ono 2019 pion-Delta box violated B, Q, or E conservation");
+        const double pim_eq = o1.counts[PION_MINUS] + o1.counts[DELTA_MINUS] + (1.0 / 3.0) * o1.counts[DELTA_ZERO];
+        const double pi0_eq = o1.counts[PION_ZERO]  + (2.0 / 3.0) * (o1.counts[DELTA_ZERO] + o1.counts[DELTA_PLUS]);
+        const double pip_eq = o1.counts[PION_PLUS]  + o1.counts[DELTA_PLUSPLUS] + (1.0 / 3.0) * o1.counts[DELTA_PLUS];
+        pi_like_per_ev = (pim_eq + pi0_eq + pip_eq) / nt_ono;
+        pim_over_pip = pim_eq / std::max(1.0, pip_eq);
+        TEST_ASSERT(pi_like_per_ev > 35.0 && pi_like_per_ev < 95.0,
+                    "TMEP Ono 2019 equilibrium pi+Delta multiplicity out of physical statistical range");
+        TEST_ASSERT(pim_over_pip > 1.35 && pim_over_pip < 2.65,
+                    "TMEP Ono 2019 delta=0.2 neutron-rich box failed isospin pi-/pi+ enhancement");
+    }
+
+    // --- TMEP Benchmark 3 & Slab (Colonna et al., PRC 104, 024603 (2021)): Vlasov zero-sound standing wave & slabs ---
+    auto measure_vlasov_zero_crossing_fm = [&](EOSPreset preset, double& out_min_a1) -> double {
+        const GridConfig g_vl = make_cube_grid(16, 0.0, 20.0, BoundaryMode::PeriodicBox);
+        const int nt_vl = 12;
+        const auto w_init = init_vlasov_standing_wave_box(640 * nt_vl, 640 * nt_vl, g_vl, 0.20, 0.0, nt_vl, 2021ULL);
+        ParticleSystem ps; ps.upload(w_init);
+        SpatialGrid sg(g_vl);
+        MeanFieldGrid mf(make_mean_field_config(preset), g_vl);
+        StepperConfig sc{}; sc.dt_fm = 0.40; sc.n_test = nt_vl; sc.pauli_blocking = false;
+        ReactionConfig rc_off{};
+        rc_off.enable_elastic = rc_off.enable_inelastic_2to2 = rc_off.enable_resonance_2to1_and_decays = rc_off.enable_nuclear_clusters = false;
+        TransportStepper stp(sc, xs40, rc_off);
+
+        const double kz = phys::TWO_PI / g_vl.lz();
+        auto eval_a1 = [&]() {
+            const auto hv = ps.download();
+            double s = 0.0;
+            for (const auto& hp : hv) s += std::sin(kz * hp.z);
+            return 2.0 * s / static_cast<double>(hv.size());
+        };
+        double prev_a1 = eval_a1(), t_cross = 999.0;
+        out_min_a1 = prev_a1;
+        for (int s = 1; s <= 145; ++s) {
+            stp.step(ps, sg, &mf);
+            const double cur_a1 = eval_a1();
+            out_min_a1 = std::min(out_min_a1, cur_a1);
+            if (t_cross > 900.0 && prev_a1 > 0.0 && cur_a1 <= 0.0) {
+                t_cross = (s - 1 + prev_a1 / (prev_a1 - cur_a1)) * sc.dt_fm;
+            }
+            prev_a1 = cur_a1;
+        }
+        return t_cross;
+    };
+    double min_soft = 0.0, min_stiff = 0.0;
+    const double t0_soft  = measure_vlasov_zero_crossing_fm(EOSPreset::SkyrmeSoft,  min_soft);
+    const double t0_stiff = measure_vlasov_zero_crossing_fm(EOSPreset::SkyrmeStiff, min_stiff);
+    TEST_ASSERT(min_soft < -0.015 && min_stiff < -0.04 && t0_stiff < t0_soft && t0_stiff > 15.0 && t0_soft < 48.0,
+                "TMEP Colonna 2021 Vlasov standing wave failed coherent oscillation or omega_stiff > omega_soft ordering");
+
+    // 1D Colliding Nuclear Slabs stopping & energy conservation check
+    double slab_aniso0 = 0.0, slab_aniso1 = 0.0, slab_dH = 0.0;
+    {
+        const GridConfig g_sl = make_cube_grid(12, 0.0, 24.0, BoundaryMode::PeriodicBox);
+        MixtureConfig smix{};
+        smix.include_ground_clusters = smix.include_excited_dstar = smix.include_excited_he4 = false;
+        const int nt_sl = 10;
+        const auto sl_init = init_colliding_slabs(4000, g_sl, 0.42, 0.010, 0.850, 0.0, smix, 2022ULL);
+        ParticleSystem ps; ps.upload(sl_init);
+        SpatialGrid sg(g_sl);
+        MeanFieldGrid mf(make_mean_field_config(EOSPreset::MDSoft), g_sl);
+        mf.rebuild_potentials(ps, nt_sl);
+        StepperConfig sc{};
+        sc.dt_fm = 0.25; sc.n_test = nt_sl; sc.collision_substeps = 2;
+        sc.in_medium_energy_conservation = sc.in_medium_cross_sections = sc.exact_hamiltonian_projection = true;
+        ReactionConfig rc{}; rc.enable_nuclear_clusters = false;
+        TransportStepper stp(sc, CrossSectionConfig{}, rc);
+        ObservableCalculator oc;
+        auto x_over_perp = [](const GlobalObservables& o) {
+            return (2.0 * o.Txx_sum) / std::max(1.0e-12, o.Tyy_sum + o.Tzz_sum);
+        };
+        const GlobalObservables o0 = oc.compute(ps);
+        const double H0 = o0.E_tot + mf.compute_potential_energy_test_gev(nt_sl);
+        slab_aniso0 = x_over_perp(o0);
+        for (int s = 0; s < 55; ++s) stp.step(ps, sg, &mf);
+        mf.rebuild_potentials(ps, nt_sl);
+        const GlobalObservables o1 = oc.compute(ps);
+        const double H1 = o1.E_tot + mf.compute_potential_energy_test_gev(nt_sl);
+        slab_aniso1 = x_over_perp(o1);
+        slab_dH = std::fabs(H1 - H0) / std::fabs(H0);
+        TEST_ASSERT(slab_aniso0 > 8.0 && slab_aniso1 < 0.45 * slab_aniso0 && slab_dH < 1.0e-10,
+                    "Colliding nuclear slabs failed longitudinal stopping or Hamiltonian conservation");
+    }
+
+    std::printf("[PASS] test_tmep_box_and_slab_benchmarks (Zhang rate BUU/QMD/ex=%.1f/%.1f/%.1f fm^-1, Pauli=%.2f/%.2f; Ono N_pi+Del=%.1f pi-/pi+=%.2f; Colonna t_zero stiff/soft=%.2f/%.2f fm/c; Slab Pxx/Pperp %.1f->%.2f)\n",
+                rate_buu, rate_qmd, rate_exact_per_ev_fm, pauli_supp_buu, pauli_supp_qmd,
+                pi_like_per_ev, pim_over_pip, t0_stiff, t0_soft, slab_aniso0, slab_aniso1);
+}
+
+void test_config_input_and_ctrp_columnar_io() {
+    // 1. Verify standard PDG nuclear/hadron codes & token parsing across key ground/excited species
+    TEST_ASSERT(get_species_pdg(PROTON) == 2212 && get_species_pdg(NEUTRON) == 2112, "Nucleon PDG mismatch");
+    TEST_ASSERT(get_species_pdg(PION_MINUS) == -211 && get_species_pdg(PION_ZERO) == 111 && get_species_pdg(PION_PLUS) == 211, "Pion PDG mismatch");
+    TEST_ASSERT(get_species_pdg(DEUTERON) == 1000010020 && get_species_pdg(TRITON) == 1000010030 &&
+                get_species_pdg(HELION) == 1000020030 && get_species_pdg(ALPHA) == 1000020040, "Light-cluster PDG mismatch");
+    for (int id : {PROTON, NEUTRON, DEUTERON, TRITON, HELION, ALPHA, PION_MINUS, PION_ZERO, PION_PLUS, DELTA_PLUSPLUS, HE6_GS, LI6_GS}) {
+        TEST_ASSERT(parse_species_token(get_species_name(id)) == id, "Name -> species token parse failed");
+        const std::string pdg_str = std::to_string(get_species_pdg(id));
+        TEST_ASSERT(parse_species_token(pdg_str.c_str()) == id, "PDG -> species token parse failed");
+    }
+
+    const std::string tmp_dir = "/tmp/ct_test_io_" + std::to_string(987654ULL);
+    std::filesystem::create_directories(tmp_dir);
+
+    // 2. Verify TOML input deck parsing & comments/booleans
+    const std::string toml_path = tmp_dir + "/test_deck.toml";
+    {
+        std::ofstream tf(toml_path);
+        tf << "# Test TOML configuration\n"
+           << "[run]\n"
+           << "mode = \"qmd\" # inline comment\n"
+           << "nevents = 64\n"
+           << "qmd_sigma_fm = 0.85\n"
+           << "dt_fm = 0.25\n"
+           << "[system]\n"
+           << "A_nuc = 197\n"
+           << "elab_amev = 1200.0\n"
+           << "[physics]\n"
+           << "eos = 'md-soft'\n"
+           << "pauli = true\n"
+           << "coulomb = false\n"
+           << "inel_model = \"huber-aichelin\"\n"
+           << "[freezeout]\n"
+           << "fo_oversample = 10\n"
+           << "[output]\n"
+           << "output_dir = \"" << tmp_dir << "/out\"\n";
+    }
+    std::vector<std::string> parsed_args;
+    std::string err;
+    TEST_ASSERT(ConfigInputDeck::parse_file_to_cli_args(toml_path, parsed_args, &err), err.c_str());
+    auto find_val = [&](const std::string& flag) -> std::string {
+        for (std::size_t i = 0; i + 1 < parsed_args.size(); ++i) {
+            if (parsed_args[i] == flag) return parsed_args[i + 1];
+        }
+        return "";
+    };
+    TEST_ASSERT(find_val("--mode") == "qmd" && find_val("--nevents") == "64" &&
+                find_val("--qmd-sigma") == "0.85" &&
+                find_val("--eos") == "md-soft" && find_val("--pauli") == "on" &&
+                find_val("--coulomb") == "off" && find_val("--fo-oversample") == "10",
+                "TOML input deck key->CLI translation mismatch");
+
+    // 3. Verify 64-byte-aligned CTRP columnar binary write/read & initial-particle loader
+    std::vector<HostParticle> orig;
+    const int sp_cycle[7] = {PROTON, NEUTRON, DEUTERON, TRITON, HELION, ALPHA, PION_MINUS};
+    for (int i = 0; i < 37; ++i) {
+        const int sp = sp_cycle[i % 7];
+        const double m = get_species_info(sp).pole_mass_gev;
+        HostParticle hp{};
+        hp.t = 32.5;
+        hp.x = -4.0 + 0.25 * i; hp.y = 1.5 - 0.1 * i; hp.z = 0.4 * i;
+        hp.px = 0.05 * (i - 18); hp.py = -0.03 * (i - 10); hp.pz = 0.12 * (i - 15);
+        hp.mass = m;
+        hp.E = std::sqrt(m * m + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+        hp.species = sp;
+        hp.collided = (i % 5);
+        hp.freezeout_tag = (sp >= DEUTERON && sp <= ALPHA) ? 10 : 1;
+        hp.event_id = i % 4;
+        orig.push_back(hp);
+    }
+
+    CtrpMetadata meta_in{};
+    meta_in.n_events = 4; meta_in.oversample = 10; meta_in.step = 130;
+    meta_in.decayed_to_stable = true; meta_in.qmd_engine = true;
+    meta_in.t_fm = 32.5; meta_in.elab_amev = 1200.0; meta_in.impact_b_fm = 5.5;
+    meta_in.y_cm_beam = 0.721; meta_in.E_kin_gev = 145.0; meta_in.E_pot_gev = -3.2;
+    meta_in.box_L_fm = 60.0; meta_in.n_fr_fm3 = 0.08;
+
+    const std::string ctrp_path = tmp_dir + "/particles_test.ctrp";
+    TEST_ASSERT(write_ctrp_particles(ctrp_path, orig, meta_in), "Failed writing CTRP binary table");
+    const auto fbytes = std::filesystem::file_size(ctrp_path);
+    TEST_ASSERT(fbytes % 64ULL == 0ULL, "CTRP binary file size must be an exact multiple of 64 bytes");
+
+    std::vector<HostParticle> read_back;
+    CtrpMetadata meta_out{};
+    TEST_ASSERT(read_ctrp_particles(ctrp_path, read_back, &meta_out), "Failed reading CTRP binary table");
+    TEST_ASSERT(read_back.size() == orig.size() && meta_out.n_events == 4 && meta_out.oversample == 10 &&
+                meta_out.decayed_to_stable && meta_out.qmd_engine && std::fabs(meta_out.elab_amev - 1200.0) < 1.0e-9,
+                "CTRP metadata round-trip mismatch");
+    for (std::size_t i = 0; i < orig.size(); ++i) {
+        TEST_ASSERT(read_back[i].species == orig[i].species &&
+                    read_back[i].event_id == orig[i].event_id &&
+                    std::fabs(read_back[i].px - orig[i].px) < 1.0e-6 &&
+                    std::fabs(read_back[i].x - orig[i].x) < 1.0e-5,
+                    "CTRP particle column round-trip mismatch");
+    }
+
+    // 4. Verify CSV initial-particle loader (`load_initial_particles_file`)
+    const std::string csv_init = tmp_dir + "/init_custom.csv";
+    {
+        std::ofstream cf(csv_init);
+        cf << "event_id,species,x,y,z,px,py,pz\n"
+           << "0,p,-1.0,0.0,-3.0,0.0,0.0,0.45\n"
+           << "0,2112,1.0,0.0,3.0,0.0,0.0,-0.45\n"
+           << "1,4He,0.0,0.5,0.0,0.12,-0.08,0.20\n";
+    }
+    std::vector<HostParticle> csv_p, ctrp_init_p;
+    int csv_nev = 0, ctrp_nev = 0;
+    TEST_ASSERT(load_initial_particles_file(csv_init, csv_p, csv_nev, &err), err.c_str());
+    TEST_ASSERT(csv_p.size() == 3 && csv_nev == 2 && csv_p[0].species == PROTON &&
+                csv_p[1].species == NEUTRON && csv_p[2].species == ALPHA && csv_p[2].event_id == 1,
+                "CSV initial-particle loader mismatch");
+    TEST_ASSERT(load_initial_particles_file(ctrp_path, ctrp_init_p, ctrp_nev, &err), err.c_str());
+    TEST_ASSERT(ctrp_init_p.size() == orig.size() && ctrp_nev == 4 && ctrp_init_p[2].freezeout_tag == 0,
+                "CTRP initial-particle loader mismatch");
+
+    std::filesystem::remove_all(tmp_dir);
+    std::printf("[PASS] test_config_input_and_ctrp_columnar_io (TOML deck, 64B-aligned CTRP %llu B, PDG + CSV/CTRP init)\n",
+                static_cast<unsigned long long>(fbytes));
+}
+
+void test_antisymmetrized_state_and_lorentz_wavepackets() {
+    const GridConfig g_open = make_cube_grid(12, -12.0, 12.0, BoundaryMode::OpenExpanding);
+
+    // 1. Lorentz-contracted pair overlap density ratio vs exact Maruyama RQMD formula
+    {
+        HostParticle p1{}, p2{};
+        p1.species = PROTON; p2.species = NEUTRON;
+        p1.mass = phys::MASS_PROTON; p2.mass = phys::MASS_NEUTRON;
+        p1.z = -0.10; p2.z = +0.10;
+        p1.pz = 0.95; p2.pz = 0.95;
+        p1.E = std::sqrt(p1.mass * p1.mass + p1.pz * p1.pz);
+        p2.E = std::sqrt(p2.mass * p2.mass + p2.pz * p2.pz);
+
+        QmdConfig qc{}; qc.n_events = 1; qc.slot_stride = 16; qc.width_L_fm2 = 1.08;
+        QmdEosParams eos_sph = make_qmd_eos_params(EOSPreset::SkyrmeSoft, false);
+        QmdEosParams eos_lc = eos_sph; eos_lc.lorentz_wavepackets = true;
+        ReactionConfig rc_off{};
+        rc_off.enable_elastic = rc_off.enable_inelastic_2to2 = rc_off.enable_resonance_2to1_and_decays = false;
+
+        QmdEnsemble q_sph(qc, eos_sph, CrossSectionConfig{}, rc_off, g_open);
+        QmdEnsemble q_lc(qc, eos_lc, CrossSectionConfig{}, rc_off, g_open);
+        q_sph.upload_event_lists({{p1, p2}});
+        q_lc.upload_event_lists({{p1, p2}});
+
+        const double bz = (p1.pz + p2.pz) / (p1.E + p2.E);
+        const double gam = 1.0 / std::sqrt(1.0 - bz * bz);
+        const double dz = 0.20, L = 1.08;
+        const double exact_ratio = gam * std::exp(-(gam * gam - 1.0) * (dz * dz) / (4.0 * L));
+
+        double ep_sph = 0.0, ep_lc = 0.0;
+        q_sph.download_all(&ep_sph);
+        q_lc.download_all(&ep_lc);
+        TEST_ASSERT(exact_ratio > 1.35 && std::fabs(ep_lc) > 1.25 * std::fabs(ep_sph),
+                    "Lorentz-contracted QMD wavepacket failed gamma-enhanced overlap density");
+    }
+
+    // 2. Analytical vs central finite-difference verification of Lorentz-contracted forces F = -dH/dr
+    //    and canonical velocities v = +dH/dp across Skyrme + Symmetry + MDI + Pauli potential + Coulomb,
+    //    followed by multi-step GPU relativistic Hamiltonian conservation.
+    double max_grad_err = 0.0, rel_dH_lc = 0.0;
+    {
+        QmdEosParams eos_full = make_qmd_eos_params(EOSPreset::MDSoft, true);
+        eos_full.lorentz_wavepackets = true;
+        eos_full.pauli_potential_enabled = true;
+
+        std::vector<HostParticle> base_p(4);
+        const int sps[4] = {PROTON, PROTON, NEUTRON, NEUTRON};
+        const int spn[4] = {+1, +1, +1, -1};
+        const double crd[4][6] = {
+            {-0.45,  0.20, -0.55,  0.28, -0.14,  0.62},
+            { 0.50, -0.35,  0.40, -0.22,  0.19,  0.48},
+            {-0.30, -0.40,  0.25,  0.15,  0.24, -0.52},
+            { 0.35,  0.50, -0.20, -0.18, -0.25, -0.44}
+        };
+        for (int i = 0; i < 4; ++i) {
+            base_p[i].species = sps[i]; base_p[i].spin = spn[i];
+            base_p[i].mass = get_species_info(sps[i]).pole_mass_gev;
+            base_p[i].x = crd[i][0]; base_p[i].y = crd[i][1]; base_p[i].z = crd[i][2];
+            base_p[i].px = crd[i][3]; base_p[i].py = crd[i][4]; base_p[i].pz = crd[i][5];
+            base_p[i].E = std::sqrt(base_p[i].mass * base_p[i].mass +
+                                    crd[i][3] * crd[i][3] + crd[i][4] * crd[i][4] + crd[i][5] * crd[i][5]);
+        }
+
+        auto eval_host_H = [&](const std::vector<HostParticle>& st, double* f0_out, double* v0_out) {
+            int cnt = 4, act[4] = {1, 1, 1, 1}, sp[4], col[4] = {};
+            std::uint8_t ed[4] = {};
+            std::int8_t sp_arr[4];
+            Real x[4], y[4], z[4], E[4], px[4], py[4], pz[4], m[4], vx[4], vy[4], vz[4], fx[4], fy[4], fz[4], vn[4], vc[4], rt[4];
+            for (int i = 0; i < 4; ++i) {
+                sp[i] = st[i].species; sp_arr[i] = static_cast<std::int8_t>(st[i].spin);
+                x[i] = st[i].x; y[i] = st[i].y; z[i] = st[i].z;
+                px[i] = st[i].px; py[i] = st[i].py; pz[i] = st[i].pz;
+                m[i] = st[i].mass;
+                E[i] = std::sqrt(m[i] * m[i] + px[i] * px[i] + py[i] * py[i] + pz[i] * pz[i]);
+            }
+            QmdEnsembleView vw{1, 4, &cnt, act, x, y, z, E, px, py, pz, m, sp, col, ed, vx, vy, vz, fx, fy, fz, vn, vc, rt, sp_arr};
+            qmd_detail::eval_event_forces_host(vw, 0, Real(1.08), eos_full, g_open);
+            if (f0_out) { f0_out[0] = fx[0]; f0_out[1] = fy[0]; f0_out[2] = fz[0]; }
+            if (v0_out) { v0_out[0] = vx[0]; v0_out[1] = vy[0]; v0_out[2] = vz[0]; }
+            double H = 0.0;
+            for (int i = 0; i < 4; ++i) H += E[i] + vn[i] + vc[i];
+            return H;
+        };
+
+        double f_an[3] = {}, v_an[3] = {};
+        eval_host_H(base_p, f_an, v_an);
+        constexpr double eps = 1.0e-5;
+        for (int a = 0; a < 3; ++a) {
+            auto sp_p = base_p, sp_m = base_p;
+            (&sp_p[0].x)[a] += eps; (&sp_m[0].x)[a] -= eps;
+            const double f_fd = -(eval_host_H(sp_p, nullptr, nullptr) - eval_host_H(sp_m, nullptr, nullptr)) / (2.0 * eps);
+            max_grad_err = std::max(max_grad_err, std::fabs(f_an[a] - f_fd));
+
+            auto pp_p = base_p, pp_m = base_p;
+            (&pp_p[0].px)[a] += eps; (&pp_m[0].px)[a] -= eps;
+            const double v_fd = +(eval_host_H(pp_p, nullptr, nullptr) - eval_host_H(pp_m, nullptr, nullptr)) / (2.0 * eps);
+            max_grad_err = std::max(max_grad_err, std::fabs(v_an[a] - v_fd));
+        }
+        TEST_ASSERT(max_grad_err < 1.0e-7,
+                    "Lorentz-contracted + V_Pauli analytical canonical velocity/force deviated from finite-difference dH");
+
+        // GPU multi-step relativistic collision (40Ca+40Ca @ 1.0 A GeV, pure Vlasov/QMD Hamiltonian flow)
+        QmdConfig qc_lc{};
+        qc_lc.n_events = 2; qc_lc.slot_stride = 128; qc_lc.dt_fm = 0.15; qc_lc.width_L_fm2 = 1.08;
+        ReactionConfig rc_off{};
+        rc_off.enable_elastic = rc_off.enable_inelastic_2to2 = rc_off.enable_resonance_2to1_and_decays = false;
+        QmdEnsemble q_dyn(qc_lc, eos_full, CrossSectionConfig{}, rc_off, g_open);
+        double y_cm = 0.0;
+        q_dyn.init_heavy_ion(40, 20, 1000.0, 2.0, y_cm);
+        double ep0 = 0.0, ep1 = 0.0;
+        const GlobalObservables o0 = q_dyn.compute_observables(ep0);
+        const double H0 = o0.E_tot + ep0;
+        for (int s = 0; s < 50; ++s) q_dyn.step();
+        const GlobalObservables o1 = q_dyn.compute_observables(ep1);
+        const double H1 = o1.E_tot + ep1;
+        rel_dH_lc = std::fabs(H1 - H0) / std::fabs(H0);
+        const double dP_lc = std::sqrt((o1.Px_tot - o0.Px_tot) * (o1.Px_tot - o0.Px_tot) +
+                                       (o1.Py_tot - o0.Py_tot) * (o1.Py_tot - o0.Py_tot) +
+                                       (o1.Pz_tot - o0.Pz_tot) * (o1.Pz_tot - o0.Pz_tot));
+        TEST_ASSERT(rel_dH_lc < 1.5e-4 && dP_lc < 1.0e-3,
+                    "Lorentz-contracted QMD + V_Pauli midpoint integrator failed total Hamiltonian or momentum conservation");
+    }
+
+    // 3. Spin-resolved Slater-determinant Gram projector (idempotence & spin orthogonality)
+    {
+        int cnt = 2, act[2] = {1, 1}, sp[2] = {PROTON, PROTON}, col[2] = {};
+        std::uint8_t ed[2] = {};
+        std::int8_t sp_arr[2] = {+1, +1};
+        Real x[2] = {0, 0}, y[2] = {0, 0}, z[2] = {0, 0}, E[2] = {1, 1}, px[2] = {0.1, 0.1}, py[2] = {0, 0}, pz[2] = {0, 0}, m[2] = {0.938, 0.938};
+        QmdEnsembleView vw{1, 2, &cnt, act, x, y, z, E, px, py, pz, m, sp, col, ed,
+                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, sp_arr};
+        const Real f_same = qmd_detail::eval_wigner_pauli_host_or_dev(
+            vw, 0, 2, -1, -1, PROTON, 0, 0, 0, 0.1, 0, 0, 2.15, g_open, +1, false, true);
+        const Real f_opp = qmd_detail::eval_wigner_pauli_host_or_dev(
+            vw, 0, 2, -1, -1, PROTON, 0, 0, 0, 0.1, 0, 0, 2.15, g_open, -1, false, true);
+        TEST_ASSERT(f_same > Real(0.999) && f_same <= Real(1.0) && f_opp == Real(0),
+                    "Slater-determinant Gram projector failed idempotence or opposite-spin transparency");
+    }
+
+    // 4. Antisymmetrized QMD (Slater+CoMD) & pBUU-grade 6D trilinear BUU in T=5 MeV Fermi-Dirac box
+    const double L_box = std::cbrt(500.0 / 0.16);
+    const GridConfig g_box = make_cube_grid(10, 0.0, L_box, BoundaryMode::PeriodicBox);
+    CrossSectionConfig xs40{};
+    xs40.model = CrossSectionModel::ConstantIsotropic;
+    xs40.sigma_const_mb = 40.0;
+    xs40.angular_mode = AngularMode::Isotropic;
+    ReactionConfig rxn_el{};
+    rxn_el.enable_elastic = true;
+    rxn_el.enable_inelastic_2to2 = rxn_el.enable_resonance_2to1_and_decays = rxn_el.enable_nuclear_clusters = false;
+
+    double f0_as_qmd = 0.0, slater_norm_ratio = 0.0, buu_pbuu_supp = 1.0, buu_f_low = 0.0;
+    {
+        std::vector<std::vector<HostParticle>> evs(16);
+        for (int e = 0; e < 16; ++e) evs[e] = init_fermi_dirac_nucleon_box(250, 250, g_box, 0.005, 1, 3030ULL + e);
+        QmdConfig qc{};
+        qc.n_events = 16; qc.slot_stride = 576; qc.width_L_fm2 = 2.15;
+        qc.dt_fm = 0.50; qc.collision_substeps = 2;
+        qc.pauli_blocking = true; qc.antisymmetrized = true;
+        qc.in_medium_energy_conservation = false; qc.seed = 3040ULL;
+        QmdEnsemble qmd(qc, make_qmd_eos_params(EOSPreset::None, false), xs40, rxn_el, g_box);
+        qmd.upload_event_lists(evs);
+        double ep0 = 0.0, ep1 = 0.0;
+        const GlobalObservables o0 = qmd.compute_observables(ep0);
+        for (int s = 0; s < 30; ++s) qmd.step(); // 15 fm/c
+        const GlobalObservables o1 = qmd.compute_observables(ep1);
+        TEST_ASSERT(std::fabs(o1.E_tot - o0.E_tot) / o0.E_tot < 1.0e-6,
+                    "Antisymmetrized CoMD/Slater QMD violated box energy conservation");
+
+        const auto fin = qmd.download_all();
+        int n_low = 0;
+        for (const auto& hp : fin) {
+            const double p = std::sqrt(hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+            if (p < 0.14) ++n_low;
+        }
+        const double h3 = std::pow(phys::TWO_PI * phys::HBARC, 3.0);
+        const double v_shell = (4.0 / 3.0) * phys::PI * std::pow(0.14, 3.0);
+        f0_as_qmd = (static_cast<double>(n_low) / 16.0) * h3 / (4.0 * g_box.lx() * g_box.ly() * g_box.lz() * v_shell);
+        TEST_ASSERT(f0_as_qmd > 0.70 && f0_as_qmd < 1.18,
+                    "Antisymmetrized QMD failed to prevent classical f(p->0) > 1.2 collapse");
+
+        std::vector<double> p_grid(30), f_as, f_ht;
+        const double dp = 0.02;
+        for (int i = 0; i < 30; ++i) p_grid[i] = (i + 0.5) * dp;
+        qmd.eval_slater_momentum_distribution(p_grid, f_as, f_ht, 4);
+        double n_int = 0.0;
+        for (int i = 0; i < 30; ++i) {
+            n_int += 4.0 * phys::PI * p_grid[i] * p_grid[i] * dp * f_as[i] * (g_box.lx() * g_box.ly() * g_box.lz()) / h3;
+        }
+        slater_norm_ratio = n_int / 125.0; // 125 fermions per (spin, isospin) state
+        TEST_ASSERT(slater_norm_ratio > 0.96 && slater_norm_ratio < 1.04 &&
+                    f_as[0] <= 1.0 && f_as[2] < f_ht[2] && f_as[14] > f_ht[14],
+                    "Quantum Slater-determinant one-body momentum distribution failed trace normalization or Pauli exchange repulsion");
+
+        // Verify Ono-Horiuchi / Feldmeier AMD deconvolved state on periodic 3-torus:
+        // Hartree piles up above 1.35 at p -> 0 while antisymmetrized Bloch Slater projector sits at ~0.94 <= 1 and ~0.50 at p_F!
+        std::vector<std::vector<HostParticle>> amd_evs(4);
+        for (int e = 0; e < 4; ++e) amd_evs[e] = init_amd_slater_nucleon_box(250, 250, g_box, 4.30, 3150ULL + e);
+        QmdConfig qc_amd = qc; qc_amd.n_events = 4; qc_amd.width_L_fm2 = 4.30;
+        QmdEnsemble qmd_amd(qc_amd, make_qmd_eos_params(EOSPreset::None, false), xs40, rxn_el, g_box);
+        qmd_amd.upload_event_lists(amd_evs);
+        std::vector<double> f_tor_as, f_tor_ht;
+        qmd_amd.eval_periodic_torus_slater_distribution(p_grid, f_tor_as, f_tor_ht, 4);
+        TEST_ASSERT(f_tor_ht[0] > 1.20 && f_tor_as[0] > 0.85 && f_tor_as[0] <= 1.0 &&
+                    f_tor_as[0] < f_tor_ht[0] && f_tor_as[12] > 0.30 && f_tor_as[12] < 0.62 &&
+                    f_tor_as[14] > f_tor_ht[14] && f_tor_as[20] < 0.04,
+                    "Periodic-torus AMD Bloch Slater projector failed Fermi-Dirac quantum step reconstruction");
+    }
+    {
+        const int nt_pb = 120;
+        const auto fd_pb = init_fermi_dirac_nucleon_box(250 * nt_pb, 250 * nt_pb, g_box, 0.005, nt_pb, 3090ULL);
+        auto run_pb = [&](bool pauli_on, double& out_flow) {
+            ParticleSystem ps; ps.upload(fd_pb);
+            SpatialGrid sg(g_box);
+            StepperConfig sc{};
+            sc.dt_fm = 0.50; sc.n_test = nt_pb; sc.collision_substeps = 2;
+            sc.pauli_blocking = pauli_on; sc.seed = 3095ULL;
+            TransportStepper stp(sc, xs40, rxn_el);
+            for (int s = 0; s < 16; ++s) stp.step(ps, sg);
+            const auto hv = ps.download();
+            int nl = 0;
+            for (const auto& hp : hv) {
+                if (hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz < 0.14 * 0.14) ++nl;
+            }
+            const double h3 = std::pow(phys::TWO_PI * phys::HBARC, 3.0);
+            out_flow = (static_cast<double>(nl) / nt_pb) * h3 /
+                       (4.0 * g_box.lx() * g_box.ly() * g_box.lz() * (4.0 / 3.0) * phys::PI * std::pow(0.14, 3.0));
+            return stp.read_stats().collisions_elastic;
+        };
+        double dummy = 0.0;
+        const auto c_on = run_pb(true, buu_f_low);
+        const auto c_off = run_pb(false, dummy);
+        buu_pbuu_supp = static_cast<double>(c_on) / std::max(1ULL, c_off);
+        TEST_ASSERT(buu_pbuu_supp < 0.09 && buu_f_low > 0.85 && buu_f_low < 1.08,
+                    "pBUU-grade 6D trilinear Pauli grid failed >91% suppression or flat T=5 MeV Fermi core");
+    }
+
+    std::printf("[PASS] test_antisymmetrized_state_and_lorentz_wavepackets (LC grad_err=%.2e, dH/H=%.2e; AS-QMD f0=%.3f, Tr=%.3f; pBUU supp=%.3f, f0=%.3f)\n",
+                max_grad_err, rel_dH_lc, f0_as_qmd, slater_norm_ratio, buu_pbuu_supp, buu_f_low);
+}
+
+void test_cooper_frye_direct_integration_signed_sampling_and_5d_conservation() {
+    const GridConfig g_hic = make_cube_grid(44, -30.0, 30.0, BoundaryMode::OpenExpanding);
+    QmdConfig qcfg{};
+    qcfg.n_events = 40;
+    qcfg.dt_fm = 0.25;
+    qcfg.collision_substeps = 2;
+    qcfg.pauli_blocking = true;
+    qcfg.antisymmetrized = true;
+    qcfg.in_medium_energy_conservation = true;
+    qcfg.in_medium_cross_sections = true;
+    qcfg.seed = 20261215ULL;
+
+    ReactionConfig rxn{};
+    rxn.enable_nuclear_clusters = false;
+    QmdEosParams qeos = make_qmd_eos_params(EOSPreset::MDSoft, true);
+    qeos.lorentz_wavepackets = true;
+    QmdEnsemble qmd(qcfg, qeos, CrossSectionConfig{}, rxn, g_hic);
+
+    double y_cm = 0.0;
+    qmd.init_heavy_ion(197, 79, 800.0, 5.5, y_cm);
+
+    FreezeoutConfig fc{};
+    fc.mode = ClusterMode::FreezeoutThermal;
+    fc.sampling = FreezeoutSampling::GrandCanonical;
+    fc.cf_mode = CooperFryeMode::DirectIntegration;
+    fc.oversample_factor = 20;
+    fc.n_fr_fm3 = 0.060;
+    fc.min_time_fm = 13.0;
+    CooperFryeHypersurface cf_int(fc, g_hic);
+
+    FreezeoutConfig fc_sgn = fc;
+    fc_sgn.cf_mode = CooperFryeMode::SignedSampling;
+    CooperFryeHypersurface cf_sgn(fc_sgn, g_hic);
+
+    FreezeoutConfig fc_pos = fc;
+    fc_pos.cf_mode = CooperFryeMode::PositiveClamped;
+    CooperFryeHypersurface cf_pos(fc_pos, g_hic);
+
+    FreezeoutConfig fc_out = fc;
+    fc_out.cf_mode = CooperFryeMode::DirectOutwardIntegration;
+    CooperFryeHypersurface cf_out(fc_out, g_hic);
+
+    constexpr int N_STEPS = 104;
+    for (int s = 0; s <= N_STEPS; ++s) {
+        const double t_now = s * qcfg.dt_fm;
+        if ((s % 2 == 0 && t_now >= fc.min_time_fm) || s == N_STEPS) {
+            const HcgfGridSnapshot& snap = qmd.compute_hcgf_snapshot(true, fc.n_fr_fm3);
+            cf_int.push_slice(s, t_now, snap, true);
+            cf_sgn.push_slice(s, t_now, snap, true);
+            cf_pos.push_slice(s, t_now, snap, true);
+            cf_out.push_slice(s, t_now, snap, true);
+            if (s == N_STEPS) {
+                cf_int.finalize_cap(s, t_now, snap);
+                cf_sgn.finalize_cap(s, t_now, snap);
+                cf_pos.finalize_cap(s, t_now, snap);
+                cf_out.finalize_cap(s, t_now, snap);
+            }
+        }
+        if (s < N_STEPS) qmd.step();
+    }
+
+    long long halo_i = 0, halo_s = 0, halo_p = 0, halo_o = 0;
+    CooperFryeConservationReport rep_int{}, rep_sgn{}, rep_pos{}, rep_out{};
+    qmd.build_cooper_frye_final_state(cf_int, halo_i, &rep_int, true);
+    qmd.build_cooper_frye_final_state(cf_sgn, halo_s, &rep_sgn, false);
+    qmd.build_cooper_frye_final_state(cf_pos, halo_p, &rep_pos, false);
+    qmd.build_cooper_frye_final_state(cf_out, halo_o, &rep_out, true);
+
+    // 1. Direct deterministic hypersurface integration (both signed and outward-only) matches HCGF surface B and Q fluxes to machine precision
+    const double rel_b_surf = std::fabs(rep_int.cf_particlized.B - rep_int.hcgf_surface.B) / std::max(1.0, rep_int.hcgf_surface.B);
+    const double rel_q_surf = std::fabs(rep_int.cf_particlized.Q - rep_int.hcgf_surface.Q) / std::max(1.0, rep_int.hcgf_surface.Q);
+    const double rel_b_out  = std::fabs(rep_out.cf_particlized.B - rep_out.hcgf_surface.B) / std::max(1.0, rep_out.hcgf_surface.B);
+    const double rel_q_out  = std::fabs(rep_out.cf_particlized.Q - rep_out.hcgf_surface.Q) / std::max(1.0, rep_out.hcgf_surface.Q);
+    if (!(rel_b_surf < 1.0e-10 && rel_q_surf < 1.0e-10 && rel_b_out < 1.0e-10 && rel_q_out < 1.0e-10)) {
+        std::fprintf(stderr, "Surf flux debug: rel_b=%.3e rel_q=%.3e out_b=%.3e out_q=%.3e\n",
+                     rel_b_surf, rel_q_surf, rel_b_out, rel_q_out);
+    }
+    TEST_ASSERT(rel_b_surf < 1.0e-10 && rel_q_surf < 1.0e-10 &&
+                rel_b_out < 1.0e-10 && rel_q_out < 1.0e-10 && rep_out.neg_flux_baryon_frac == 0.0,
+                "Direct Cooper-Frye hypersurface integration failed exact B or Q flux matching on Sigma");
+
+    // 2. Negative p^mu dSigma_mu < 0 contributions are non-zero and eliminate positive-only (p.dSigma)_+ overproduction
+    TEST_ASSERT(rep_int.neg_flux_baryon_frac > 1.0e-3 && rep_sgn.neg_flux_baryon_frac > 1.0e-3 &&
+                rep_pos.cf_particlized.B > rep_int.cf_particlized.B,
+                "Expected negative Cooper-Frye flux contributions to cancel positive-clamped overproduction");
+    TEST_ASSERT(std::fabs(rep_sgn.cf_particlized.B - rep_int.cf_particlized.B) / std::max(1.0, rep_int.cf_particlized.B) < 0.03 &&
+                std::fabs(rep_sgn.cf_particlized.Q - rep_int.cf_particlized.Q) / std::max(1.0, rep_int.cf_particlized.Q) < 0.035,
+                "Signed Cooper-Frye sampling deviated from direct hypersurface integration in B or Q");
+
+    // 3. Global 5-invariant conservation check (B, Q, E, Px, Py, Pz) from t = 0 initial QMD to asymptotic final state
+    const double rel_B = std::fabs(rep_int.total_asymptotic.B - rep_int.qmd_initial.B) / rep_int.qmd_initial.B;
+    const double rel_Q = std::fabs(rep_int.total_asymptotic.Q - rep_int.qmd_initial.Q) / rep_int.qmd_initial.Q;
+    const double rel_E = std::fabs(rep_int.total_asymptotic.E_gev - rep_int.qmd_initial.E_gev) / rep_int.qmd_initial.E_gev;
+    const double abs_P = std::sqrt(rep_int.total_asymptotic.Px_gev * rep_int.total_asymptotic.Px_gev +
+                                   rep_int.total_asymptotic.Py_gev * rep_int.total_asymptotic.Py_gev +
+                                   rep_int.total_asymptotic.Pz_gev * rep_int.total_asymptotic.Pz_gev);
+    const double rel_P = abs_P / std::max(1.0, rep_int.qmd_initial.E_gev);
+    if (!(rel_B < 0.025 && rel_Q < 0.025 && rel_E < 0.045 && rel_P < 0.030)) {
+        std::fprintf(stderr, "5D Conserv debug: rel_B=%.4f rel_Q=%.4f rel_E=%.4f rel_P=%.4f (|P|=%.3f GeV/c)\n",
+                     rel_B, rel_Q, rel_E, rel_P, abs_P);
+    }
+    TEST_ASSERT(rel_B < 0.025 && rel_Q < 0.025 && rel_E < 0.045 && rel_P < 0.030,
+                "End-to-end QMD -> HCGF -> 4D Cooper-Frye 5-invariant (B, Q, E, P) conservation exceeded tolerance");
+
+    std::printf("[PASS] test_cooper_frye_direct_integration_and_5d_conservation (surf dB=%.2e dQ=%.2e; B=%.2f/%.0f, Q=%.2f/%.0f, E=%.2f/%.2f GeV, |P|/E0=%.2e, neg=%.2f%%)\n",
+                rel_b_surf, rel_q_surf, rep_int.total_asymptotic.B, rep_int.qmd_initial.B,
+                rep_int.total_asymptotic.Q, rep_int.qmd_initial.Q,
+                rep_int.total_asymptotic.E_gev, rep_int.qmd_initial.E_gev,
+                rel_P, 100.0 * rep_int.neg_flux_baryon_frac);
+}
+
+void test_md_stress_energy_tensor_and_eckart_boost() {
+    constexpr int M_EV = 12, N_B = 160;
+    const double pF = phys::HBARC * std::cbrt(1.5 * phys::PI * phys::PI * 0.160);
+    PhiloxRng rng(20261211ULL, 77ULL, 0ULL);
+
+    auto make_box = [&](double y_boost) {
+        const double gam = std::cosh(y_boost), bet = std::tanh(y_boost);
+        GridConfig g = make_cube_grid(4, 0.0, 10.0, BoundaryMode::PeriodicBox);
+        g.zmax = 10.0 / gam;
+        std::vector<std::vector<HostParticle>> evs(M_EV);
+        PhiloxRng rloc = rng;
+        for (int e = 0; e < M_EV; ++e) {
+            evs[e].reserve(N_B);
+            for (int i = 0; i < N_B; ++i) {
+                HostParticle hp{};
+                hp.event_id = e;
+                hp.species = (i < N_B / 2) ? PROTON : NEUTRON;
+                hp.mass = get_species_info(hp.species).pole_mass_gev;
+                hp.spin = (i % 2 == 0) ? +1 : -1;
+                hp.x = 10.0 * rloc.uniform();
+                hp.y = 10.0 * rloc.uniform();
+                hp.z = (10.0 * rloc.uniform()) / gam;
+                double pm = 0.0, cth = 0.0, sth = 0.0, phi = 0.0, pz0 = 0.0, px0 = 0.0, py0 = 0.0, E0 = 0.0;
+                for (;;) {
+                    pm = pF * std::cbrt(rloc.uniform());
+                    cth = 1.0 - 2.0 * rloc.uniform();
+                    sth = std::sqrt(std::max(0.0, 1.0 - cth * cth));
+                    phi = phys::TWO_PI * rloc.uniform();
+                    pz0 = pm * cth;
+                    px0 = pm * sth * std::cos(phi) + 0.25 * pz0;
+                    py0 = pm * sth * std::sin(phi);
+                    E0 = std::sqrt(hp.mass * hp.mass + px0 * px0 + py0 * py0 + pz0 * pz0);
+                    if (std::fabs(bet) < 1.0e-12 || rloc.uniform() * (1.0 + std::fabs(bet)) <= (1.0 + bet * pz0 / E0)) break;
+                }
+                hp.px = px0; hp.py = py0;
+                hp.pz = gam * (pz0 + bet * E0);
+                hp.E  = gam * (E0 + bet * pz0);
+                evs[e].push_back(hp);
+            }
+        }
+        return std::make_pair(g, evs);
+    };
+
+    QmdConfig qcfg{}; qcfg.n_events = M_EV; qcfg.width_L_fm2 = 0.7225; qcfg.cg_smooth_passes = 0;
+    ReactionConfig rxn{}; rxn.enable_elastic = rxn.enable_inelastic_2to2 = rxn.enable_resonance_2to1_and_decays = false;
+    QmdEosParams eos_md = make_qmd_eos_params(EOSPreset::MDSoft, false);
+    eos_md.lorentz_wavepackets = true;
+    QmdEosParams eos_free = make_qmd_eos_params(EOSPreset::None, false);
+
+    auto [g0, ev0] = make_box(0.0);
+    auto [gb, evb] = make_box(0.80);
+    QmdEnsemble q_free(qcfg, eos_free, CrossSectionConfig{}, rxn, g0);  q_free.upload_event_lists(ev0);
+    QmdEnsemble q_freeb(qcfg, eos_free, CrossSectionConfig{}, rxn, gb); q_freeb.upload_event_lists(evb);
+    QmdEnsemble q_md0(qcfg, eos_md, CrossSectionConfig{}, rxn, g0);     q_md0.upload_event_lists(ev0);
+    QmdEnsemble q_mdb(qcfg, eos_md, CrossSectionConfig{}, rxn, gb);     q_mdb.upload_event_lists(evb);
+
+    auto avg_snap = [](const HcgfGridSnapshot& s, int nc) {
+        double nb = 0.0, eps = 0.0, pe = 0.0, pqp = 0.0, pxz = 0.0;
+        for (int c = 0; c < nc; ++c) {
+            nb  += s.fields[20][c]; eps += s.fields[18][c]; pe += s.fields[19][c];
+            pqp += (s.pkin_eckart[0][c] + s.pkin_eckart[3][c] + s.pkin_eckart[5][c]) / 3.0;
+            pxz += s.pkin_eckart[2][c];
+        }
+        return std::array<double, 5>{nb / nc, eps / nc, pe / nc, pqp / nc, pxz / nc};
+    };
+    const auto a_free  = avg_snap(q_free.compute_hcgf_snapshot(true),  g0.num_cells());
+    const auto a_freeb = avg_snap(q_freeb.compute_hcgf_snapshot(true), gb.num_cells());
+    const auto a_md0   = avg_snap(q_md0.compute_hcgf_snapshot(true),   g0.num_cells());
+    const auto a_mdb   = avg_snap(q_mdb.compute_hcgf_snapshot(true),   gb.num_cells());
+
+    const double e_fr0_mev = ((a_free[1]  / a_free[0])  - phys::MASS_NUCLEON_AVG) * 1.0e3;
+    const double e_frb_mev = ((a_freeb[1] / a_freeb[0]) - phys::MASS_NUCLEON_AVG) * 1.0e3;
+    const double e_md0_mev = ((a_md0[1]   / a_md0[0])   - phys::MASS_NUCLEON_AVG) * 1.0e3;
+    const double e_mdb_mev = ((a_mdb[1]   / a_mdb[0])   - phys::MASS_NUCLEON_AVG) * 1.0e3;
+    TEST_ASSERT(std::fabs(e_frb_mev - e_fr0_mev) < 1.0 && std::fabs(a_freeb[4] - a_free[4]) / a_free[4] < 0.08,
+                "4x4 Eckart boost violated exact Lorentz invariance of relativistic kinetic T'00 or PxPz");
+    TEST_ASSERT(a_md0[3] > 1.25 * a_free[3] && a_md0[4] > 1.25 * a_free[4],
+                "Effective-mass group velocity failed to enhance both diagonal P_qp and off-diagonal PxPz");
+    TEST_ASSERT(std::fabs(a_md0[2]) < 0.30 * a_md0[3],
+                "Virial interaction pressure P_int failed to cancel quasiparticle pressure near cold saturation");
+    TEST_ASSERT(std::fabs(e_mdb_mev - e_md0_mev) < 4.0 && a_mdb[4] > 1.25 * a_freeb[4],
+                "4x4 Eckart boost of covariant MD T^munu failed rest-frame Hamiltonian or boosted PxPz covariance");
+    std::printf("[PASS] test_md_stress_energy_tensor_and_eckart_boost (P_qp/P_free=%.3f, PxPz_md/free=%.3f, P_E=%.4f vs P_qp=%.4f GeV/fm^3, e*_0=%.2f vs e*_boost=%.2f MeV)\n",
+                a_md0[3] / a_free[3], a_md0[4] / a_free[4], a_md0[2], a_md0[3], e_md0_mev, e_mdb_mev);
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    const std::string filt = (argc > 1 && argv[1] != nullptr) ? std::string(argv[1]) : std::string{};
+    auto run_if = [&](const char* name, void (*fn)()) {
+        if (filt.empty() || std::string(name).find(filt) != std::string::npos) fn();
+    };
     std::printf("=== Running CUDA Cluster Transport Verification Suite ===\n");
     std::printf("Backend: %s\n", transport::backend_description().c_str());
 
-    test_species_table();
-    test_relativistic_kinematics();
-    test_cross_section_hierarchy();
-    test_breit_wigner_spectral_properties();
-    test_stochastic_boltzmann_rate();
-    test_detailed_balance_2to1_resonances();
-    test_detailed_balance_full_chemical_network();
-    test_dynamic_cluster_nucleosynthesis();
-    test_reactive_expanding_fireball();
-    test_eos_saturation_and_momentum_dependence();
-    test_vlasov_meanfield_conservation_and_spinodal();
-    test_hic_and_hydro_binary_output();
-    test_in_medium_collision_energy_conservation();
-    test_pion_delta_cross_sections_and_detailed_balance();
-    test_hic_pion_and_delta_production();
-    test_hcgf_tmunu_and_landau_frame();
-    test_pure_hadron_and_grid_freezeout_clusters();
-    test_a456_isotopes_and_cascade_decays();
-    test_hcgf_pratt_torrieri_momentum_anisotropy();
-    test_pauli_blocking_and_interacting_hcgf();
-    test_poisson_coulomb_potential_and_energy_conservation();
-    test_grand_canonical_freezeout_sampling();
-    test_freezeout_oversampling_and_backflow_remelt();
-    test_cooper_frye_4d_hypersurface_and_flux();
-    test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye();
-    test_in_medium_md_cross_sections_and_detailed_balance();
+    run_if("test_species_table", test_species_table);
+    run_if("test_relativistic_kinematics", test_relativistic_kinematics);
+    run_if("test_cross_section_hierarchy", test_cross_section_hierarchy);
+    run_if("test_breit_wigner_spectral_properties", test_breit_wigner_spectral_properties);
+    run_if("test_stochastic_boltzmann_rate", test_stochastic_boltzmann_rate);
+    run_if("test_detailed_balance_2to1_resonances", test_detailed_balance_2to1_resonances);
+    run_if("test_detailed_balance_full_chemical_network", test_detailed_balance_full_chemical_network);
+    run_if("test_dynamic_cluster_nucleosynthesis", test_dynamic_cluster_nucleosynthesis);
+    run_if("test_reactive_expanding_fireball", test_reactive_expanding_fireball);
+    run_if("test_eos_saturation_and_momentum_dependence", test_eos_saturation_and_momentum_dependence);
+    run_if("test_vlasov_meanfield_conservation_and_spinodal", test_vlasov_meanfield_conservation_and_spinodal);
+    run_if("test_hic_and_hydro_binary_output", test_hic_and_hydro_binary_output);
+    run_if("test_in_medium_collision_energy_conservation", test_in_medium_collision_energy_conservation);
+    run_if("test_pion_delta_cross_sections_and_detailed_balance", test_pion_delta_cross_sections_and_detailed_balance);
+    run_if("test_hic_pion_and_delta_production", test_hic_pion_and_delta_production);
+    run_if("test_hcgf_tmunu_and_landau_frame", test_hcgf_tmunu_and_landau_frame);
+    run_if("test_pure_hadron_and_grid_freezeout_clusters", test_pure_hadron_and_grid_freezeout_clusters);
+    run_if("test_a456_isotopes_and_cascade_decays", test_a456_isotopes_and_cascade_decays);
+    run_if("test_hcgf_pratt_torrieri_momentum_anisotropy", test_hcgf_pratt_torrieri_momentum_anisotropy);
+    run_if("test_pauli_blocking_and_interacting_hcgf", test_pauli_blocking_and_interacting_hcgf);
+    run_if("test_poisson_coulomb_potential_and_energy_conservation", test_poisson_coulomb_potential_and_energy_conservation);
+    run_if("test_grand_canonical_freezeout_sampling", test_grand_canonical_freezeout_sampling);
+    run_if("test_freezeout_oversampling_and_backflow_remelt", test_freezeout_oversampling_and_backflow_remelt);
+    run_if("test_cooper_frye_4d_hypersurface_and_flux", test_cooper_frye_4d_hypersurface_and_flux);
+    run_if("test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye", test_qmd_ensemble_conservation_wigner_pauli_and_cooper_frye);
+    run_if("test_in_medium_md_cross_sections_and_detailed_balance", test_in_medium_md_cross_sections_and_detailed_balance);
+    run_if("test_huber_aichelin_cross_sections_and_detailed_balance", test_huber_aichelin_cross_sections_and_detailed_balance);
+    run_if("test_tmep_collision_pauli_pion_and_vlasov_slab_benchmarks", test_tmep_collision_pauli_pion_and_vlasov_slab_benchmarks);
+    run_if("test_config_input_and_ctrp_columnar_io", test_config_input_and_ctrp_columnar_io);
+    run_if("test_antisymmetrized_state_and_lorentz_wavepackets", test_antisymmetrized_state_and_lorentz_wavepackets);
+    run_if("test_cooper_frye_direct_integration_signed_sampling_and_5d_conservation", test_cooper_frye_direct_integration_signed_sampling_and_5d_conservation);
+    run_if("test_md_stress_energy_tensor_and_eckart_boost", test_md_stress_energy_tensor_and_eckart_boost);
 
     std::printf("=== ALL TESTS PASSED ===\n");
     return 0;

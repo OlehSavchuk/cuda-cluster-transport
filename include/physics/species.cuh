@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include "backend/cuda_compat.cuh"
 #include "physics/constants.cuh"
 
@@ -152,6 +154,51 @@ inline const char* get_species_name(int id) {
         "6Be(0+)", "6Be*(2+)"
     };
     return (id >= 0 && id < NUM_SPECIES) ? names[id] : "unknown";
+}
+
+// Standard Monte Carlo PDG nuclear/hadron codes (1000ZZAAAI for composite nuclei, I>0 for excited resonances)
+HD_INLINE constexpr std::int32_t get_species_pdg(int id) {
+    if (id < 0 || id >= NUM_SPECIES) return 0;
+    if (id == PROTON) return 2212;
+    if (id == NEUTRON) return 2112;
+    if (id == PION_MINUS) return -211;
+    if (id == PION_ZERO) return 111;
+    if (id == PION_PLUS) return 211;
+    if (id == DELTA_MINUS) return 1114;
+    if (id == DELTA_ZERO) return 2114;
+    if (id == DELTA_PLUS) return 2214;
+    if (id == DELTA_PLUSPLUS) return 2224;
+    const SpeciesInfo sp = get_species_info(id);
+    int iso_lvl = 0;
+    if (sp.is_excited) {
+        int rank = 1;
+        for (int k = 0; k < id; ++k) {
+            const SpeciesInfo sk = get_species_info(k);
+            if (sk.baryon_num == sp.baryon_num && sk.charge == sp.charge && sk.is_excited) ++rank;
+        }
+        iso_lvl = (rank < 9) ? rank : 9;
+    }
+    return 1000000000 + sp.charge * 10000 + sp.baryon_num * 10 + iso_lvl;
+}
+
+inline int parse_species_token(const char* tok) {
+    if (!tok || !*tok) return -1;
+    for (int id = 0; id < NUM_SPECIES; ++id) {
+        if (std::strcmp(tok, get_species_name(id)) == 0) return id;
+    }
+    if (std::strcmp(tok, "alpha") == 0 || std::strcmp(tok, "He4") == 0) return ALPHA;
+    if (std::strcmp(tok, "He3") == 0 || std::strcmp(tok, "helion") == 0) return HELION;
+    if (std::strcmp(tok, "triton") == 0 || std::strcmp(tok, "3H") == 0) return TRITON;
+    if (std::strcmp(tok, "deuteron") == 0 || std::strcmp(tok, "2H") == 0) return DEUTERON;
+    char* endp = nullptr;
+    const long val = std::strtol(tok, &endp, 10);
+    if (endp != tok && *endp == '\0') {
+        if (val >= 0 && val < NUM_SPECIES) return static_cast<int>(val);
+        for (int id = 0; id < NUM_SPECIES; ++id) {
+            if (get_species_pdg(id) == static_cast<std::int32_t>(val)) return id;
+        }
+    }
+    return -1;
 }
 
 }  // namespace transport

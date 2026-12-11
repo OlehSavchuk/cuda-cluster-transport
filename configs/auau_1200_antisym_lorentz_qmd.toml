@@ -1,0 +1,51 @@
+# ==============================================================================
+# FOPI Au + Au @ 1.2 A GeV — Antisymmetrized (Slater + CoMD) & Lorentz-Contracted QMD
+# Run:
+#   ./build/cluster_transport_fp32 configs/auau_1200_antisym_lorentz_qmd.toml
+# Analyze zero-copy CTRP output + streamlines in Polars/Pandas:
+#   python3 python/cluster_transport_io.py runs/auau_1200_antisym_lorentz_qmd
+# ==============================================================================
+
+[run]
+mode      = "qmd"
+transport = "qmd"
+nevents   = 200
+steps     = 180
+dt_fm     = 0.25
+substeps  = 2
+box_fm    = 60.0
+grid         = 48
+qmd_sigma_fm = 0.85              # Gaussian wavepacket spatial RMS width sigma_r [fm] (L = sigma_r^2 = 0.7225 fm^2)
+seed         = 20261210
+
+[system]
+A_nuc       = 197
+Z_nuc       = 79
+elab_amev   = 1200.0
+impact_b_fm = 5.5
+
+[physics]
+eos          = "md-soft"
+coulomb      = true
+pauli        = true
+antisym      = true              # Spin-resolved Slater-determinant Gram blocking + CoMD det(B)-ascending exchange
+lorentz_qmd  = true              # Maruyama RQMD/QMD Lorentz-contracted wavepackets + canonical d(V_LC)/dp_i velocity
+pauli_pot    = false             # Optional repulsive phase-space Pauli exchange potential V_Pauli
+reactions    = "all"
+inel_model   = "huber-aichelin"
+in_medium_ec = "on"
+in_medium_xs = true
+
+[freezeout]
+cluster_mode  = "freezeout"
+fo_surface    = "cooper-frye"
+cf_mode       = "integrate"         # Deterministic signed Cooper-Frye hypersurface integration (or "signed" for signed sampling)
+n_fr_fm3      = 0.080
+fo_oversample = 10
+anisotropy    = true
+decay_final   = true
+
+[output]
+output_dir   = "runs/auau_1200_antisym_lorentz_qmd"
+frames_every = 45
+tmunu_every  = 30

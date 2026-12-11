@@ -14,8 +14,17 @@ struct HostParticle {
     double mass = 0.0;
     int species = PROTON;
     int collided = 0;       // <0: cold nucleus, 0: none, 1..5: reaction/freezeout tag
-    int freezeout_tag = 0;  // 0: active transport, >=1: frozen out (value = oversample factor M)
+    int freezeout_tag = 0;  // 0: active transport, !=0: frozen out (+M or -M signed oversample factor)
+    int event_id = 0;       // 0 .. n_events - 1 ensemble event index
+    int spin = 0;           // Fermion spin projection sign (+1: up, -1: down, 0: auto-balanced)
+    double weight = 0.0;    // !=0: explicit signed statistical/quadrature weight; 0: derive from freezeout_tag
 };
+
+inline double host_particle_weight(const HostParticle& hp) {
+    if (hp.weight != 0.0) return hp.weight;
+    if (hp.freezeout_tag != 0) return 1.0 / static_cast<double>(hp.freezeout_tag);
+    return 1.0;
+}
 
 struct ParticleSoAView {
     int n = 0;

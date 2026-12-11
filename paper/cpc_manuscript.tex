@@ -1,0 +1,533 @@
+\documentclass[preprint,12pt,3p]{elsarticle}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{black!3}
+}
+
+\journal{Computer Physics Communications}
+
+\newcounter{bla}
+\newenvironment{refnummer}{%
+\list{[\arabic{bla}]}%
+{\usecounter{bla}%
+ \setlength{\itemindent}{0pt}%
+ \setlength{\topsep}{0pt}%
+ \setlength{\itemsep}{0pt}%
+ \setlength{\labelsep}{2pt}%
+ \setlength{\listparindent}{0pt}%
+ \settowidth{\labelwidth}{[9]}%
+ \setlength{\leftmargin}{\labelwidth}%
+ \addtolength{\leftmargin}{\labelsep}%
+ \setlength{\rightmargin}{0pt}}}
+ {\endlist}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{\texttt{cuda-cluster-transport}: A GPU-Accelerated Relativistic Quantum Molecular Dynamics Code with Antisymmetrized Fermionic States, Lorentz-Contracted Wavepackets, In-Medium Detailed Balance, and Covariant 24-Field \texttt{HCGF} 4D Cooper--Frye Light-Cluster Particlization}
+
+\author[inst1]{Oleh Savchuk}
+\ead{savchuk@frib.msu.edu}
+\affiliation[inst1]{organization={Facility for Rare Isotope Beams, Michigan State University},
+            city={East Lansing},
+            state={MI},
+            postcode={48824},
+            country={USA}}
+
+\begin{abstract}
+We present \texttt{cuda-cluster-transport}, an open-source, zero-external-dependency single-GPU relativistic Quantum Molecular Dynamics (QMD) framework coupled to Hybrid Coarse-Grained Hydrodynamic Freeze-Out (\texttt{HCGF}) and four-dimensional Cornelius Cooper--Frye light-cluster particlization in CUDA C++17 (with an automatic multi-threaded CPU fallback). The code evolves batched ensembles of $N$-body Gaussian wavepackets ($\sigma_r = 0.85\;\text{fm}$) across a 58-species hadron and continuum light-cluster catalog ($A \le 6$), including 47 finite-width resonances ($\Delta(1232)$, singlet dibaryons $d^*$, 25 excited $A=4$ levels of ${}^4\text{He}^*/{}^4\text{H}^*/{}^4\text{Li}^*$, and 15 unbound $A=5,6$ states) with Blatt--Weisskopf momentum-dependent Breit--Wigner spectral functions, Huber--Aichelin one-boson-exchange (OBE) $NN \leftrightarrow N\Delta(1232)$ cross sections and $\cosh(b(\sqrt{s})\cos\theta)$ angular distributions, optical Glauber composite cross sections, and 62 reversible binary inelastic channels. Self-consistent Skyrme, isospin-symmetry, Hama Lorentzian momentum-dependent (MDI, $m^*(p_F)/m = 0.700$), and Gaussian error-function Coulomb interactions are generalized to Maruyama pair-CM Lorentz-contracted wavepackets with exact canonical momentum-derivative velocities $\Delta\mathbf{v}_i^{\text{LC}} = +\partial V_{\text{LC}}/\partial\mathbf{p}_i$, and coupled to a 32-lane warp-parallel Illinois 1D canonical-energy root solver and an analytical boost-anisotropic Landau-$m^*$ phase-space Jacobian $\mathcal{R}_{\text{jac}}(q_f,\hat{\mathbf{n}})$ enforced via two-stage von Neumann thinning. Fermionic antisymmetrization is realized on device via a spin-resolved $12\times 12$ complex Hermitian Slater-determinant Cholesky subspace projector paired with an 8-warp Constrained Molecular Dynamics (CoMD) $\det B$-ascending two-body elastic exchange pass. To describe light-cluster production from first principles without empirical coalescence radii or ad-hoc Pauli--Mott mass shifts, we derive the covariant baryon stress--energy tensor $T_B^{\mu\nu} = T_{\text{qp}}^{\mu\nu} + T_{\text{int}}^{\mu\nu}$ of a momentum-dependent QMD Hamiltonian, apply an explicit vertex-frame $4\times 4$ Lorentz transformation into the baryon Eckart rest frame (eliminating both Landau-frame heat-flux bias and 16-corner Jensen velocity-variance heating), and extract the exact $n_{B,E}(t,\mathbf{x}) = n_{\text{fr}}$ freeze-out manifold via a 4D Cornelius marching-hypercube solver. Particlization combines non-condensing $A \le 6$ quantum-statistical EoS inversion ($T_{\min} = 3.0\;\text{MeV}$), volume-preserving Pratt--Torrieri shear deformations ($\det\mathbf{\Lambda} = 1$), deterministic outward Gauss--Legendre--Chebyshev quadrature at low beam energies ($E_{\text{lab}} \le 250\,A\;\text{MeV}$) and unbiased signed negative-flux sampling at relativistic energies ($E_{\text{lab}} \ge 400\,A\;\text{MeV}$), global $2\times 2$ surface $(B, Q)$ conservation projection, self-adjoint Cauchy exterior halo closure, and 64-byte-aligned \texttt{CTRP} binary output for zero-copy ingestion into Python Polars and Pandas. Verified against 32 automated GPU unit tests and Transport Model Evaluation Project (TMEP) box/slab benchmarks, and validated across a 40-run FOPI $\text{Au}+\text{Au}$ momentum-dependent EoS campaign ($0.09\text{--}1.50\,A\;\text{GeV}$, comparing \texttt{SM} $K_0 = 215\;\text{MeV}$ and \texttt{HM} $K_0 = 380\;\text{MeV}$), mapping one QMD event per CUDA thread block in on-chip shared memory achieves $238\times\text{--}398\times$ end-to-end speedup over single-core CPU execution. We conclude with a transparent critical audit of every physical and numerical approximation in the framework.
+\end{abstract}
+
+\begin{keyword}
+Relativistic heavy-ion collisions \sep Quantum Molecular Dynamics (QMD) \sep Momentum-dependent stress--energy tensor \sep Coarse-grained hydrodynamics (\texttt{HCGF}) \sep 4D Cooper--Frye cluster particlization \sep Fermionic antisymmetrization \sep In-medium detailed balance \sep GPU / CUDA computing
+\end{keyword}
+
+\end{frontmatter}
+
+{\bf PROGRAM SUMMARY}
+
+\begin{small}
+\noindent
+{\em Program Title:} \texttt{cuda-cluster-transport} \\
+{\em CPC Library link to program files:} (to be assigned by CPC) \\
+{\em Developer's repository link:} \url{https://github.com/OlehSavchuk/cuda-cluster-transport} \\
+{\em Code Ocean capsule:} (to be assigned by CPC) \\
+{\em Licensing provisions:} MIT \\
+{\em Programming language:} CUDA C++17 (with OpenMP-free \texttt{std::thread} CPU fallback) and Python 3 analysis/visualization SDK \\
+{\em External routines/libraries:} None required beyond the standard C++17 library and NVIDIA CUDA Runtime (\texttt{cudart} $\ge 11.4$); optional Python 3 packages (\texttt{numpy}, \texttt{polars} or \texttt{pandas}, \texttt{matplotlib}) for zero-copy \texttt{CTRP} DataFrame ingestion and \texttt{HCGF} Eckart streamline analysis \\
+{\em Supplementary material:} Complete Technical \& Physics Reference Guide (\texttt{docs/TECHNICAL\_AND\_PHYSICS\_GUIDE.md}), declarative TOML input decks (\texttt{configs/}), and 32-test automated GPU verification suite (\texttt{src/tests.cu}) \\
+{\em Nature of problem:} Microscopic simulation of heavy-ion collisions across Fermi and intermediate relativistic energies ($E_{\text{lab}} = 0.05\text{--}2.0\,A\;\text{GeV}$ at FRIB, GSI/SIS18, FAIR-CBM, HIAF-CEE, NICA-MPD, and RHIC-FXT) requires propagating $N$-body quantum wavepackets under self-consistent momentum-dependent nuclear and Coulomb potentials, relativistic Lorentz wavepacket contraction, stochastic two-body collisions with fermionic antisymmetrization, off-shell $\Delta(1232)$ and continuum $A \le 6$ resonances obeying exact in-medium detailed balance, and covariant freeze-out into light nuclei ($p, n, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$). Traditional single-core CPU QMD codes require $8\text{--}14\;\text{hours}$ per $5\times 10^3$ events, bottlenecking multi-dimensional Bayesian equation-of-state (EoS) inference. \\
+{\em Solution method:} Batched-Ensemble GPU QMD + \texttt{HCGF} solver compiling into IEEE-754 double-precision (\texttt{cluster\_transport}) and mixed single-precision (\texttt{cluster\_transport\_fp32}) executables: (1) one 256-thread CUDA block evolves one complete $N$-body QMD event inside $< 48\;\text{KB}$ of on-chip shared memory (\texttt{QMD\_SHMEM\_MAX = 1376}) with $O(N^2)$ Skyrme+MDI+erf-Coulomb forces, Maruyama pair-CM Lorentz contraction and canonical $\partial V_{\text{LC}}/\partial\mathbf{p}_i$ velocity shifts, coprime-stride close-pair scanning, spin-resolved $12\times 12$ complex Hermitian Slater-determinant Cholesky Pauli projection paired with an 8-warp CoMD $\det B$-ascending exchange pass, and 32-lane warp-parallel Illinois 1D canonical-energy root-finding; (2) exact analytical boost-anisotropic Landau-$m^*$ phase-space Jacobians enforced via two-stage von Neumann thinning across $2\to 2$, $2\leftrightarrow 2$, $2\to 1$, and $1\to 2$ topologies; and (3) GPU Cloud-in-Cell coarse-graining of a covariant momentum-dependent 24-field baryon stress--energy tensor (\texttt{HCGF}) boosted via explicit vertex-frame $4\times 4$ Lorentz transformations into the baryon Eckart rest frame, driving an exact 4D Cornelius marching-hypercube Cooper--Frye cluster solver with non-condensing $A \le 6$ quantum-statistical EoS inversion ($T_{\min} = 3.0\;\text{MeV}$), volume-preserving Pratt--Torrieri shear deformations, deterministic outward Gauss--Legendre--Chebyshev quadrature at low energies and signed negative-flux sampling at relativistic energies, 5-invariant ($B, Q, E, \mathbf{P}$) conservation audits, and 64-byte-aligned \texttt{CTRP} binary output. \\
+{\em Additional comments including restrictions and unusual features:} Stateless counter-based Philox-4x32-10 PRNG guarantees thread-schedule-independent reproducibility. Events exceeding 1,376 active wavepackets automatically fall back to global-memory device execution. The statistical freeze-out catalog is truncated at $A_{\max} = 6$ (no $Z > 3$ heavy fragments), and coarse-grained 4D Gauss closure without spatial smoothing requires $M_{\text{ev}}\Delta V n_{\text{fr}} \gg 1$ ($M_{\text{ev}} \gtrsim 500\text{--}1{,}000$ at $n_{\text{fr}} = 0.02\;\text{fm}^{-3}$).
+\end{small}
+
+%% ============================================================================
+\section{Introduction and Architectural Design Rationale}
+\label{sec:intro}
+
+Heavy-ion collisions at Fermi and intermediate relativistic beam energies ($E_{\text{lab}} \simeq 0.05\text{--}2.0\,A\;\text{GeV}$) compress nuclear matter to baryon densities $\rho_B \simeq (1\text{--}3)\,\rho_0$ ($\rho_0 = 0.160\;\text{fm}^{-3}$) and isospin asymmetries $\delta = (\rho_n - \rho_p)/\rho_B$ up to $0.25$, providing controlled terrestrial constraints on the symmetric nuclear equation of state (EoS), the high-density symmetry energy, and the momentum dependence of the nucleon optical potential \cite{Aichelin1991,Hartnack1998,Danielewicz2000,Reisdorf2012FOPI,Wolter2022TMEP}. Across this energy domain---investigated experimentally by FOPI \cite{Reisdorf2010FOPI,Reisdorf2012FOPI} and HADES at GSI, S$\pi$RIT at RIKEN, FRIB, STAR Fixed-Target (FXT) at RHIC, and upcoming FAIR-CBM, NICA-MPD, and HIAF-CEE experiments---a large fraction of the participant and spectator baryon charge emerges bound inside light nuclear clusters ($d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$). Their multiplicities, directed flow ($v_1$), and elliptic squeeze-out ($v_2$) exhibit strong mass-number scaling and heightened sensitivity to the nuclear incompressibility $K_0$ and Landau effective mass $m^*(p_F)/m_N$ \cite{Danielewicz1991,Ono2019cluster,Aichelin2020}.
+
+\begin{table}[t!]
+    \centering
+    \caption{Summary of foundational physics and software engineering design choices in \texttt{cuda-cluster-transport} and why conventional alternatives were rejected.}
+    \label{tab:design_choices}
+    \footnotesize
+    \begin{tabular}{p{0.21\textwidth}p{0.37\textwidth}p{0.36\textwidth}}
+        \toprule
+        Subsystem & Design Choice in \texttt{cuda-cluster-transport} & Rationale \& Rejected Alternative \\
+        \midrule
+        GPU Parallelism & 1 CUDA block (256 threads, $<48\;\text{KB}$ shared memory) evolves 1 complete QMD event across $M_{\text{ev}} = 10^3\text{--}10^4$ simultaneous events & Splitting one $N \approx 400$ event across blocks starves GPU SMs and requires global inter-block barriers twice per substep. \\
+        Wavepacket Scales & Compact $\sigma_r = 0.85\;\text{fm}$ ($L = 0.7225\;\text{fm}^2$) for interactions; $L_P = \max(2.15\;\text{fm}^2, L)$ for Fermi projection; deconvolved $R_{\text{ws}}(L)$ & Matches empirical proton radius ($0.84\;\text{fm}$) and sharpens shock gradients while keeping $\sigma_{p,P} = 67\;\text{MeV}/c \ll p_F$ to resolve the Fermi surface. \\
+        Cluster Freeze-Out & 24-field \texttt{HCGF} + 4D Cornelius Cooper--Frye with 47 continuum resonances ($A \le 6$), vacuum pole masses, $T_{\min}=3\;\text{MeV}$, no $\alpha$ BEC & MST/Wigner coalescence requires species-tuned $(R_0, P_0)$ and misses $>50\%$ $\alpha$ feed-down from ${}^4\text{He}^*/{}^5\text{He}/{}^5\text{Li}$; ad-hoc Pauli mass shifts add arbitrary parameters. \\
+        Momentum-Dep.\ $T_B^{\mu\nu}$ & Effective-mass group velocity $\mathbf{v}_{g,i} = \partial H/\partial\mathbf{p}_i$ in $J_B^\mu, J_Q^\mu, T_{\text{qp}}^{\mu\nu}$ + virial $T_{\text{int}}^{\mu\nu}$ + vertex $4\times 4$ Eckart boost & Bare $\mathbf{p}_i/E_i$ violates $\partial_\mu J_B^\mu = 0$ and loses $m_N/m^*$ shear; Landau eigenvalue formulas fail in the Eckart frame ($T'^{0k}_E \neq 0$); patch-averaged lab boosts suffer Jensen heating. \\
+        Surface Evaluation & Low energy ($\le 250\,A\;\text{MeV}$): deterministic outward \texttt{GL6$\times$Cheb8} quadrature; high energy ($\ge 400\,A\;\text{MeV}$): $15\times$ signed sampling & Eliminates negative re-entering weights and Monte Carlo cancellation variance on slow low-$T_{\text{fr}}$ surfaces while preserving exact $2\times 2$ $(B_{\text{surf}}, Q_{\text{surf}})$ conservation. \\
+        PRNG \& I/O & Stateless counter-based Philox-4x32-10 PRNG; 64-byte-aligned \texttt{CTRP} v1 SoA binary tables & Eliminates $48\;\text{B/thread}$ stateful RNG footprint, guarantees warp-order invariance, and enables zero-copy Polars/Pandas memory mapping. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Quantum Molecular Dynamics (QMD) \cite{Aichelin1991,Hartnack1998,Bass1998,Aichelin2020} provides a microscopic $N$-body description of heavy-ion collisions by propagating localized Gaussian wavepackets under two- and three-body effective interactions and stochastic binary scatterings. Turning multi-species cluster and pion data into quantitative EoS constraints, however, exposes five coupled theoretical and computational challenges summarized in Table~\ref{tab:design_choices}:
+\begin{enumerate}
+    \item \textbf{Thermodynamically consistent light-cluster particlization without empirical coalescence cutoffs or arbitrary mass shifts:} Minimum-spanning-tree (MST) fragment finders and Wigner coalescence rely on species-dependent coordinate/momentum radii, violate local energy--momentum conservation, and neglect quantum-statistical degeneracies and continuum feed-down from unstable $A = 4, 5, 6$ nuclear levels (such as the 25 excited levels of ${}^4\text{He}^*/{}^4\text{H}^*/{}^4\text{Li}^*$ \cite{Tilley1992}, which supply over half of asymptotic $\alpha$ yields at $T \simeq 10\text{--}25\;\text{MeV}$ \cite{Ono2019cluster}). Coupling batched QMD ensembles to a 24-field Hybrid Coarse-Grained Hydrodynamic Freeze-Out (\texttt{HCGF}) tensor and an exact 4D Cornelius Cooper--Frye solver \cite{Cooper1974,Huovinen2012Cornelius,Pratt2010} populates all ground and continuum $A \le 6$ states from a single physical freeze-out density $n_{\text{fr}} = \rho_0/8 = 0.020\;\text{fm}^{-3}$ using pure empirical vacuum masses, exact Fermi--Dirac nucleon statistics, and non-condensing composite-boson statistics.
+    \item \textbf{Covariant stress--energy tensor and rest-frame projection for momentum-dependent interactions:} In a momentum-dependent potential $V_{\text{int}}(\{\mathbf{r}_i,\mathbf{p}_i\})$ \cite{Hama1990}, wavepackets propagate at the canonical effective-mass group velocity $\mathbf{v}_{g,i} = \partial H_{\text{QMD}}/\partial\mathbf{p}_i = \mathbf{p}_i/E_i + \partial V_{\text{int}}/\partial\mathbf{p}_i \neq \mathbf{p}_i/E_i$. Both current continuity $\partial_\mu J_B^\mu = 0$ and the kinetic + momentum-dependent shear stress $P_{\text{qp}}^{*kl}$ require depositing $\mathbf{v}_{g,i}$ for every baryon alongside a self-consistent virial interaction pressure $P_{\text{int}}^*$ obeying $P_E(\rho_0, T=0) = 0$. Furthermore, because the baryon Eckart rest frame ($\mathbf{v}_E = \mathbf{J}_B/J_B^0$) carries non-zero energy-momentum flux $T'^{0k}_B \neq 0$ whenever $m^* \neq m_N$, Landau-frame eigenvalue shortcuts are invalid: $T_B^{\mu\nu}$ must be transformed via an explicit $4\times 4$ Lorentz boost $\Lambda^\alpha{}_\mu(-\mathbf{v}_E)$ at every 4D grid vertex prior to hypercube interpolation so velocity-gradient variance across 16 hypercube corners does not inject artificial Jensen heating or spurious shear.
+    \item \textbf{Exact Liouville detailed balance in momentum-dependent media:} Conserving canonical energy $\Omega$ across binary collisions in an MDI medium modifies the two-body final-state phase-space measure by a boost- and angle-dependent Jacobian $\mathcal{R}_{\text{jac}}(q_f, \hat{\mathbf{n}})$ scaling as $(m^*/m_N)^2$ in the pair rest frame. Neglecting this Jacobian or evaluating forward and reverse channels at mismatched invariant energies breaks detailed balance and distorts $NN \leftrightarrow N\Delta \leftrightarrow N\pi$ chemical equilibrium \cite{Ono2019TMEP}.
+    \item \textbf{Fermionic antisymmetrization and relativistic wavepacket Lorentz contraction:} Incoherent Wigner overlap sums in classical QMD permit $f_W > 1$ and classical low-momentum pile-up \cite{Feldmeier1990FMD,Ono1992AMD,Papa2001CoMD,Zhang2018TMEP}, while spherical Gaussians underestimate longitudinal shock compression at relativistic $\gamma_{\text{cm}}$ unless generalized to Maruyama pair-CM Lorentz-contracted wavepackets with their exact canonical momentum-derivative velocities $\Delta\mathbf{v}_i^{\text{LC}} = +\partial V_{\text{LC}}/\partial\mathbf{p}_i$ \cite{Maruyama1996RQMD}.
+    \item \textbf{Order-of-magnitude single-GPU throughput:} Evaluating $O(N^2)$ MDI forces, $12\times 12$ complex Cholesky Slater projectors, and in-medium root-finding across $5\times 10^3$ $\text{Au}+\text{Au}$ collisions requires $8\text{--}14\;\text{hours}$ on one CPU core, motivating an on-chip shared-memory CUDA architecture completing $5\times 10^3$ events in $\sim 2\;\text{minutes}$ on a single consumer GPU.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:physics} details the 58-species hadron/cluster catalog, Breit--Wigner spectral functions, and Huber--Aichelin OBE reaction network. Section~\ref{sec:qmd_hamiltonian} presents the QMD Hamiltonian, wavepacket scale separation, `SM`/`HM` MDI saturation calibration, Maruyama Lorentz contraction, Slater+CoMD fermionic antisymmetrization, and analytical in-medium detailed-balance Jacobians. Section~\ref{sec:hcgf_cf} derives the covariant momentum-dependent stress--energy tensor, vertex-frame $4\times 4$ Eckart boost, 4D Cornelius marching-hypercube solver, Pratt--Torrieri Jacobi cluster shear proof, low-energy outward quadrature versus relativistic signed sampling, and self-adjoint Cauchy halo conservation closure. Section~\ref{sec:gpu} describes the shared-memory CUDA architecture, and Section~\ref{sec:io} specifies the TOML configuration system and 64-byte-aligned \texttt{CTRP} zero-copy binary format. Sections~\ref{sec:tmep} and~\ref{sec:fopi} report the 32-test verification suite, TMEP QMD box/slab benchmarks, and the 40-run FOPI $\text{Au}+\text{Au}$ ($0.09\text{--}1.50\,A\;\text{GeV}$) \texttt{SM} versus \texttt{HM} validation campaign. Section~\ref{sec:limitations} provides an honest critical evaluation of all model approximations and regime limits, followed by installation and test-run instructions in Section~\ref{sec:usage}.
+
+%% ============================================================================
+\section{Microscopic Hadron and Continuum Light-Cluster Reaction Network}
+\label{sec:physics}
+
+\subsection{58-Species Hadron and Continuum Cluster Catalog}
+\label{subsec:catalog}
+
+\begin{table}[t!]
+    \centering
+    \caption{Summary of the 58-species hadron and light-cluster catalog ($A \le 6$) stored in device \texttt{\_\_constant\_\_} memory (\texttt{include/physics/species.cuh}). All 47 unstable species carry unit-normalized Blatt--Weisskopf Breit--Wigner spectral functions $A_R(m)$ and 1--3 explicit two-body decay branches.}
+    \label{tab:species}
+    \footnotesize
+    \begin{tabular}{llcccl}
+        \toprule
+        Category & Species / Multiplet & Count & $B$ ($A$) & $2J+1$ & Representative Decay Channels / PDG Codes \\
+        \midrule
+        Nucleons & $p, n$ ($1/2^+$) & 2 & 1 & 2 & Stable (\texttt{2212}, \texttt{2112}) \\
+        Pions & $\pi^-, \pi^0, \pi^+$ ($0^-$) & 3 & 0 & 1 & Stable in strong transport (\texttt{-211}, \texttt{111}, \texttt{211}) \\
+        $\Delta(1232)$ & $\Delta^-, \Delta^0, \Delta^+, \Delta^{++}$ ($3/2^+$) & 4 & 1 & 4 & $N\pi$ ($L=1$, $m_0=1.232\;\text{GeV}$, $\Gamma_0=118\;\text{MeV}$) \\
+        Ground nuclei & $d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$ & 6 & 2--6 & 1--3 & Stable (\texttt{1000010020}--\texttt{1000030060}) \\
+        Singlet $A=2$ & $nn^*, d^*, pp^*$ ($0^+$) & 3 & 2 & 1 & $nn, pn, pp$ ($L=0$ virtual/threshold singlet) \\
+        Excited ${}^4\text{He}^*$ & $20.21\;(0^+)$--$29.89\;(2^+)\;\text{MeV}$ \cite{Tilley1992} & 17 & 4 & 1--5 & $p+t$, $n+{}^3\text{He}$, $d+d$ ($L \in \{0,1,2\}$) \\
+        Isobars ${}^4\text{H}^*, {}^4\text{Li}^*$ & $2^-, 1^-_0, 0^-, 1^-_1$ quartets & 8 & 4 & 1--5 & $n+t$ (${}^4\text{H}^*$) and $p+{}^3\text{He}$ (${}^4\text{Li}^*$), $L=1$ \\
+        Unbound $A=5$ & ${}^5\text{H}, {}^5\text{He}(3/2^-,1/2^-,16.8), {}^5\text{Li}(\dots)$ & 7 & 5 & 2--4 & ${}^4\text{He}+n/p$, $t+d$, ${}^3\text{He}+d$, $t+nn^*$ \\
+        Excited $A=6$ & ${}^6\text{H}, {}^6\text{He}^*(2^+), {}^6\text{Li}^*(3^+\dots), {}^6\text{Be}$ & 8 & 6 & 1--7 & ${}^4\text{He}+d$, ${}^5\text{He}+p/n$, ${}^5\text{Li}+p$, $\alpha+pp^*$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+As summarized in Table~\ref{tab:species}, \texttt{include/physics/species.cuh} defines 11 stable ground species ($p, n, \pi^\mp, \pi^0, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$) and 47 unstable hadronic and continuum nuclear levels up to $A = 6$, each mapped to standard PDG Monte Carlo nuclear identifiers ($1000000000 + 10000\,Z + 10\,A + I_{\text{exc}}$). Every unstable species $R$ decays through $1\text{--}3$ two-body branches $R \to d_1 + d_2$ with orbital angular momentum $L_b \in \{0,1,2\}$ and pole branching ratio $\text{BR}_b$ (\texttt{include/physics/resonances.cuh}). Its mass-dependent partial width and unit-normalized relativistic Breit--Wigner spectral function are
+\begin{align}
+    \Gamma_{R,b}(m) &= \Gamma_0\,\text{BR}_b\,\frac{q_b(m)}{q_b(m_0)}\,\frac{m_0}{m}\,\frac{B_{L_b}^2\!\bigl(q_b(m)/\Lambda_{\text{BW}}\bigr)}{B_{L_b}^2\!\bigl(q_b(m_0)/\Lambda_{\text{BW}}\bigr)}, \qquad \Lambda_{\text{BW}} = 0.20\;\text{GeV}, \label{eq:partial_width} \\
+    A_R(m) &= \frac{1}{\mathcal{N}_R}\,\frac{2}{\pi}\,\frac{m^2\,\Gamma_{R,\text{tot}}(m)}{\bigl(m^2 - m_0^2\bigr)^2 + m^2\,\Gamma_{R,\text{tot}}^2(m)}, \qquad m \in [m_{\min}, m_{\max}], \label{eq:spectral}
+\end{align}
+where $q_b(m)$ is the two-body CM breakup momentum, $B_0^2(x) = 1$, $B_1^2(x) = x^2/(1+x^2)$, and $B_2^2(x) = x^4/(9+3x^2+x^4)$ are squared Blatt--Weisskopf centrifugal barrier penetrabilities, $m_{\min} = \min_b(m_{d_1} + m_{d_2})$, $m_{\max} = m_0 + \max(10\Gamma_0, 0.120\;\text{GeV})$, and $\mathcal{N}_R$ is pre-tabulated over 2,048 midpoint nodes at startup so $\int_{m_{\min}}^{m_{\max}} A_R(m)\,dm = 1$ to $< 5\times 10^{-3}$ across all 47 resonances.
+
+\subsection{Threshold-Safe Kinematics, Optical Glauber Screening, and Huber--Aichelin OBE Cross Sections}
+\label{subsec:xs}
+
+In single-precision (\texttt{FP32}) GPU kernels, evaluating $(p_1\cdot p_2)^2 - m_1^2 m_2^2$ directly loses up to 7 significant digits near threshold ($v_{\text{rel}} \to 0$). We eliminate catastrophic cancellation analytically via Lagrange's vector identity (\texttt{include/physics/kinematics.cuh}):
+\begin{equation}
+    Q^2 = |E_2\mathbf{p}_1 - E_1\mathbf{p}_2|^2 - |\mathbf{p}_1 \times \mathbf{p}_2|^2 \equiv (p_1 \cdot p_2)^2 - m_1^2 m_2^2 \ge 0, \qquad p_{\text{cm}} = \frac{Q}{\sqrt{s}}, \qquad v_{\text{M\o ller}} = \frac{Q}{E_1 E_2}. \label{eq:lagrange_kin}
+\end{equation}
+Elementary $NN$ elastic cross sections $\sigma_{pp,nn}^{\text{el}}(\gamma_{\text{rel}})$ and $\sigma_{pn}^{\text{el}}(\gamma_{\text{rel}})$ (\texttt{include/physics/cross\_sections.cuh}) bridge low-energy S-wave effective-range theory ($k_{\text{cm}} < 0.25\;\text{fm}^{-1}$), intermediate Kikuchi--Kawai fits, and relativistic Cugnon/PDG plateaus. Composite hadron--cluster and cluster--cluster elastic cross sections incorporate geometric shadowing via optical Glauber eikonal screening,
+\begin{equation}
+    \sigma_{12}^{\text{el}}(\gamma_{\text{rel}}) = \mathcal{A}_{12}\ln\!\left(1 + \frac{\Sigma_{12}(\gamma_{\text{rel}})}{\mathcal{A}_{12}}\right), \qquad \mathcal{A}_{12} = \frac{2\pi}{3}\bigl(R_{\text{rms},1}^2 + R_{\text{rms},2}^2\bigr),
+\end{equation}
+where $\Sigma_{12} = (Z_1 Z_2 + N_1 N_2)\sigma_{pp} + (Z_1 N_2 + N_1 Z_2)\sigma_{pn}$. Elastic CM scattering angles follow $d\sigma/dt \propto \exp(B(s) t)$ with threshold-suppressed diffractive slope
+\begin{equation}
+    B(s) = \frac{6.0\,\bigl[3.65(\sqrt{s} - 1.8766)\bigr]^6}{1 + \bigl[3.65(\sqrt{s} - 1.8766)\bigr]^6} + \mathbb{I}_{A_1>1 \lor A_2>1}\,\frac{R_1^2 + R_2^2}{3(\hbar c)^2}\;\;(\text{GeV}/c)^{-2}.
+\end{equation}
+
+Pion production proceeds through $I=1$ $\Delta(1232)$ excitation ($NN \leftrightarrow N\Delta$, channels \texttt{46..51} in \texttt{include/physics/inelastic\_channels.cuh}) with isospin Clebsch--Gordan weights $c_{\text{CG}} = 3/4$ for $pp \to n\Delta^{++}$ and $nn \to p\Delta^-$, and $c_{\text{CG}} = 1/4$ for $pp \to p\Delta^+$, $pn \to p\Delta^0$, $pn \to n\Delta^+$, and $nn \to n\Delta^0$. By default (\texttt{--inel-model huber-aichelin}), we employ the One-Boson-Exchange (OBE) parameterization of Huber and Aichelin \cite{Huber1994}:
+\begin{equation}
+    \sigma_{\text{ch}}^{\text{HA}}(\sqrt{s}) = \frac{4}{3}\,c_{\text{CG}}(\text{ch})\,\frac{27.0\,x^2}{0.0135 + x^2 + 0.55\,x^{3.5}}\,\frac{x}{\sqrt{x^2 + \epsilon_0^2}}\;\text{mb}, \qquad x = \sqrt{s} - m_{\text{th}} > 0, \label{eq:ha_xs}
+\end{equation}
+where $m_{\text{th}} = m_{N_3} + m_{\Delta,\min}$ and $\epsilon_0 = 0.024\;\text{GeV}$ enforces the P-wave spectral threshold behavior $\mathcal{I}_{N\Delta}(\sqrt{s}) \propto x^3$ as $x \to 0^+$ while matching the $21.8\;\text{mb}$ $pp \to n\Delta^{++}$ VerWest--Arndt peak \cite{VerWest1982,Huber1994} near $\sqrt{s} \approx 2.33\;\text{GeV}$ and the OBE meson form-factor falloff at $\sqrt{s} > 2.6\;\text{GeV}$ (inset of Fig.~\ref{fig:tmep}a). Outgoing CM angles $\theta$ are inverted analytically via $\cos\theta = b^{-1}\operatorname{arsinh}[(2u-1)\sinh b]$ from the forward--backward symmetrized OBE distribution
+\begin{equation}
+    P_{\text{HA}}(\cos\theta;\sqrt{s}) = \frac{b(\sqrt{s})}{2\sinh b(\sqrt{s})}\,\cosh\!\bigl(b(\sqrt{s})\cos\theta\bigr), \qquad b(\sqrt{s}) = \frac{9.2\,(\sqrt{s} - 2.135)_+^{1.15}}{0.30 + (\sqrt{s} - 2.135)_+^{0.85}}. \label{eq:ha_ang}
+\end{equation}
+For standardized TMEP pion-box comparisons \cite{Ono2019TMEP}, \texttt{--inel-model tmep-ono} provides $\sigma_{\text{ch}}^{\text{TMEP}}(\sqrt{s}) = c_{\text{CG}}(\text{ch})\,20 x^2 / (0.015 + x^2)\;\text{mb}$ with isotropic CM angles.
+
+All 62 reversible binary inelastic channels share a single channel-symmetric rate kernel,
+\begin{equation}
+    v_{\text{M\o ller}}\,\sigma_{12 \to 34}(\sqrt{s}) = \frac{g_3 g_4}{S_{34}}\,\frac{p_{\text{out,eff}}(\sqrt{s})\,\sigma_{\text{sym}}(\text{ch}, \sqrt{s})}{\sqrt{s}\,E_1 E_2}, \label{eq:inel_sym}
+\end{equation}
+with $p_{\text{out,eff}}(\sqrt{s}) = \mathcal{I}_R(\sqrt{s}) = \int dm\, A_R(m)\,p_{\text{cm}}(\sqrt{s}, m_{\text{spec}}, m)$ for resonance exits (tabulated in a 96-point device LUT) and $p_{\text{out,eff}}(\sqrt{s}) = p_{\text{cm}}(\sqrt{s}, m_3, m_4)$ for ground-state exits. Defining $\sigma_{\text{sym}}^{\text{HA}}(\text{ch}, \sqrt{s}) = s\,p_{NN}(\sqrt{s})\,\sigma_{\text{ch}}^{\text{HA}}(\sqrt{s}) / [8\,\mathcal{I}_{N\Delta}(\sqrt{s})]$ reproduces $\sigma_{\text{ch}}^{\text{HA}}(\sqrt{s})$ identically in $NN \to N\Delta$ while automatically generating the exact off-shell Wolf / Danielewicz--Bertsch absorption cross section \cite{Danielewicz1991,Ono2019TMEP} for $N\Delta(m_\Delta) \to NN$:
+\begin{equation}
+    \sigma_{N_3 \Delta_4(m_\Delta) \to N_1 N_2}(\sqrt{s}, m_\Delta) = \frac{1}{2\,S_{12}}\,\frac{p_{NN}^2(\sqrt{s})}{p_{N\Delta}(\sqrt{s}, m_\Delta)\,\mathcal{I}_{N\Delta}(\sqrt{s})}\,\sigma_{N_1 N_2 \to N_3 \Delta_4}^{\text{HA}}(\sqrt{s}). \label{eq:wolf_db}
+\end{equation}
+Direct $2 \leftrightarrow 1$ resonance formation ($N\pi \leftrightarrow \Delta$, $NN \leftrightarrow d^*$, $pt/n{}^3\text{He}/dd \leftrightarrow {}^4\text{He}^*$, $\alpha N \leftrightarrow {}^5\text{He}/{}^5\text{Li}$, $\alpha d \leftrightarrow {}^6\text{Li}^*$) uses $v_{\text{M\o ller}}\sigma_{ab\to R} = (m_R / E_a E_b) S_{ab}(g_R / g_a g_b) 2\pi^2(\hbar c)^2 A_R(m_R)\Gamma_{R\to ab}(m_R)/q_{ab}(m_R)$, paired with exact exponential survival decay $P_{\text{dec}}(\Delta t_{\text{sub}}) = 1 - \exp[-(\Gamma_{R,\text{tot}}(m_R)/\hbar c)(m_R/E_R)\Delta t_{\text{sub}}]$.
+
+%% ============================================================================
+\section{Relativistic Momentum-Dependent QMD Hamiltonian, Lorentz Wavepackets, Fermionic Antisymmetrization, and In-Medium Detailed Balance}
+\label{sec:qmd_hamiltonian}
+
+\subsection{Wavepacket Scale Separation and Self-Consistent \texttt{SM} / \texttt{HM} MDI Calibration}
+\label{subsec:meanfield}
+
+\begin{table}[t!]
+    \centering
+    \caption{Self-consistently calibrated QMD nuclear Equation of State (EoS) presets (\texttt{make\_qmd\_eos\_params} in \texttt{include/sim/qmd\_ensemble.cuh}) at saturation density $\rho_0 = 0.160\;\text{fm}^{-3}$, binding energy $E/A(\rho_0) - m_N = -16.00\;\text{MeV}$, pressure $P(\rho_0) = 0$, Hama Lorentzian range $\Lambda_{\text{md}} = 0.550\;\text{GeV}/c$, and symmetry potential $S_{\text{pot}} = 18.5\;\text{MeV}$.}
+    \label{tab:eos}
+    \small
+    \begin{tabular}{llcccccc}
+        \toprule
+        CLI / TOML Preset & Enum Name & $K_0$ [MeV] & $m^*(p_F)/m_N$ & $A_{\text{sk}}$ [MeV] & $B_{\text{sk}}$ [MeV] & $\sigma$ & $C_{\text{md}}$ [MeV] \\
+        \midrule
+        \texttt{md-soft} (\texttt{SM})      & \texttt{MDSoft}      & 215.0 & 0.700 & $-130.74$ & $+191.10$ & $1.1829$ & $-150.0$ \\
+        \texttt{md-stiff} (\texttt{HM})     & \texttt{MDStiff}     & 380.0 & 0.700 & $+20.23$  & $+40.13$  & $2.3279$ & $-150.0$ \\
+        \texttt{skyrme-soft}                & \texttt{SkyrmeSoft}  & 200.0 & 1.000 & $-365.66$ & $+313.54$ & $1.1617$ & $0.0$ \\
+        \texttt{skyrme-stiff}               & \texttt{SkyrmeStiff} & 380.0 & 1.000 & $-121.83$ & $+69.71$  & $2.0143$ & $0.0$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+In QMD \cite{Aichelin1991,Hartnack1998}, each baryon $i$ is represented by a coherent Gaussian wavepacket of single-axis spatial RMS width $\sigma_r = \sqrt{L}$ ($L = \sigma_r^2$),
+\begin{equation}
+    \langle\mathbf{x}|\varphi_i\rangle = \frac{1}{(2\pi L)^{3/4}}\exp\!\left[-\frac{(\mathbf{x} - \mathbf{r}_i)^2}{4L} + \frac{i}{\hbar}\mathbf{p}_i\cdot\mathbf{x}\right], \qquad \rho_{ij} = \int d^3x\,|\varphi_i(\mathbf{x})|^2|\varphi_j(\mathbf{x})|^2 = \frac{1}{(4\pi L)^{3/2}}\exp\!\left[-\frac{(\mathbf{r}_i - \mathbf{r}_j)^2}{4L}\right]. \label{eq:wp}
+\end{equation}
+Two deliberate scale choices govern $\sigma_r$ in \texttt{cuda-cluster-transport}:
+\begin{enumerate}
+    \item \textbf{Compact interaction width $\sigma_r = 0.85\;\text{fm}$ ($L = 0.7225\;\text{fm}^2$) with deconvolved Woods--Saxon initialization:} Setting $\sigma_r = 0.85\;\text{fm}$ (\texttt{--qmd-sigma 0.85}) matches the empirical proton charge radius ($0.84\;\text{fm}$) and resolves sharp shock fronts and sideward pressure gradients in compressed heavy nuclei. Because folding a centroid distribution of radius $R_{\text{ws}}$ with a 3D Gaussian of variance $3L$ inflates the equivalent uniform-sphere squared radius by $\frac{5}{3}(3 \times \frac{3}{2}L) = 7.5\,L$, \texttt{QmdEnsemble::init\_heavy\_ion} samples nucleon centroids from the deconvolved radius $R_{\text{ws}}(L) = \sqrt{\max(1.44,\, R_0^2 - 7.5\,L)}$ around $R_0 = 1.12\,A^{1/3}$ with scaled hard-core separation $d_{\min} = \min(1.50,\,1.38\sqrt{L})\;\text{fm}$ and local Thomas--Fermi momenta determined from each nucleon's actual Gaussian overlap density.
+    \item \textbf{Minimum-uncertainty Fermi projector scale $L_P = \max(2.15\;\text{fm}^2, L)$:} A spatial Gaussian of width $\sigma_r = 0.85\;\text{fm}$ carries intrinsic minimum-uncertainty momentum spread $\sigma_p = \hbar c / (2\sigma_r) = 116\;\text{MeV}/c \approx 0.44\,p_F$, which would overly smear a cold Fermi surface ($p_F = 263\;\text{MeV}/c$). Evaluating coherent-state Slater and Wigner Pauli overlaps at $L_P = \max(2.15\;\text{fm}^2, L)$ ($\sigma_{p,P} = 67\;\text{MeV}/c$) decouples short-range force resolution from Fermi-sea phase-space resolution.
+\end{enumerate}
+
+Each event evolves under the $N$-body momentum-dependent QMD Hamiltonian
+\begin{align}
+    H_{\text{QMD}} &= \sum_{i} \sqrt{m_i^2 + \mathbf{p}_i^2} + \sum_{i} B_i\!\left[\frac{A_{\text{sk}}}{2}\tilde{u}_i + \frac{B_{\text{sk}}}{\sigma+1}\tilde{u}_i^\sigma\right] \nonumber \\
+    &\quad + \frac{1}{2}\sum_{i \neq j}\!\left[\frac{2 S_{\text{pot}}}{\rho_0} t_{3i} t_{3j} + \frac{C_{\text{md}}}{\rho_0}\frac{B_i B_j}{1 + (\mathbf{p}_i/B_i - \mathbf{p}_j/B_j)^2 / \Lambda_{\text{md}}^2}\right]\!\rho_{ij} + \frac{1}{2}\sum_{i\neq j} Z_i Z_j e^2\,\frac{\operatorname{erf}\!\bigl(|\mathbf{r}_{ij}|/\sqrt{4L}\bigr)}{|\mathbf{r}_{ij}|}, \label{eq:hqmd}
+\end{align}
+where $\tilde{u}_i = \rho_0^{-1}\sum_{j\neq i} B_j \rho_{ij}$. For cold symmetric nuclear matter ($u = \rho_B/\rho_0$, $p_F(u) = \hbar c(3\pi^2\rho_0 u / 2)^{1/3}$), the exact two-Fermi-sphere distribution of $s = |\mathbf{p}_1 - \mathbf{p}_2|/(2 p_F) \in [0, 1]$ is $w(s) = 24 s^2(1 - \frac{3}{2}s + \frac{1}{2}s^3)$, giving cold kinetic + MDI energy per nucleon $e_{\text{km}}(u) = 3 p_F^{-3}\int_0^{p_F} p^2(\sqrt{m_N^2+p^2}-m_N)\,dp + \frac{1}{2}C_{\text{md}} u \int_0^1 w(s)[1 + (2 p_F(u)s/\Lambda_{\text{md}})^2]^{-1}ds$. Solving $e(1) = -16.00\;\text{MeV}$, $e'(1) = 0$, and $9 e''(1) = K_0$ algebraically fixes $(\sigma, B_{\text{sk}}, A_{\text{sk}})$ to machine precision (Table~\ref{tab:eos}). For both \texttt{SM} (\texttt{MDSoft}, $K_0 = 215\;\text{MeV}$) and \texttt{HM} (\texttt{MDStiff}, $K_0 = 380\;\text{MeV}$), $C_{\text{md}} = -150.0\;\text{MeV}$ and $\Lambda_{\text{md}} = 0.550\;\text{GeV}/c$ yield $m^*(p_F)/m_N = 0.700$ and single-nucleon optical potential $U_N(\rho_0, p)$ rising from $-72.2\;\text{MeV}$ at $p=0$ through zero at $p \approx 0.78\;\text{GeV}/c$ ($E_{\text{kin}} \approx 285\;\text{MeV}$) to $+10.7\;\text{MeV}$ at $p = 1.0\;\text{GeV}/c$ in agreement with Hama Dirac phenomenological proton--nucleus scattering fits \cite{Hama1990,Danielewicz2000}. Note that \texttt{HM} naturally exhibits a slightly positive two-body coefficient $A_{\text{sk}} = +20.23\;\text{MeV}$ because at $\sigma = 2.3279$ the attractive two-body MDI integral $\frac{1}{2}C_{\text{md}}\mathcal{F}_{\text{MD}}(1) \approx -55\;\text{MeV}$ already supplies more than the required linear attraction. Trajectories advance via a 2nd-order symplectic Strang-split midpoint scheme ($\Delta t / 2$ Hamiltonian predictor--corrector $\to$ $N_{\text{sub}}$ collision/decay substeps $\to$ potential refresh $\to$ $\Delta t / 2$ Hamiltonian predictor--corrector).
+
+\subsection{Lorentz-Contracted Covariant QMD Wavepackets and Canonical Velocity Shifts}
+\label{subsec:lorentz_qmd}
+
+At relativistic beam energies, spherical Gaussians underestimate longitudinal Lorentz contraction of approaching projectile and target nuclei. With \texttt{--lorentz-qmd on}, Euclidean pair distances in Eq.~\eqref{eq:hqmd} and in the binary collision energy solver are replaced by the pair-CM Lorentz-contracted Gaussian overlap of Maruyama et al.\ \cite{Maruyama1996RQMD}:
+\begin{equation}
+    r_{ij,\text{cm}}^2 = \Delta\mathbf{r}_{ij}^2 + \gamma_{ij}^2\bigl(\boldsymbol{\beta}_{ij}\cdot\Delta\mathbf{r}_{ij}\bigr)^2, \qquad \rho_{ij}^{\text{LC}} = \gamma_{ij}(4\pi L)^{-3/2}\exp\!\left(-\frac{r_{ij,\text{cm}}^2}{4L}\right), \qquad \boldsymbol{\beta}_{ij} = \frac{\mathbf{p}_i + \mathbf{p}_j}{E_i + E_j}, \label{eq:lorentz_qmd}
+\end{equation}
+with $\gamma_{ij} = (1 - \boldsymbol{\beta}_{ij}^2)^{-1/2}$ and Coulomb kernel $Z_i Z_j e^2\,\operatorname{erf}(r_{ij,\text{cm}}/\sqrt{4L})/r_{ij,\text{cm}}$. Because $\boldsymbol{\beta}_{ij}$ and $\gamma_{ij}$ depend explicitly on $\mathbf{p}_i$, preserving Liouville's theorem and symplectic energy conservation requires including the exact canonical momentum-derivative velocity shift (\texttt{accum\_lorentz\_canonical\_vel}):
+\begin{equation}
+    \Delta\mathbf{v}_i^{\text{LC}} = \frac{\partial V_{\text{LC}}}{\partial\mathbf{p}_i} = \sum_{j\neq i}\frac{\partial V_{ij}^{\text{LC}}}{\partial\rho_{ij}^{\text{LC}}}\rho_{ij}^{\text{LC}}\!\left[\frac{1}{\gamma_{ij}}\frac{\partial\gamma_{ij}}{\partial\mathbf{p}_i} - \frac{1}{4L}\frac{\partial r_{ij,\text{cm}}^2}{\partial\mathbf{p}_i}\right] + \sum_{j\neq i}\frac{\partial V_{ij}^{\text{Coul,LC}}}{\partial r_{ij,\text{cm}}^2}\frac{\partial r_{ij,\text{cm}}^2}{\partial\mathbf{p}_i}, \label{eq:lorentz_vel}
+\end{equation}
+where $\partial\boldsymbol{\beta}_{ij}/\partial\mathbf{p}_i = [\mathbf{I} - \boldsymbol{\beta}_{ij}\otimes(\mathbf{p}_i/E_i)]/(E_i + E_j)$, matching 4th-order central finite differences to $7.35\times 10^{-11}$ and conserving $H_{\text{QMD}}$ to $|\Delta H|/H = 7.42\times 10^{-7}$ in \texttt{FP64} (Fig.~\ref{fig:qmd_hcgf}b).
+
+\subsection{Spin-Resolved Slater-Determinant Subspace Projection and CoMD Fermion Exchange}
+\label{subsec:pauli_antisym}
+
+With \texttt{--antisym on}, nucleons carry spin projection $\sigma_i \in \{-1, +1\}$, partitioning fermions into four spin-isospin sectors $(p\uparrow, p\downarrow, n\uparrow, n\downarrow)$ modeled as antisymmetrized coherent-state Slater determinants $|\Psi_{s,\sigma}\rangle = \mathcal{A}\prod_{a=1}^{N_{s,\sigma}}|\varphi_a\rangle$ \cite{Feldmeier1990FMD,Ono1992AMD}. For any candidate outgoing nucleon $|\varphi'\rangle$ of species $s$ and spin $\sigma$, \texttt{eval\_wigner\_pauli\_warp} gathers up to $K \le 12$ nearest identical-$(s,\sigma)$ neighbors in phase-space metric $d^2 = \Delta r^2/(2L_P) + 2L_P\Delta p^2/\hbar^2 < 9.0$, constructs the complex Hermitian coherent-state Gram matrix (including the quantum Peierls phase arising from $[\hat{x},\hat{p}] = i\hbar$),
+\begin{equation}
+    B_{ab} = \langle\varphi_a|\varphi_b\rangle = \exp\!\left[-\frac{(\mathbf{r}_a - \mathbf{r}_b)^2}{8L_P} - \frac{L_P(\mathbf{p}_a - \mathbf{p}_b)^2}{2\hbar^2} + \frac{i}{2\hbar}(\mathbf{r}_a + \mathbf{r}_b)\cdot(\mathbf{p}_b - \mathbf{p}_a)\right], \label{eq:gram}
+\end{equation}
+factors $(B + \epsilon I) = \mathbf{L}\mathbf{L}^\dagger$ ($\epsilon = 1.5\times 10^{-4}$), and evaluates the one-body Slater subspace occupation
+\begin{equation}
+    f_{\text{Slater}}(\mathbf{r}', \mathbf{p}'; s, \sigma) = \langle\varphi'|\hat{\rho}_1|\varphi'\rangle = \mathbf{b}^\dagger (B + \epsilon I)^{-1}\mathbf{b} = \|\mathbf{L}^{-1}\mathbf{b}\|^2 \in [0, 1], \qquad b_a = \langle\varphi_a|\varphi'\rangle. \label{eq:slater_proj}
+\end{equation}
+To prevent classical Hamiltonian drift into over-occupied phase space between collisions, all 8 warps of each event block execute a parallel Constrained Molecular Dynamics (CoMD) $\det B$-ascending stochastic exchange pass \cite{Papa2001CoMD}: nucleons exceeding $f_{\max} = 0.85$ (coherent-state exchange-hole ceiling $1 - 2^{-3} = 0.875$) attempt an in-medium energy-conserving elastic CM rotation with a proximate identical-$(s,\sigma)$ partner, accepting only rotations that simultaneously lower both overlaps ($f_1' < f_1$, $f_2' < f_2$) while conserving four-momentum and canonical energy to $10^{-15}$. Zero-point-deconvolved AMD box initialization (\texttt{--amd-box}) and an exact periodic 3-torus Bloch Slater occupation readout $P_{\mathbf{n},\mathbf{n}} = [C(C^\dagger C + \epsilon I)^{-1}C^\dagger]_{\mathbf{n},\mathbf{n}}$ ($\text{Tr}(P) = N_{s,\sigma}$ identically; Fig.~\ref{fig:qmd_hcgf}a) are also provided.
+
+\subsection{Illinois Canonical-Energy Solver and Analytical Landau-$m^*$ Detailed-Balance Jacobians}
+\label{subsec:jacobian}
+
+Conserving canonical energy $\Omega_{\text{in}} = E_3(q_f, \hat{\mathbf{n}}) + E_4(q_f, \hat{\mathbf{n}}) + U_{\text{pair+env}}^{\text{out}}(\mathbf{P}, q_f, \hat{\mathbf{n}})$ at fixed total lab momentum $\mathbf{P} = \mathbf{p}_1 + \mathbf{p}_2$ and CM unit vector $\hat{\mathbf{n}}$ transforms the two-body final-state phase space as
+\begin{equation}
+    \int \frac{d^3 p_3}{2 E_3}\frac{d^3 p_4}{2 E_4}\,\delta^{(3)}(\mathbf{P} - \mathbf{p}_3 - \mathbf{p}_4)\,\delta\!\bigl(\Omega_{\text{in}} - \Omega_{\text{out}}\bigr) = \frac{1}{4}\int d\Omega_{\hat{\mathbf{n}}}\,\frac{q_f}{M_{34}(q_f)}\,\mathcal{R}_{\text{jac}}(q_f, \hat{\mathbf{n}}), \label{eq:jac_measure}
+\end{equation}
+where $M_{34}(q_f) = e_3 + e_4 = \sqrt{m_3^2 + q_f^2} + \sqrt{m_4^2 + q_f^2}$. Differentiating the Lorentz boost $\mathbf{p}_{3,4}(q_f, \hat{\mathbf{n}})$ analytically with respect to $q_f$ at fixed $(\mathbf{P}, \hat{\mathbf{n}})$ yields $\mathbf{g}(q_f, \hat{\mathbf{n}}) \equiv \partial\mathbf{p}_3/\partial q_f = -\partial\mathbf{p}_4/\partial q_f$ and the exact boost-anisotropic Jacobian
+\begin{equation}
+    \mathcal{R}_{\text{jac}}(q_f, \hat{\mathbf{n}}) = \frac{\partial(E_3 + E_4)/\partial q_f}{\partial(E_3 + E_4 + U_{\text{pair+env}}^{\text{out}})/\partial q_f} = \frac{\bigl(\mathbf{p}_3/E_3 - \mathbf{p}_4/E_4\bigr)\cdot\mathbf{g}}{\bigl(\mathbf{p}_3/E_3 - \mathbf{p}_4/E_4 + \nabla_{\mathbf{p}_3}U_{\text{out}} - \nabla_{\mathbf{p}_4}U_{\text{out}}\bigr)\cdot\mathbf{g}}, \label{eq:rjac}
+\end{equation}
+reducing to $(m^*/m_N)^2 \approx 0.49\text{--}0.73$ in the pair rest frame ($\mathbf{P}=\mathbf{0}$) while capturing directional boost-angle dependence for $\mathbf{P} \neq \mathbf{0}$. Warp~0 solves $\Omega_{\text{out}}(q_f, \hat{\mathbf{n}}) = \Omega_{\text{in}}$ in $\le 14$ superlinear Illinois modified regula falsi iterations (\texttt{solve\_qmd\_2body\_warp}) and enforces microscopic detailed balance across $2\to 2$, $2\leftrightarrow 2$, $2\to 1$, and $1\to 2$ channels (\texttt{--in-medium-xs on}) via two-stage channel-symmetric majorant proposal + von Neumann thinning $w^{\text{med}}(q_f, \hat{\mathbf{n}})/w^{\text{maj}} \le 1$.
+
+
+%% ============================================================================
+\section{Hybrid Coarse-Grained Hydrodynamic Freeze-Out (\texttt{HCGF}) and 4D Cornelius Cooper--Frye Particlization}
+\label{sec:hcgf_cf}
+
+\subsection{First-Principles Derivation of the Covariant Momentum-Dependent Stress--Energy Tensor and Vertex $4\times 4$ Eckart Boost}
+\label{subsec:hcgf_fields}
+
+To couple microscopic $N$-body QMD wavepackets evolving under the momentum-dependent Hamiltonian $H_{\text{QMD}} = \sum_i E_i(\mathbf{p}_i) + V_{\text{int}}(\{\mathbf{r}_i,\mathbf{p}_i\})$ [Eq.~\eqref{eq:hqmd}] to quantum-statistical light-cluster production ($d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$ and all 43 unstable $A=2\text{--}6$ levels), one must derive conserved baryon and electric-charge currents $(J_B^\mu, J_{Q,B}^\mu)$ and a symmetric, Lorentz-covariant stress--energy tensor $T_B^{\mu\nu}$ strictly consistent with canonical group-velocity propagation $\dot{\mathbf{r}}_i = \mathbf{v}_{g,i} \equiv \partial H_{\text{QMD}}/\partial\mathbf{p}_i = \mathbf{p}_i/E_i + \partial V_{\text{int}}/\partial\mathbf{p}_i$ \cite{Danielewicz2000}. Coarse-graining the $M_{\text{ev}}$-event baryon ensemble onto a 3D Eulerian lattice of cell volume $\Delta V = \Delta x\,\Delta y\,\Delta z$ via 8-node trilinear Cloud-in-Cell (CIC) weights $W_{\text{CIC}}(\mathbf{x} - \mathbf{r}_i)$ and differentiating $J_B^0(t,\mathbf{x}) = (M_{\text{ev}}\Delta V)^{-1}\sum_{e,i\in B_e} B_i W_{\text{CIC}}(\mathbf{x}-\mathbf{r}_i(t))$ yields exact current conservation $\partial_t J_B^0 + \nabla\cdot\mathbf{J}_B = 0$ if and only if the spatial fluxes carry the canonical effective-mass group velocity $\mathbf{v}_{g,i}$ for every baryon ($u_{g,i}^\mu = \gamma_{g,i}(1, \mathbf{v}_{g,i})$):
+\begin{equation}
+    J_B^\mu(\mathbf{x}) = \frac{1}{M_{\text{ev}}\,\Delta V}\sum_{e=1}^{M_{\text{ev}}}\sum_{i \in B_e} B_i\,\bigl(1,\, \mathbf{v}_{g,i}\bigr)\,W_{\text{CIC}}(\mathbf{x} - \mathbf{r}_i), \qquad
+    J_{Q,B}^\mu(\mathbf{x}) = \frac{1}{M_{\text{ev}}\,\Delta V}\sum_{e,i \in B_e} Q_{\text{eff},i}\,\bigl(1,\, \mathbf{v}_{g,i}\bigr)\,W_{\text{CIC}}(\mathbf{x} - \mathbf{r}_i), \label{eq:hcgf_currents}
+\end{equation}
+where un-decayed $\Delta(1232)$ resonances carry ground-state nucleon energy $E_{\text{gs},i} = \sqrt{m_N^2 + \mathbf{p}_i^2}$ and Clebsch--Gordan nucleon charge $Q_{\text{eff},i} = (1 + Q_{\Delta,i})/3$ (leaving $(2Q_{\Delta,i}-1)/3$ to asymptotic pions). Integrating the symmetrized worldline momentum flux $\frac{1}{2}(p_i^\mu u_{g,i}^\nu + u_{g,i}^\mu p_i^\nu)$ yields the symmetric 10-component quasiparticle kinetic + MDI group-velocity tensor
+\begin{equation}
+    T_{\text{qp}}^{\mu\nu}(\mathbf{x}) = \frac{1}{M_{\text{ev}}\,\Delta V}\sum_{e,i \in B_e} W_{\text{CIC}}(\mathbf{x} - \mathbf{r}_i)
+    \begin{pmatrix}
+        E_{\text{gs},i} & \tfrac{1}{2}\bigl(\mathbf{p}_i + E_{\text{gs},i}\mathbf{v}_{g,i}\bigr)^{\mathsf{T}} \\[4pt]
+        \tfrac{1}{2}\bigl(\mathbf{p}_i + E_{\text{gs},i}\mathbf{v}_{g,i}\bigr) & \tfrac{1}{2}\bigl(\mathbf{p}_i \otimes \mathbf{v}_{g,i} + \mathbf{v}_{g,i} \otimes \mathbf{p}_i\bigr)
+    \end{pmatrix}. \label{eq:tmunu_qp}
+\end{equation}
+Differentiating the canonical momentum density $\partial_t \Pi^k = -\nabla_l T_{\text{qp}}^{kl} - (M_{\text{ev}}\Delta V)^{-1}\sum_{e,i}(\partial V_{\text{int}}/\partial r_i^k)W_{\text{CIC}}$ shows that under an adiabatic volume dilation $V \to (1 + \lambda)V$ ($\mathbf{r}_i^* \to (1+\lambda)^{1/3}\mathbf{r}_i^*$, $\mathbf{p}_i^* \to (1+\lambda)^{-1/3}\mathbf{p}_i^*$), the momentum-scaling virial $\frac{1}{3}\sum_i \mathbf{p}_i^*\cdot(\mathbf{p}_i^*/E_i^* + \partial V_{\text{MDI}}/\partial\mathbf{p}_i^*) \propto (m_N/m^*)\,P_{\text{free}}^*$ is \emph{already contained} in $\frac{1}{3}\operatorname{Tr}(T_{\text{qp}}^{*kl})$, enhancing both isotropic kinetic pressure and off-diagonal directed-flow shear $T_{\text{qp}}^{*xz}$ by $m_N/m^* \approx 1.43\text{--}1.52$. The remaining spatial force virial $-\frac{1}{3V}\sum_i \mathbf{r}_i^*\cdot(\partial V_{\text{int}}/\partial\mathbf{r}_i^*)|_{\mathbf{p}^*}$ equals $n_{B,E}^2(\partial\bar{v}_{\text{nuc}}^*/\partial n_{B,E})|_{\mathbf{p}^*}$: two-body density terms ($\propto \rho_{ij}$ in $A_{\text{sk}}$, $S_{\text{pot}}$, and the spatial factor of Hama MDI) scale linearly in $n_{B,E}$, whereas the three-body Skyrme functional $\frac{B_{\text{sk}}}{\sigma+1}(n_{B,E}/\rho_0)^\sigma$ scales with exponent $\sigma$. Defining the Lorentz-invariant rest-frame nuclear potential per baryon $\bar{v}_{\text{nuc}}^* = (\sum_{e,i} B_i v_{\text{nuc},i} W_{\text{CIC}})/(\sum_{e,i} B_i W_{\text{CIC}})$, the interaction stress--energy tensor completing $T_B^{\mu\nu} = T_{\text{qp}}^{\mu\nu} + T_{\text{int}}^{\mu\nu}$ takes the covariant hydrodynamic form
+\begin{equation}
+    T_{\text{int}}^{\mu\nu} = \bigl(\mathcal{V}_{\text{int}}^* + P_{\text{int}}^*\bigr)u_E^\mu u_E^\nu - P_{\text{int}}^*\,\eta^{\mu\nu}, \qquad
+    \mathcal{V}_{\text{int}}^* = n_{B,E}\,\bar{v}_{\text{nuc}}^*, \qquad
+    P_{\text{int}}^* = n_{B,E}\,\bar{v}_{\text{nuc}}^* + \frac{\sigma - 1}{\sigma + 1}\,B_{\text{sk}}\rho_0\!\left(\frac{n_{B,E}}{\rho_0}\right)^{\sigma + 1}, \label{eq:tmunu_int}
+\end{equation}
+satisfying mechanical saturation equilibrium $P_E(\rho_0, T=0) = \frac{1}{3}\operatorname{Tr}(P_{\text{qp}}^*) + P_{\text{int}}^* = \rho_0\,\frac{d(E/A)}{du}\big|_{u=1} \equiv 0$.
+
+Two subtle relativistic frame and discretization errors must be avoided when extracting local thermodynamic state variables from $(J_B^\mu, T_B^{\mu\nu})$:
+\begin{enumerate}
+    \item \textbf{Invalidity of Landau-frame quadratic invariants in the baryon Eckart frame:} Unlike the Landau frame ($T^\mu{}_\nu u_L^\nu = \varepsilon_L u_L^\mu$, where $T'^{0k}_L = 0$), the baryon Eckart frame is fixed by zero net baryon drift $\mathbf{v}_E = \mathbf{J}_B / J_B^0$ ($u_E^\mu = \gamma_E(1, \mathbf{v}_E)$, $n_{B,E} = J_B^0 / \gamma_E$). Because $\mathbf{p}_i \neq E_{\text{gs},i}\mathbf{v}_{g,i}$ in a momentum-dependent potential, the Eckart rest-frame energy-momentum mismatch flux $T'^{0k}_B = q^k \neq 0$ does not vanish, so $\sqrt{u_{E,\mu} T_B^{\mu\alpha} T_{B,\alpha\nu} u_E^\nu} = \sqrt{(T'^{00}_B)^2 - |\mathbf{q}|^2} \neq \varepsilon_E$. Instead, \texttt{hcgf\_detail::boost\_tensor\_to\_rest\_frame} (\texttt{include/sim/hcgf\_io.cuh}) applies the full $4\times 4$ Lorentz transformation $\Lambda^\alpha{}_\mu(-\mathbf{v}_E)$ into the local Eckart rest frame:
+    \begin{equation}
+        T'^{\alpha\beta}_B = \Lambda^\alpha{}_\mu(-\mathbf{v}_E)\,\Lambda^\beta{}_\nu(-\mathbf{v}_E)\,T_B^{\mu\nu}, \qquad
+        \varepsilon_E \equiv T'^{00}_B = T'^{00}_{\text{qp}} + \mathcal{V}_{\text{int}}^*, \qquad
+        P_{\text{qp}}^{*kl} \equiv T'^{kl}_B - P_{\text{int}}^*\,\delta^{kl}, \qquad
+        P_E \equiv \tfrac{1}{3}\operatorname{Tr}\bigl(T'^{kl}_B\bigr). \label{eq:pstar}
+    \end{equation}
+    \item \textbf{Elimination of 16-corner Jensen velocity-variance heating on 4D hypercube patches:} Because lab-frame $T_B^{\mu\nu} \approx w\,u_E^\mu u_E^\nu - P\,\eta^{\mu\nu}$ is convex and quadratic in $u_E^\mu$, quadrilinearly averaging lab-frame $T_B^{\mu\nu}$ across the 16 vertices of a sheared 4D hypercube $\Delta t\times\Delta x^3$ and boosting afterward injects a spurious positive-semidefinite covariance tensor $+w\,\operatorname{Cov}_{16}(u_E^\alpha, u_E^\beta)$ (Jensen's inequality), artificially heating freeze-out patches by $\sim 2\;\text{MeV}$ and double-counting velocity gradients in $P_{\text{qp}}^{*kl}$. Evaluating Eq.~\eqref{eq:pstar} at \emph{every 4D grid vertex first} (\texttt{finalize\_qmd\_hcgf\_kernel}) and interpolating vertex-frame $\varepsilon_E/n_{B,E}$ and $P_{\text{qp}}^{*kl}$ onto surface elements removes this discretization bias completely.
+\end{enumerate}
+
+\subsection{4D Cornelius Marching-Hypercube, Pratt--Torrieri Jacobi Cluster Shear, and Low- vs.\ High-Energy Cooper--Frye Evaluation}
+\label{subsec:cornelius}
+
+Across consecutive \texttt{HCGF} snapshots $[t_n, t_{n+1}]$ ($t \in [t_{\text{start}}, t_{\max}]$), \texttt{CooperFryeHypersurface} (\texttt{include/sim/cooper\_frye\_hypersurface.cuh}) executes an exact four-dimensional \textbf{Cornelius} marching-hypercube surface finder \cite{Huovinen2012Cornelius} on $f(t,\mathbf{x}) = n_{B,E}(t,\mathbf{x}) - n_{\text{fr}} = 0$ ($n_{\text{fr}} = \rho_0/8 = 0.020\;\text{fm}^{-3}$, closed at $t = t_{\max}$ by spacelike cap elements $d\Sigma_\mu = (\Delta V, \mathbf{0})$ wherever $n_{B,E}(t_{\max},\mathbf{x}) \ge n_{\text{fr}}$). Within each hypercube $\Delta t \times \Delta x \times \Delta y \times \Delta z$, 32 1D edge crossings are linked across 24 2D faces, 8 3D boundary cubes, and connected 4D polyhedra with 2D, 3D, and 4D center-average saddle disambiguation, yielding oriented covariant normals $d\Sigma_\mu$, centroids $\bar{x}^\mu$, and hydrodynamic fluxes $\Delta B_{\text{hydro}} = J_B^\mu d\Sigma_\mu = n_{B,E}\,d\Sigma_0^*$, $\Delta Q_{\text{hydro}} = J_{Q,B}^\mu d\Sigma_\mu$, and $\Delta P_{\text{hydro}}^\nu = T_B^{\nu\mu} d\Sigma_\mu$. Local proton fraction $Y_p$ uses a symmetric window around $Y_{p,\text{LRF}} = n_{Q,E}/n_{B,E}$ so zero-mean diffusive Coulomb charge currents never bias net surface charge.
+
+On each hypersurface element, \texttt{fo\_detail::invert\_local\_cluster\_eos} (\texttt{include/sim/freezeout\_clusters.cuh}) solves a damped Newton--Raphson system matching $(n_{B,E}, Y_p, e_{\text{th}} = \varepsilon_E/n_{B,E} - m_{\text{rest}}(Y_p))$ to a grand-canonical Hadron-Resonance-Cluster Gas ($A \le 6$) using exact 28-point relativistic Fermi--Dirac quadrature for nucleons, pure empirical vacuum masses without ad-hoc Pauli--Mott shifts, non-condensing composite-boson statistics (\texttt{--forbid-alpha-cond on}, eliminating unphysical macroscopic cold spectator $\alpha$ Bose--Einstein condensation), and a minimal freeze-out temperature floor $T_{\min} = 3.0\;\text{MeV}$ (\texttt{--min-T-fr 3.0}). Non-equilibrium QMD shear stress $P_{\text{qp}}^{*kl}$ (including off-diagonal directed-flow shear $P_{\text{qp}}^{*xz}$) is mapped to emitted momenta via the volume-preserving Pratt--Torrieri linear deformation $\mathbf{p}^* = \kappa_E\mathbf{\Lambda}\mathbf{q}$ \cite{Pratt2010}:
+\begin{equation}
+    \mathbf{\Lambda} = \mathbf{R}\,\operatorname{diag}(\alpha_1, \alpha_2, \alpha_3)\,\mathbf{R}^{\mathsf{T}}, \qquad \alpha_k = \operatorname{clamp}\!\left(\frac{\sqrt{\lambda_k}}{\bigl(\lambda_1\lambda_2\lambda_3\bigr)^{1/6}},\, 0.50,\, 2.00\right), \qquad \det\mathbf{\Lambda} \equiv 1, \label{eq:pratt_torrieri}
+\end{equation}
+where $\lambda_k$ are the Jacobi eigenvalues of $P_{\text{qp}}^{*kl}$ and $\kappa_E = [(\alpha_1^2+\alpha_2^2+\alpha_3^2)/3]^{-1/2}$ preserves rest-frame thermal kinetic energy. Applying the identical $\mathbf{\Lambda}$ across $A = 1\dots 6$ follows analytically from Gaussian coalescence in mass-weighted Jacobi coordinates $(\mathbf{p}_1^*, \dots, \mathbf{p}_A^*) \mapsto (\mathbf{P}_A^* = \sum_{m=1}^A \mathbf{p}_m^*, \boldsymbol{\xi}_1, \dots, \boldsymbol{\xi}_{A-1})$: because $\sum_{m=1}^A \mathbf{p}_m^{*\mathsf{T}}\mathbf{\Lambda}^{-2}\mathbf{p}_m^* = A^{-1}\mathbf{P}_A^{*\mathsf{T}}\mathbf{\Lambda}^{-2}\mathbf{P}_A^* + \sum_{\alpha=1}^{A-1}\mu_\alpha^{-1}\boldsymbol{\xi}_\alpha^{\mathsf{T}}\mathbf{\Lambda}^{-2}\boldsymbol{\xi}_\alpha$ decouples orthogonally without cross terms, integrating out internal relative momenta $\{\boldsymbol{\xi}_\alpha\}$ leaves the cluster CM covariance $A m_N T\mathbf{\Lambda}^2$ while $\det\mathbf{\Lambda} \equiv 1$ preserves grand-canonical chemical yields.
+
+Evaluating the Cooper--Frye phase-space integral \cite{Cooper1974},
+\begin{equation}
+    E\frac{d^3 N_a}{d^3 p} = \frac{g_a}{(2\pi\hbar)^3}\int_\Sigma (p^\mu d\Sigma_\mu)\,f_a(x, p) = \frac{g_a}{(2\pi\hbar)^3}\int_\Sigma E^*\!\left(d\Sigma_0^* + \frac{\mathbf{p}^*\cdot d\boldsymbol{\Sigma}^*}{E^*}\right)f_a(x, \mathbf{p}^*), \label{eq:cooper_frye_signed}
+\end{equation}
+is supported in three conservation-projected modes (\texttt{--cf-mode}):
+\begin{enumerate}
+    \item \textbf{Deterministic Outward Hypersurface Quadrature (\texttt{--cf-mode integrate-outward}, used at $E_{\text{lab}} \le 250\,A\;\text{MeV}$):} At low beam energies ($90\text{--}250\,A\;\text{MeV}$, $T_{\text{fr}} \approx 3.8\text{--}8\;\text{MeV}$), slow expansion over $84\text{--}120\;\text{fm}/c$ generates $1.3\times 10^5\text{--}2.4\times 10^5$ Cornelius patches where Monte Carlo sampling suffers signed-weight cancellation noise. Instead, \texttt{integrate\_particles(n\_events, true)} merges patches into tight active-bounding-box $8\times 14^3$ spacetime macro-elements ($\Delta x_{\text{bin}} \approx 1.7\;\text{fm}$) and evaluates a multi-threaded product quadrature of $N_R = 6$ thermal radial shells $\times$ $N_\theta = 6$ symmetric Gauss--Legendre polar nodes $\times$ $N_\phi = 8$ Chebyshev azimuthal rings ($\sum_{m=0}^7 e^{ik\phi_m} \equiv 0$ for $1 \le |k| \le 7$, eliminating quadrature $v_1, v_2$ bias) rotated per macro-element by golden-ratio Cranley--Patterson lattice shifts. Retaining strictly outward contributions $\max(0, d\Sigma_0^* + \mathbf{p}^*\cdot d\boldsymbol{\Sigma}^*/E^*)$ \cite{Bugaev1996} eliminates re-entering negative weights (\texttt{neg\_flux = 0.00\%}) and stochastic variance, followed by deterministic 6-direction octahedral antipodal resonance decay cascades (\texttt{decay\_all\_unstable\_deterministic}).
+    \item \textbf{Deterministic Signed Hypersurface Quadrature (\texttt{--cf-mode integrate}):} Evaluates the antipodally symmetric \texttt{GL6$\times$Chebyshev-8} quadrature retaining signed $p^\mu d\Sigma_\mu \lessgtr 0$ weights; on every antipodal pair $\pm\hat{\mathbf{q}}$, $\pm\mathbf{p}^*\cdot d\boldsymbol{\Sigma}^*/E^*$ cancels to $10^{-16}$ in total yield while integrating the exact momentum-flux contribution to $\Delta P_a^\nu$.
+    \item \textbf{Unbiased Signed Negative-Flux Oversampling (\texttt{--cf-mode signed}, used at $E_{\text{lab}} \ge 400\,A\;\text{MeV}$ with $M_{\text{over}} = 15$):} Draws Poisson candidates from $V_{\text{env}} = |d\Sigma_0^*| + |d\boldsymbol{\Sigma}^*|$, samples continuous thermal Breit--Wigner resonance masses, accepts with probability $|\Phi|/V_{\text{env}} \in [0, 1]$ ($\Phi = d\Sigma_0^* + \mathbf{p}^*\cdot d\boldsymbol{\Sigma}^*/E^*$), and assigns signed weight $w_p = \operatorname{sgn}(\Phi)/M_{\text{over}}$.
+\end{enumerate}
+Across all three modes, partitioning active species into proton-rich ($Z_a > Y_{p,\Sigma} A_a$) and neutron-rich ($Z_a \le Y_{p,\Sigma} A_a$) subsets and solving the global $2\times 2$ positive linear system $\lambda_+ B_+ + \lambda_- B_- = B_{\text{surf}}$, $\lambda_+ Q_+ + \lambda_- Q_- = Q_{\text{surf}}$ enforces exact surface baryon and electric-charge matching ($\sum_p w_p B_p \equiv B_{\text{surf}}$, $\sum_p w_p Z_p \equiv Q_{\text{surf}}$ to $< 10^{-13}$ in quadrature modes and unbiased expectation in \texttt{signed} mode) without ever producing negative species densities. Finally, on the initial freeze-out slice $t = t_{\text{start}}$, the self-adjoint CIC complement $w_{\text{halo},i} = 1 - \sum_{m=0}^7 w_{8,i}[m]\,\mathbb{I}[n_{B,E}(t_{\text{start}}, c_{8,i}[m]) \ge n_{\text{fr}}]$ fixes the exact exterior Cauchy proton and neutron budgets $(Q_{\text{halo}}, N_{\text{halo}})$, which normalize the asymptotic ($t = t_{\max}$) Coulomb + MDI deflected exterior (\texttt{ever\_dense == 0}) nucleons and close 4D Gauss conservation of $(B, Q, E, \mathbf{P})$ end-to-end.
+
+%% ============================================================================
+\section{GPU Batched Shared-Memory QMD and \texttt{HCGF} Parallel Architecture}
+\label{sec:gpu}
+
+All QMD wavepackets reside in contiguous Structure-of-Arrays (SoA) device buffers (\texttt{QmdEnsembleView}: $M_{\text{ev}} \times 1{,}376$ slots of \texttt{x, y, z, E, px, py, pz, mass, vx, vy, vz, fx, fy, fz, v\_nuc, v\_coul, rho\_tilde, species, spin, active, collided, ever\_dense}), guaranteeing 128-byte coalesced memory transactions. Compile-time precision traits (\texttt{TRANSPORT\_USE\_FP32}) build both strict IEEE-754 double-precision (\texttt{cluster\_transport}) and mixed single-precision (\texttt{cluster\_transport\_fp32}, keeping HRG fugacity inversions, 4D Cornelius geometry, $4\times 4$ Eckart boosts, and conservation reductions in \texttt{double}) executables from identical headers. Random variates are generated statelessly via a counter-based \textbf{Philox-4x32-10} PRNG \cite{Salmon2011Philox} keyed by \texttt{(master\_seed, step\_tag, event\_pair\_id)}.
+
+\texttt{QmdEnsemble} (\texttt{include/sim/qmd\_ensemble.cuh}) maps \textbf{one 256-thread CUDA block to one complete QMD event} across $M_{\text{ev}} = 10^3\text{--}10^4$ simultaneous collisions:
+\begin{enumerate}
+    \item \textbf{Shared-Memory $O(N_e^2)$ Force \& Canonical-Velocity Kernel (\texttt{qmd\_forces\_batched\_kernel<256>}):} Caches \texttt{sx, sy, sz, spx, spy, spz, s\_ut} ($38{,}528\;\text{B}$) and \texttt{int16\_t ssp[1376]} ($2{,}752\;\text{B}$) inside $41{,}280\;\text{B} < 48\;\text{KB}$ of on-chip shared memory (\texttt{QMD\_SHMEM\_MAX = 1376}), eliminating global-memory traffic during the two-pass evaluation of $\tilde{u}_i$, Skyrme three-body forces, Hama MDI forces and effective-mass velocity shifts, Maruyama Lorentz-contracted pair-CM forces and canonical $\Delta\mathbf{v}_i^{\text{LC}}$ shifts, and $\operatorname{erf}$-Coulomb forces.
+    \item \textbf{Phase-Aliased Shared-Memory Collision, Slater+CoMD \& Decay Kernel (\texttt{qmd\_collisions\_and\_decays\_kernel<256>}):} Allocates $46{,}784\;\text{B} < 48\;\text{KB}$ by packing nucleon spin $\sigma_i = \pm 1$ into bit~8 of \texttt{int16\_t ssp[k]} and aliasing Warp-0 MDI scratch arrays onto the close-pair queue \texttt{s\_close[2752]} after pair scanning completes. All 256 threads scan all $\binom{N_e}{2}$ pairs in an unbiased coprime stride order ($r_{ij}^2 < 32 L_c$, capturing $99.89\%$ of the 3D Gaussian overlap), test stochastic collision probabilities, and hand off candidate hits to Warp~0 for sequential race-free commit using 32-lane warp-parallel Illinois root-finding, \texttt{\_\_noinline\_\_}-isolated $12\times 12$ complex Cholesky Slater Pauli blocking, and 8-warp parallel Step-5 CoMD $\det B$-ascending exchange rotations.
+    \item \textbf{GPU \texttt{HCGF} Coarse-Graining \& Vertex Eckart Boost Kernels:} \texttt{deposit\_qmd\_hcgf\_cic\_kernel} atomically deposits the 20 raw lab-frame effective-mass group-velocity currents and momentum-flux components across all $M_{\text{ev}}$ events, followed by \texttt{finalize\_qmd\_hcgf\_kernel}, which adds the covariant virial interaction tensor $T_{\text{int}}^{\mu\nu}$ [Eq.~\eqref{eq:tmunu_int}] and executes the vertex-frame $4\times 4$ Eckart Lorentz boost [Eq.~\eqref{eq:pstar}] across all lattice cells in parallel.
+\end{enumerate}
+
+%% ============================================================================
+\section{Declarative Input Decks, Zero-Copy \texttt{CTRP} Binary Format, and Python SDK}
+\label{sec:io}
+
+\begin{table}[t!]
+    \centering
+    \caption{Binary layout of the 64-byte-aligned \texttt{CTRP} v1 columnar particle format (\texttt{include/io/columnar\_io.cuh}). Following the 128-byte header (\texttt{magic = "CTRP"}, \texttt{0x50525443}), each of the 16 typed columns of length $N$ rows begins at a 64-byte-aligned offset $\text{align}_{64}(\text{bytes}) = (\text{bytes} + 63) \mathbin{\&} \sim 63$ for zero-copy \texttt{np.memmap} and Apache Arrow ingestion into Polars and Pandas.}
+    \label{tab:ctrp}
+    \footnotesize
+    \begin{tabular}{clll|clll}
+        \toprule
+        Col & Field Name & Type & Physical Units / Meaning & Col & Field Name & Type & Physical Units / Meaning \\
+        \midrule
+        0 & \texttt{event\_id}   & \texttt{int32[$N$]}   & Event index $[0, M_{\text{ev}}-1]$ & 8  & \texttt{x}    & \texttt{float32[$N$]} & Position $x$ [fm] \\
+        1 & \texttt{pdg\_id}     & \texttt{int32[$N$]}   & Monte Carlo PDG nuclear ID & 9  & \texttt{y}    & \texttt{float32[$N$]} & Position $y$ [fm] \\
+        2 & \texttt{species\_id} & \texttt{int16[$N$]}   & Internal catalog ID $[0, 57]$ & 10 & \texttt{z}    & \texttt{float32[$N$]} & Position $z$ [fm] \\
+        3 & \texttt{A}           & \texttt{int8[$N$]}    & Baryon number $B$ & 11 & \texttt{E}    & \texttt{float32[$N$]} & Total energy $E$ [GeV] \\
+        4 & \texttt{Z}           & \texttt{int8[$N$]}    & Electric charge $Q$ & 12 & \texttt{px}   & \texttt{float32[$N$]} & Momentum $p_x$ [GeV/$c$] \\
+        5 & \texttt{origin}      & \texttt{int8[$N$]}    & 0: QMD, 1: \texttt{HCGF}-CF, 2: halo & 13 & \texttt{py}   & \texttt{float32[$N$]} & Momentum $p_y$ [GeV/$c$] \\
+        6 & \texttt{weight}      & \texttt{float32[$N$]} & Quadrature or $\pm 1/M_{\text{over}}$ weight & 14 & \texttt{pz}   & \texttt{float32[$N$]} & Momentum $p_z$ [GeV/$c$] \\
+        7 & \texttt{t}           & \texttt{float32[$N$]} & Freeze-out time $t$ [fm/$c$] & 15 & \texttt{mass} & \texttt{float32[$N$]} & Invariant mass $m$ [GeV] \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Simulations are configured via declarative TOML/INI input decks (\texttt{include/io/config\_file.cuh}) with deterministic CLI flag override precedence (\texttt{./build/cluster\_transport\_fp32 configs/auau\_1200\_antisym\_lorentz\_qmd.toml --eos md-stiff}) and external \texttt{.ctrp}/CSV state ingestion. Each output directory writes \texttt{config\_resolved.toml}, \texttt{run\_manifest.json}, 64-byte-aligned \texttt{particles\_final.ctrp} (Table~\ref{tab:ctrp}, $\sim 52\;\text{B/row}$), 12-digit \texttt{timeseries.csv}, \texttt{flow\_fopi.csv}, and 24-field \texttt{HCGF} snapshots. The Python SDK \texttt{python/cluster\_transport\_io.py} memory-maps \texttt{.ctrp} tables zero-copy into Polars or Pandas DataFrames, audits 5-invariant conservation, evaluates periodic-torus Bloch Slater occupations, and integrates midpoint-RK2 Eckart streamlines.
+
+%% ============================================================================
+\section{Automated Verification Suite, TMEP QMD Benchmarks, and FOPI \texttt{SM} vs.\ \texttt{HM} Validation}
+\label{sec:tmep}
+
+\begin{table}[t!]
+    \centering
+    \caption{Summary of the 32-test automated GPU physics verification suite (\texttt{src/tests.cu}, executed in double precision on an NVIDIA GeForce RTX 3060 GPU).}
+    \label{tab:tests}
+    \footnotesize
+    \begin{tabular}{lll}
+        \toprule
+        Verification Domain & Quantitative Invariant / Benchmark Target & Measured GPU Result \\
+        \midrule
+        Catalog, kinematics, spectral & $2\to 2$ / $1\to 2$ 4-momentum; 47 $\int A_R(m)\,dm = 1$ & $|\Delta p^\mu| < 10^{-13}$; $|\mathcal{N}-1| < 5\times 10^{-3}$ \\
+        Cluster \& $\pi\Delta$ detailed balance & $A\le 4$ chemical DB; Huber--Aichelin Wolf $N\Delta\leftrightarrow NN$ DB & $2\leftrightarrow 1$ diff $0.01\%$; Wolf DB $1.61\times 10^{-16}$ \\
+        QMD EoS \& in-medium Jacobian & $E/A(\rho_0)=-16\;\text{MeV}$; analytic vs.\ FD $\mathcal{R}_{\text{jac}}(q_f,\hat{\mathbf{n}})$ & $m^*(p_F)/m_N = 0.700$; Jac.\ err $1.27\times 10^{-11}$ \\
+        Lorentz-contracted QMD $H_{\text{LC}}$ & Analytic $\partial V_{\text{LC}}/\partial\mathbf{p}_i$ vs.\ 4th-order FD; symplectic $\Delta H$ & Grad $7.35\times 10^{-11}$; $|\Delta H|/H = 7.42\times 10^{-7}$ \\
+        Antisym Slater+CoMD \& Torus & Degenerate $T=5\;\text{MeV}$ $f_0$; Slater trace; periodic torus $P$ & $f_0 = 1.017, \text{Tr} = 1.019$; torus $125.000/125$ \\
+        Covariant MD $T^{\mu\nu}$ \& $4\times 4$ Eckart & $P_{\text{qp}}^*/P_{\text{free}}^*$; $P_{\text{qp}}^{*xz}$ boost; $P_E(\rho_0)=0$; $y=0.80$ boost & $P_{\text{qp}}/P_{\text{free}}=1.515$; $P_{xz}\text{ ratio}=1.424$; $P_E=10^{-4}\;\text{GeV/fm}^3$ \\
+        4D Cornelius \& $A\le 6$ Cascades & 4D Gauss $\int_\Sigma J_B^\mu d\Sigma_\mu$; continuum $\alpha$ feed-down & Flux $173.9/174.3$; ${}^4\text{He}(A\le 6)/{}^4\text{He}(A\le 4)=2.52$ \\
+        Direct / Outward CF \& 5D Conserv. & $\sum_p w_p(B_p, Z_p)$ vs.\ $(B_{\text{surf}}, Q_{\text{surf}})$; outward \texttt{neg\_flux} & $|\Delta B|/B = 3.73\times 10^{-13}$, $|\Delta Q|/Q = 1.23\times 10^{-13}$, \texttt{neg}$=0\%$ \\
+        TMEP QMD Box protocols & Zhang Boltzmann rate ($T=60\;\text{MeV}$); Ono $\pi\Delta$ ($\delta=0.2$) & Rate $208.5/213.4\;\text{fm}^{-1}$; $\pi^-/\pi^+ = 2.51$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[t!]
+    \centering
+    \caption{End-to-end 5-invariant conservation audit across central $\text{Au}+\text{Au}$ collisions ($M_{\text{ev}} = 1{,}000$, $\sigma_r = 0.85\;\text{fm}$, $n_{\text{fr}} = 0.020\;\text{fm}^{-3}$, \texttt{SM} / \texttt{MDSoft} + Coulomb + Antisym + Lorentz QMD), demonstrating sub-$0.5\%$ closure of baryon number $B$, electric charge $Q$, relativistic energy $E$, and CM 3-momentum $|\mathbf{P}|/E_0$ across both low-energy deterministic outward quadrature (\texttt{integrate-outward}) and relativistic $15\times$ signed Cooper--Frye oversampling (\texttt{signed}).}
+    \label{tab:cf_conserv}
+    \footnotesize
+    \begin{tabular}{llccccc}
+        \toprule
+        $E_{\text{lab}}$ [$A\;\text{MeV}$] & Cooper--Frye Mode & $B$ / $394.000$ & $Q$ / $158.000$ & $E_{\text{fin}} / E_{\text{init}}$ [GeV] & $|\mathbf{P}| / E_0$ & $|B_-|/B_+$ \\
+        \midrule
+        $90$   & \texttt{integrate-outward} & $394.414$ ($+0.11\%$) & $158.195$ ($+0.12\%$) & $376.59 / 375.72$ ($+0.23\%$) & $0.023\%$ & $0.00\%$ \\
+        $120$  & \texttt{integrate-outward} & $392.731$ ($-0.32\%$) & $157.435$ ($-0.36\%$) & $377.06 / 378.59$ ($-0.40\%$) & $0.010\%$ & $0.00\%$ \\
+        $150$  & \texttt{integrate-outward} & $393.450$ ($-0.14\%$) & $157.766$ ($-0.15\%$) & $380.09 / 381.44$ ($-0.35\%$) & $0.008\%$ & $0.00\%$ \\
+        $400$  & \texttt{signed} ($15\times$) & $392.024$ ($-0.50\%$) & $157.347$ ($-0.41\%$) & $400.18 / 404.47$ ($-1.06\%$) & $0.049\%$ & $0.18\%$ \\
+        $1200$ & \texttt{signed} ($15\times$) & $394.973$ ($+0.25\%$) & $158.768$ ($+0.49\%$) & $468.98 / 470.92$ ($-0.41\%$) & $0.047\%$ & $0.25\%$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/qmd_tmep_verification.png}
+    \caption{Four-panel Batched-QMD verification against TMEP periodic-box protocols and 1D colliding nuclear slabs on an NVIDIA RTX 3060 GPU (\texttt{scripts/make\_cpc\_qmd\_hcgf\_figures.py}): (a) TMEP Zhang et al.\ \cite{Zhang2018TMEP} degenerate $T = 5\;\text{MeV}$ Fermi--Dirac box ($L=20\;\text{fm}, \rho_0=0.16\;\text{fm}^{-3}, \sigma_{NN}=40\;\text{mb}$) comparing antisymmetrized Slater+CoMD QMD (\texttt{--antisym on}), standard Wigner QMD (\texttt{--antisym off}), and unblocked QMD (\texttt{--pauli off}), with inset showing Huber--Aichelin \cite{Huber1994} and TMEP \cite{Ono2019TMEP} $NN \to N\Delta$ cross sections; (b) TMEP Ono et al.\ \cite{Ono2019TMEP} neutron-rich ($\delta = 0.2, Y_p = 0.40$) $NN \leftrightarrow N\Delta \leftrightarrow N\pi$ QMD chemical equilibration at $T_0 = 60\;\text{MeV}$; (c) TMEP Colonna et al.\ \cite{Colonna2021TMEP} QMD zero-sound standing-wave Fourier mode $A_1(t)$ comparing \texttt{SM} ($K_0=215\;\text{MeV}$) and \texttt{HM} ($K_0=380\;\text{MeV}$) MDI presets; and (d) colliding 1D nuclear slabs in QMD (\texttt{MDSoft} + Huber--Aichelin + \texttt{--in-medium-xs on}) showing $2.3\,\rho_0$ compression, longitudinal stopping, and $|\Delta H|/H = 8.0\times 10^{-5}$.}
+    \label{fig:tmep}
+\end{figure}
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/qmd_hcgf_quantum_and_streamlines.png}
+    \caption{Verification of quantum antisymmetrization, compact $\sigma_r = 0.85\;\text{fm}$ ($L = 0.7225\;\text{fm}^2$) Lorentz-contracted QMD wavepackets, and covariant 24-field \texttt{HCGF} 4D Cooper--Frye particlization: (a) periodic 3-torus Bloch Slater-determinant occupation $P_{\mathbf{n},\mathbf{n}} = [C(C^\dagger C + \epsilon I)^{-1}C^\dagger]_{\mathbf{n},\mathbf{n}}$ ($\text{Tr}(P) = 125.000/125$) reconstructing the quantum Fermi plateau from zero-point-deconvolved AMD wavepackets \cite{Feldmeier1990FMD,Ono1992AMD} while eliminating the Pauli-violating Hartree pile-up $f_{\text{Hartree}}(0) \approx 1.30 > 1$; (b) relativistic $\text{Au}+\text{Au}$ at $2.0\,A\;\text{GeV}$ ($b = 2\;\text{fm}, \gamma_{\text{cm}} = 1.44, \sigma_r = 0.85\;\text{fm}$) Lorentz-contracted ($2.88\,\rho_0$) versus spherical ($2.71\,\rho_0$) QMD wavepacket density profiles \cite{Maruyama1996RQMD}, with inset demonstrating ppm-level canonical Hamiltonian conservation $|\Delta H|/H \le 1.7\times 10^{-6}$; (c) reaction-plane $(z, x)$ 24-field \texttt{HCGF} proper baryon density $n_{B,E}(z,0,x)/\rho_0$ in semi-central $\text{Au}+\text{Au}$ at $1.20\,A\;\text{GeV}$ ($b = 5.5\;\text{fm}, t = 15\;\text{fm}/c$), bounded by the cyan $n_{B,E} = n_{\text{fr}} = 0.08\;\text{fm}^{-3}$ freeze-out contour and overlaid with white midpoint-RK2 Eckart baryon fluid-velocity streamlines showing sideward directed flow; and (d) resulting deterministic 4D Cornelius Cooper--Frye + resonance-cascade mid-rapidity transverse-momentum spectra $(2\pi p_T)^{-1}d^2N/(dp_T dy)$ across $n, p, d, t, {}^3\text{He}, {}^4\text{He}$.}
+    \label{fig:qmd_hcgf}
+\end{figure}
+
+Table~\ref{tab:tests} summarizes the 32-test automated GPU verification suite (\texttt{./build/cluster\_transport\_tests}), and Figs.~\ref{fig:tmep}--\ref{fig:qmd_hcgf} illustrate the TMEP periodic-box ($L = 20\;\text{fm}, V = 8{,}000\;\text{fm}^3, N_B = 1{,}280$ at $\rho_0 = 0.16\;\text{fm}^{-3}$), 1D colliding-slab, and 3+1D \texttt{HCGF} verification benchmarks:
+\begin{enumerate}
+    \item \textbf{TMEP Collision Rate \& Antisymmetrized Pauli Box \cite{Zhang2018TMEP}:} At $T = 60\;\text{MeV}$ without Pauli blocking ($\sigma_{NN} = 40\;\text{mb}$), Batched QMD measures $208.5\;\text{fm}^{-1}$ versus the exact relativistic Boltzmann rate $213.4\;\text{fm}^{-1}$ ($2.3\%$). At $T = 5\;\text{MeV}$ (Fig.~\ref{fig:tmep}a), standard Wigner blocking develops classical pile-up $f_W(0) \approx 1.38 > 1$, whereas Slater+CoMD antisymmetrization (\texttt{--antisym on}) preserves a flat Fermi core $f_{\text{AS}}(0) \approx 1.017$ (periodic-torus Bloch trace $125.000/125$, Fig.~\ref{fig:qmd_hcgf}a).
+    \item \textbf{TMEP Pion--$\Delta(1232)$ Chemical Box \cite{Ono2019TMEP} \& Zero-Sound Dispersion \cite{Colonna2021TMEP}:} At $T_0 = 60\;\text{MeV}$ and $\delta = 0.2$ ($Y_p = 0.40$, Fig.~\ref{fig:tmep}b), QMD relaxes under both Huber--Aichelin OBE and TMEP-Ono cross sections to the identical equilibrium plateau $N_\pi + N_\Delta \approx 51$ and $\pi^-/\pi^+ \approx 2.51$ ($|\Delta E|/E < 10^{-12}$), while zero-sound oscillations (Fig.~\ref{fig:tmep}c) cleanly separate \texttt{HM} ($K_0 = 380\;\text{MeV}$) from \texttt{SM} ($K_0 = 215\;\text{MeV}$) according to $\omega_{\text{HM}}/\omega_{\text{SM}} \approx \sqrt{380/215}$.
+    \item \textbf{Covariant Momentum-Dependent $T_B^{\mu\nu}$, Vertex $4\times 4$ Eckart Boost, \& 5D Conservation:} Unit Test \#32 confirms that effective-mass group velocities enhance both isotropic quasiparticle pressure ($P_{\text{qp}}^*/P_{\text{free}}^* = 1.515$) and off-diagonal directed-flow shear ($P_{\text{qp}}^{*xz}/P_{\text{free}}^{*xz} = 1.424$), cancel against $P_{\text{int}}^*$ at cold saturation ($P_E = 10^{-4}\;\text{GeV/fm}^3$), and maintain boost covariance at $y = 0.80$. As audited in Table~\ref{tab:cf_conserv}, end-to-end conservation across $(B, Q, E, \mathbf{P})$ closes within $0.1\text{--}0.8\%$ from $90$ to $1{,}500\,A\;\text{MeV}$.
+\end{enumerate}
+
+%% ============================================================================
+\section{Physics Validation and GPU Performance on FOPI Au+Au ($0.09\text{--}1.50\,A\;\text{GeV}$): \texttt{SM} vs.\ \texttt{HM}}
+\label{sec:fopi}
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fopi_qmd_auau1200.png}
+    \caption{Differential validation of antisymmetrized, Lorentz-contracted Batched-QMD ($\sigma_r = 0.85\;\text{fm}$) + covariant momentum-dependent 24-field \texttt{HCGF} + signed 4D Cornelius Cooper--Frye particlization ($M_{\text{over}} = 15$, $n_{\text{fr}} = \rho_0/8 = 0.020\;\text{fm}^{-3}$, $T_{\min} = 3.0\;\text{MeV}$, non-condensing composite bosons) on FOPI $\text{Au}+\text{Au}$ collisions at $1.20\,A\;\text{GeV}$ ($M_{\text{ev}} = 1{,}000$ QMD events per EoS comparing \texttt{SM} $K_0=215\;\text{MeV}$ and \texttt{HM} $K_0=380\;\text{MeV}$): (a) baryon-flux-weighted hypersurface temperature distribution $P(T_{\text{fr}})$; (b, c) central ($b_0 < 0.15$) light-cluster ($p, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$) and pion ($\pi^-, \pi^0, \pi^+$) yields on logarithmic and linear scales compared against FOPI data \cite{Reisdorf2010FOPI}; (d) semi-central ($0.25 < b_0 < 0.45$) rapidity spectra $dN/dy_0$; (e) directed flow $v_1(y_0)$ ($u_{t0} > 0.4$) across $p, d, A=3, {}^4\text{He}$; and (f) mid-rapidity ($|y_0| < 0.4$) elliptic squeeze-out $v_2(u_{t0})$ versus FOPI measurements \cite{Reisdorf2012FOPI}.}
+    \label{fig:fopi_1200}
+\end{figure}
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fopi_qmd_all_energies_summary.png}
+    \caption{Systematics across the 40-run FOPI $\text{Au}+\text{Au}$ beam-energy scan ($0.09\text{--}1.50\,A\;\text{GeV}$, 10 energies $\times$ 2 momentum-dependent EoS [\texttt{SM} $K_0=215\;\text{MeV}$ vs.\ \texttt{HM} $K_0=380\;\text{MeV}$, both with $m^*(p_F)/m_N = 0.700$] $\times$ 2 centralities $\times$ $1{,}000$ antisymmetrized Lorentz-QMD events coupled to covariant \texttt{HCGF} 4D Cornelius Cooper--Frye particlization using deterministic outward quadrature at $E_{\text{lab}} \le 250\,A\;\text{MeV}$ and $15\times$ signed sampling at $E_{\text{lab}} \ge 400\,A\;\text{MeV}$): (a) $A=1\text{--}4$ light-cluster yields; (b) $\pi^\mp$ and $A=6$ (${}^6\text{He}, {}^6\text{Li}$) yields; (c) $t/{}^3\text{He}$ and $\pi^-/\pi^+$ isobaric ratios; (d) mean Cooper--Frye freeze-out temperature $\langle T_{\text{fr}}\rangle(E_{\text{lab}})$; (e) mid-rapidity directed-flow slope $dv_1/dy_0$; and (f) elliptic squeeze-out $v_2(E_{\text{lab}})$ compared against FOPI data \cite{Reisdorf2010FOPI,Reisdorf2012FOPI}.}
+    \label{fig:fopi_scan}
+\end{figure}
+
+\begin{table}[t!]
+    \centering
+    \caption{Measured wall-clock execution time and end-to-end speedup of Batched-QMD coupled to 24-field \texttt{HCGF} and 4D Cornelius Cooper--Frye $A \le 6$ particlization (220-step central $\text{Au}+\text{Au}$ at $1.2\,A\;\text{GeV}$ with \texttt{MDSoft} EoS, Coulomb, Pauli blocking, and \texttt{--in-medium-xs on}) on one consumer NVIDIA GeForce RTX 3060 GPU (3,584 CUDA cores, 12~GB GDDR6) versus one AMD Ryzen 5 5600X CPU core (\texttt{taskset -c 0}).}
+    \label{tab:perf}
+    \footnotesize
+    \begin{tabular}{lcccc}
+        \toprule
+        Batched-QMD + \texttt{HCGF} Workload & 1-Core CPU & RTX 3060 GPU & Speedup & Per-Event GPU Cost \\
+        \midrule
+        Pure Batched QMD Kernel ($M_{\text{ev}} = 5{,}000$, \texttt{FP32}) & $5.56\;\text{h}$ ($20{,}000\;\text{s}$) & $111.4\;\text{s}$ & $\mathbf{179\times}$ & $22.3\;\text{ms/event}$ \\
+        QMD + 24-Field \texttt{HCGF} + 4D Cornelius CF ($5{,}000\;\text{ev}$, \texttt{FP32}) & $8.0\text{--}13.3\;\text{h}$ & $\mathbf{121.6\;\text{s}}$ ($2.0\;\text{min}$) & $\mathbf{238\times\text{--}392\times}$ & $24.3\;\text{ms/event}$ \\
+        QMD + 24-Field \texttt{HCGF} + 4D Cornelius CF ($10{,}000\;\text{ev}$, \texttt{FP32}) & $16.1\text{--}26.5\;\text{h}$ & $\mathbf{240.0\;\text{s}}$ ($4.0\;\text{min}$) & $\mathbf{241\times\text{--}398\times}$ & $24.0\;\text{ms/event}$ \\
+        QMD + 24-Field \texttt{HCGF} + 4D Cornelius CF ($5{,}000\;\text{ev}$, \texttt{FP64}) & $8.4\text{--}14.0\;\text{h}$ & $\mathbf{214.5\;\text{s}}$ ($3.6\;\text{min}$) & $\mathbf{141\times\text{--}235\times}$ & $42.9\;\text{ms/event}$ \\
+        40-Run Antisym+Lorentz FOPI \texttt{SM+HM} Scan ($4\times 10^4$ ev) & $\sim 24\;\text{days}$ & $\mathbf{\sim 1.9\;\text{h}}$ & $\mathbf{\sim 300\times}$ & $\sim 170\;\text{ms/event}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+We executed a 40-run FOPI $\text{Au}+\text{Au}$ excitation campaign spanning all 10 FOPI beam energies ($0.09, 0.12, 0.15, 0.25, 0.40, 0.60, 0.80, 1.00, 1.20,$ and $1.50\,A\;\text{GeV}$), comparing the soft (\texttt{SM}, $K_0 = 215\;\text{MeV}$) and stiff (\texttt{HM}, $K_0 = 380\;\text{MeV}$) momentum-dependent QMD equations of state ($m^*(p_F)/m_N = 0.700$) across central ($b_0 < 0.15$) and semi-central ($0.25 < b_0 < 0.45$) collisions at $M_{\text{ev}} = 1{,}000$ antisymmetrized Lorentz-QMD events ($\sigma_r = 0.85\;\text{fm}$) per configuration ($4\times 10^4$ full events). At $1.20\,A\;\text{GeV}$ (Fig.~\ref{fig:fopi_1200}), covariant momentum-dependent \texttt{HCGF} + 4D Cornelius Cooper--Frye particlization reproduces central FOPI cluster and pion multiplicities across four orders of magnitude from $p, d, t, {}^3\text{He}, {}^4\text{He}$ down to ${}^6\text{He}$ and ${}^6\text{Li}$ \cite{Reisdorf2010FOPI}, while simultaneously capturing the full rapidity dependence of directed flow $v_1(y_0)$ out to $|y_0| \simeq 1.05$ and mass-ordered out-of-plane elliptic squeeze-out $v_2(u_{t0}) < 0$ across $p, d, t, {}^4\text{He}$ \cite{Reisdorf2012FOPI} (\texttt{SM} $v_2(p) = -0.059$ vs.\ FOPI $-0.058$, $v_2(d) = -0.122$ vs.\ FOPI $-0.103$ at $u_{t0} = 0.85$). Across the $0.09\text{--}1.50\,A\;\text{GeV}$ excitation scan (Fig.~\ref{fig:fopi_scan}), \texttt{SM} and \texttt{HM} cleanly bracket experimental directed-flow slopes $dv_1/dy_0$, relativistic squeeze-out $v_2(E_{\text{lab}} \ge 0.25\,A\;\text{GeV})$, and $t/{}^3\text{He}$ and $\pi^-/\pi^+$ isobaric ratios, while achieving $238\times\text{--}398\times$ single-GPU speedup over single-core CPU execution (Table~\ref{tab:perf}).
+
+%% ============================================================================
+\section{Critical Evaluation of Design Trade-Offs, Regime of Validity, and Physical Limitations}
+\label{sec:limitations}
+
+To provide users with an unambiguous assessment of the model's domain of applicability, we document below every structural approximation and numerical limitation in the present release:
+\begin{enumerate}
+    \item \textbf{Truncation of the freeze-out HRG at $A_{\max} = 6$ and low-energy ${}^4\text{He}$ surrogate channeling:} Because the statistical species table terminates at $A = 6$ ($Z \le 3$) without intermediate-mass fragments ($Z = 3\text{--}20$) or heavy spectator evaporation residues ($A \sim 10\text{--}150$), cold bound nuclear matter ($T_{\text{fr}} \approx 3\text{--}6\;\text{MeV}$ at $E_{\text{lab}} = 90\text{--}250\,A\;\text{MeV}$ and at spectator rapidities $|y_0| \approx 1$) channels heavy-fragment baryon weight into ${}^4\text{He}$ ($B/A = 7.074\;\text{MeV}$, the deepest bound state in $A \le 6$). This causes systematic overprediction of ${}^4\text{He}$ and corresponding depletion of loosely bound $d$ ($B/A = 1.11\;\text{MeV}$) below $250\,A\;\text{MeV}$, as well as spectator-rapidity $|y_0| \approx 1$ enhancements in $dN({}^4\text{He})/dy_0$. Above $E_{\text{lab}} \ge 400\,A\;\text{MeV}$, participant matter vaporizes into $A \le 6$ clusters and nucleons ($T_{\text{fr}} \simeq 12\text{--}30\;\text{MeV}$) and yields match FOPI across four orders of magnitude. Coupling cold $T_{\text{fr}} < 6\;\text{MeV}$ patches to a Statistical Multifragmentation / GEMINI-type evaporation module is planned for future work.
+    \item \textbf{Low-energy ($90\text{--}150\,A\;\text{MeV}$) elliptic flow $v_2$ sign transition in compact AS-QMD:} In FOPI data, mid-rapidity $v_2$ transitions from weak positive in-plane rotational flow ($v_2 \approx +0.02\text{ to }+0.045$ at $90\text{--}120\,A\;\text{MeV}$) through zero near $150\text{--}200\,A\;\text{MeV}$ to negative out-of-plane squeeze-out at higher energies. With compact $\sigma_r = 0.85\;\text{fm}$ wavepackets and stochastic CoMD pairwise exchange kicks, short-range $N$-body density fluctuations damp coherent attractive orbital rotation below $150\,A\;\text{MeV}$, yielding near-zero proton $v_2 \approx -0.02$ and negative cluster $v_2$ at $90\text{--}150\,A\;\text{MeV}$ (verified unchanged with \texttt{--anisotropy off}), whereas squeeze-out $v_2(u_{t0})$ across $250\text{--}1{,}500\,A\;\text{MeV}$ agrees closely with FOPI.
+    \item \textbf{Semi-relativistic Euclidean $(\Delta\mathbf{p})^2$ in Hama $U_{\text{MDI}}$:} Evaluating $U_{\text{MDI}}$ on lab three-momentum differences $(\mathbf{p}_i/B_i - \mathbf{p}_j/B_j)^2$ rather than Poincaré-invariant transverse four-momentum differences $-q_{T,ij}^2$ introduces a measured $2.4\;\text{MeV}$ rest-frame binding shift at rapidity $y = 0.80$ (Unit Test~\#32, reduced from $62\;\text{MeV}$ prior to the vertex $4\times 4$ Eckart boost).
+    \item \textbf{Coarse-graining ensemble resolution criterion $M_{\text{ev}}\,\Delta V\,n_{\text{fr}} \gg 1$:} With zero spatial smoothing (\texttt{cg\_smooth\_passes = 0}, chosen to preserve sharp flow and shear gradients) on a $\Delta V = 1.79\;\text{fm}^3$ grid, a single nucleon deposits peak CIC density $(M_{\text{ev}}\Delta V)^{-1}$. Small exploratory ensembles ($M_{\text{ev}} \lesssim 100$ at $n_{\text{fr}} = 0.020\;\text{fm}^{-3}$) exhibit single-particle threshold blinking ($2\text{--}4\%$ Gauss drift); production runs should use $M_{\text{ev}} \ge 1{,}000$ ($M_{\text{ev}}\Delta V n_{\text{fr}} = 35.8 \gg 1$, giving $0.1\text{--}0.3\%$ conservation) or enable \texttt{cg\_smooth\_passes = 1}.
+    \item \textbf{Direct vacuum mass-shell particlization at $n_{\text{fr}} = \rho_0/8$ without hadronic afterburner:} Emitted Cooper--Frye particles materialize directly onto vacuum pole masses without post-freeze-out rescattering (while exterior \texttt{ever\_dense == 0} halo nucleons propagate through the full Coulomb + MDI tail to $t_{\max}$), leaving a $0.2\text{--}1.5\%$ potential-to-asymptotic energy offset from the residual $\sim -2\;\text{MeV}/A$ binding at $n_{\text{fr}}$.
+    \item \textbf{CoMD stochastic exchange vs.\ $O(N^4)$ FMD/AMD, peak collision overflows, and high-$u_{t0}$ exponential Pratt--Torrieri scaling:} CoMD pairwise rotations preserve the quantum Fermi plateau at $O(N^2)$ cost without full $O(N^4)$ antisymmetrized matrix forces; ultra-close central pairs at $\Delta t_{\text{sub}} = 0.10\text{--}0.20\;\text{fm}/c$ can exceed $P_{\text{coll}} > 1$ (logged transparently in \texttt{prob\_overflows} and reducible via \texttt{--substeps 4..8}); and exponential Pratt--Torrieri stretching scales azimuthal modulation by $A$ at fixed $u_{t0}$, motivating the controlled $u_{t0} < 1.0$ FOPI comparison window.
+\end{enumerate}
+
+%% ============================================================================
+\section{Program Structure, Installation, Test Run Description, and Conclusions}
+\label{sec:usage}
+
+\subsection{Repository Layout and Compilation}
+\label{subsec:build}
+
+The package is organized as a zero-external-dependency header-centric CUDA C++17 repository:
+\begin{itemize}
+    \item \texttt{include/backend/} \& \texttt{include/io/}: \texttt{cuda\_compat.cuh} (\texttt{FP64}/\texttt{FP32} traits, \texttt{DeviceBuffer<T>}, portable atomics), \texttt{philox\_rng.cuh} (Philox-4x32-10 PRNG), \texttt{config\_file.cuh} (TOML/INI parser), and \texttt{columnar\_io.cuh} (64-byte-aligned \texttt{CTRP} v1 binary I/O).
+    \item \texttt{include/physics/}: \texttt{constants.cuh}, \texttt{species.cuh} (58 species), \texttt{kinematics.cuh}, \texttt{resonances.cuh} (47 Breit--Wigner spectral functions), \texttt{cross\_sections.cuh}, \texttt{inelastic\_channels.cuh} (Huber--Aichelin OBE, TMEP-Ono, 62 reversible inelastic channels), and \texttt{mean\_field.cuh}.
+    \item \texttt{include/sim/}: \texttt{particles.cuh}, \texttt{qmd\_ensemble.cuh} (batched shared-memory QMD engine + GPU \texttt{HCGF} coarse-grainer), \texttt{hcgf\_io.cuh} (vertex $4\times 4$ Eckart boost \& Pratt--Torrieri projector), \texttt{cooper\_frye\_hypersurface.cuh} (4D Cornelius solver, \texttt{GL6$\times$Chebyshev-8} outward/signed quadrature \& signed sampling), \texttt{freezeout\_clusters.cuh} ($A\le 6$ quantum HRG inverter \& cascade decays), \texttt{init\_conditions.cuh}, and \texttt{flow\_observables.cuh}.
+    \item \texttt{src/}, \texttt{configs/}, \texttt{python/}, \texttt{scripts/}, \& \texttt{docs/}: \texttt{src/main.cu}, \texttt{src/tests.cu} (32 GPU unit tests), TOML decks (\texttt{configs/}), Polars/Pandas \& streamline SDK (\texttt{python/cluster\_transport\_io.py}), benchmark figure scripts (\texttt{scripts/}), and \texttt{docs/TECHNICAL\_AND\_PHYSICS\_GUIDE.md}.
+\end{itemize}
+
+Compiling all targets and running the 32-test GPU verification suite requires CMake $\ge 3.18$ and CUDA Toolkit $\ge 11.4$ (or any C++17 compiler with \texttt{-DTRANSPORT\_ENABLE\_CUDA=OFF}):
+\begin{lstlisting}
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 8
+./build/cluster_transport_tests
+\end{lstlisting}
+
+\subsection{Test Run Input Deck and Output Specification}
+\label{subsec:testrun}
+
+Executing the antisymmetrized, Lorentz-contracted FOPI $\text{Au}+\text{Au}$ ($1.2\,A\;\text{GeV}$) QMD + \texttt{HCGF} TOML deck (\texttt{configs/auau\_1200\_antisym\_lorentz\_qmd.toml}) across 40 events and 140 steps ($t_{\max} = 35\;\text{fm}/c$) and auditing the 64-byte-aligned \texttt{CTRP} binary output via the Python SDK:
+\begin{lstlisting}
+./build/cluster_transport_fp32 configs/auau_1200_antisym_lorentz_qmd.toml --nevents 40 --steps 140 --out runs/test_deck
+python3 python/cluster_transport_io.py runs/test_deck
+\end{lstlisting}
+verifies ppm-level QMD conservation, machine-precision surface $(B, Q)$ quadrature matching (\texttt{surf dB = 3.73e-13, surf dQ = 1.23e-13}), and zero-copy 16-column Polars/Pandas DataFrame ingestion in under 9 seconds on one NVIDIA GeForce RTX 3060 GPU.
+
+\subsection{Conclusions}
+\label{sec:conclusions}
+
+We have presented \texttt{cuda-cluster-transport}, an open-source, single-GPU relativistic Quantum Molecular Dynamics framework coupled to covariant momentum-dependent 24-field Hybrid Coarse-Grained Hydrodynamic Freeze-Out (\texttt{HCGF}) and four-dimensional Cornelius Cooper--Frye light-cluster particlization. Uniting a 58-species hadron and continuum $A \le 6$ cluster network, Huber--Aichelin OBE cross sections, analytical Landau-$m^*$ detailed-balance Jacobians, spin-resolved Slater-determinant + CoMD fermionic antisymmetrization, Maruyama Lorentz-contracted $\sigma_r = 0.85\;\text{fm}$ wavepackets, vertex-frame $4\times 4$ Eckart stress--energy projection, and low-energy deterministic outward quadrature alongside relativistic signed sampling with $238\times\text{--}398\times$ single-GPU acceleration, \texttt{cuda-cluster-transport} makes high-statistics multi-dimensional Bayesian inference of the dense nuclear equation of state practical on standard desktop hardware.
+
+\section*{Data and Code Availability}
+The complete CUDA C++17 source code, 32-test automated GPU verification suite, TOML input decks, technical reference guide, and Python analysis/benchmark scripts are openly available under the MIT License at \url{https://github.com/OlehSavchuk/cuda-cluster-transport}.
+
+\section*{Declaration of Competing Interest}
+The author declares that he has no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

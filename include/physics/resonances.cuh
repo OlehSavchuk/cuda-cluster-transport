@@ -238,8 +238,7 @@ inline SpectralNormTable compute_spectral_norm_table() {
 }
 
 HD_FUNC Real phase_space_spectral_integral(int res_id, Real sqrt_s, Real m_spec, const SpectralNormTable& norms) {
-    if (is_delta(res_id) && sqrt_s <= static_cast<Real>(SpectralNormTable::DELTA_S_MAX)) {
-        if (sqrt_s <= static_cast<Real>(SpectralNormTable::DELTA_S_MIN)) return Real(0);
+    if (is_delta(res_id) && sqrt_s >= static_cast<Real>(2.095) && sqrt_s <= static_cast<Real>(SpectralNormTable::DELTA_S_MAX)) {
         const int d_idx = res_id - DELTA_MINUS;
         const int n_idx = (std::fabs(m_spec - static_cast<Real>(phys::MASS_PROTON)) < Real(1.0e-4)) ? 0
                         : ((std::fabs(m_spec - static_cast<Real>(phys::MASS_NEUTRON)) < Real(1.0e-4)) ? 4 : -1);
@@ -255,6 +254,31 @@ HD_FUNC Real phase_space_spectral_integral(int res_id, Real sqrt_s, Real m_spec,
         }
     }
     return phase_space_spectral_integral_quad<Real>(res_id, sqrt_s, m_spec, norms);
+}
+
+HD_INLINE Real eval_1to2_decay_branch_weights(int res_id, Real m_R, bool use_med_xs,
+                                              const ResonanceDecaySpec& dspec, Real br_w[3]) {
+    Real br_sum = Real(0);
+    for (int b = 0; b < dspec.n_branches; ++b) {
+        const Real g0 = branch_partial_width_gev(res_id, b, m_R);
+        if (use_med_xs) {
+            const Real gp1 = branch_partial_width_gev(res_id, b, m_R + Real(0.10));
+            const Real gp2 = branch_partial_width_gev(res_id, b, m_R + Real(0.22));
+            Real gmax = (gp1 > g0) ? gp1 : g0;
+            if (gp2 > gmax) gmax = gp2;
+            br_w[b] = Real(1.25) * gmax;
+        } else {
+            br_w[b] = g0;
+        }
+        br_sum += br_w[b];
+    }
+    return br_sum;
+}
+
+HD_INLINE Real eval_1to2_decay_med_weight(int res_id, int branch_idx, Real m_R,
+                                          Real ma, Real mb, Real q_med, Real jac_ratio) {
+    const Real Mab_med = std::sqrt(ma * ma + q_med * q_med) + std::sqrt(mb * mb + q_med * q_med);
+    return branch_partial_width_gev(res_id, branch_idx, Mab_med) * (m_R / Mab_med) * jac_ratio;
 }
 
 HD_FUNC Real sample_breit_wigner_2to2_mass(int res_id, Real sqrt_s, Real m_spec, PhiloxRng& rng) {

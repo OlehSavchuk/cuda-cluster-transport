@@ -1,0 +1,43 @@
+# ==============================================================================
+# Au + Au @ 0.4 A GeV — Grid Vlasov-BUU + 24-Field HCGF Fluid Velocity Streamlines
+# Run:
+#   ./build/cluster_transport_fp32 configs/auau_400_buu_hydro.toml
+# ==============================================================================
+
+[run]
+mode      = "hic"
+transport = "buu"
+ntest     = 40           # Test-particle oversampling N_test
+steps     = 180
+dt_fm     = 0.25
+substeps  = 2
+box_fm    = 56.0
+grid      = 44
+seed      = 20260400
+
+[system]
+A_nuc       = 197
+Z_nuc       = 79
+elab_amev   = 400.0
+impact_b_fm = 5.5
+
+[physics]
+eos          = "md-soft"
+coulomb      = true
+pauli        = true
+reactions    = "all"
+inel_model   = "huber-aichelin"
+in_medium_ec = "exact"
+in_medium_xs = true
+
+[freezeout]
+cluster_mode  = "freezeout"
+fo_surface    = "cooper-frye"
+n_fr_fm3      = 0.080
+fo_oversample = 5
+anisotropy    = true
+decay_final   = true
+
+[output]
+output_dir   = "runs/auau_400_buu"
+tmunu_every  = 20        # Exports 24-field Eckart T^munu & v_E grids for ctio.trace_flow_streamlines()
