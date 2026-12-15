@@ -24,7 +24,7 @@ struct BinaryInelasticChannel {
     Real inv_form_scale_gev2;
 };
 
-constexpr int NUM_INELASTIC_2TO2_CHANNELS = 62;
+constexpr int NUM_INELASTIC_2TO2_CHANNELS = 82;
 
 #define TR_CH_ROW(A, B, C, D, S, F) \
     {A, B, C, D, static_cast<Real>(S), static_cast<Real>(1.0 / (F))}
@@ -91,7 +91,27 @@ constexpr int NUM_INELASTIC_2TO2_CHANNELS = 62;
     TR_CH_ROW(HELION,  ALPHA,  PROTON,  LI6_GS,  24.0, 2.0), \
     TR_CH_ROW(TRITON,  ALPHA,  PROTON,  HE6_GS,  18.0, 2.0), \
     TR_CH_ROW(PROTON,  LI6_GS, PROTON,  LI6_219, 32.0, 1.5), \
-    TR_CH_ROW(NEUTRON, LI6_GS, NEUTRON, LI6_219, 32.0, 1.5)  \
+    TR_CH_ROW(NEUTRON, LI6_GS, NEUTRON, LI6_219, 32.0, 1.5), \
+    TR_CH_ROW(PROTON,  PROTON,  DELTA_ZERO,  DELTA_PLUSPLUS, 3.6, 1.6), \
+    TR_CH_ROW(PROTON,  PROTON,  DELTA_PLUS,  DELTA_PLUS,     2.4, 1.6), \
+    TR_CH_ROW(PROTON,  NEUTRON, DELTA_MINUS, DELTA_PLUSPLUS, 5.4, 1.6), \
+    TR_CH_ROW(PROTON,  NEUTRON, DELTA_ZERO,  DELTA_PLUS,     3.0, 1.6), \
+    TR_CH_ROW(NEUTRON, NEUTRON, DELTA_MINUS, DELTA_PLUS,     3.6, 1.6), \
+    TR_CH_ROW(NEUTRON, NEUTRON, DELTA_ZERO,  DELTA_ZERO,     2.4, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_PLUSPLUS, DELTA_PLUS,  DELTA_PLUSPLUS, 9.0, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_PLUS,     DELTA_ZERO,  DELTA_PLUSPLUS, 7.5, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_PLUS,     DELTA_PLUS,  DELTA_PLUS,     0.5, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_ZERO,     DELTA_MINUS, DELTA_PLUSPLUS, 4.5, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_ZERO,     DELTA_ZERO,  DELTA_PLUS,     2.5, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_MINUS,    DELTA_MINUS, DELTA_PLUS,     4.5, 1.6), \
+    TR_CH_ROW(PROTON,  DELTA_MINUS,    DELTA_ZERO,  DELTA_ZERO,     1.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_PLUSPLUS, DELTA_ZERO,  DELTA_PLUSPLUS, 4.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_PLUSPLUS, DELTA_PLUS,  DELTA_PLUS,     1.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_PLUS,     DELTA_MINUS, DELTA_PLUSPLUS, 4.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_PLUS,     DELTA_ZERO,  DELTA_PLUS,     2.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_ZERO,     DELTA_MINUS, DELTA_PLUS,     7.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_ZERO,     DELTA_ZERO,  DELTA_ZERO,     0.5, 1.6), \
+    TR_CH_ROW(NEUTRON, DELTA_MINUS,    DELTA_MINUS, DELTA_ZERO,     9.0, 1.6)  \
 }
 
 inline constexpr BinaryInelasticChannel kHostInelasticTable[NUM_INELASTIC_2TO2_CHANNELS] = TR_INEL_TABLE_INIT;
@@ -113,21 +133,44 @@ HD_INLINE constexpr bool is_nn_ndelta_channel(int ch_idx) {
     return ch_idx >= 46 && ch_idx <= 51;
 }
 
+HD_INLINE constexpr bool is_nn_deltadelta_channel(int ch_idx) {
+    return ch_idx >= 62 && ch_idx <= 67;
+}
+
+HD_INLINE constexpr bool is_ndelta_deltadelta_channel(int ch_idx) {
+    return ch_idx >= 68 && ch_idx <= 81;
+}
+
+HD_INLINE constexpr bool is_delta_delta_channel(int ch_idx) {
+    return ch_idx >= 62 && ch_idx <= 81;
+}
+
+HD_INLINE constexpr bool is_obe_delta_channel(int ch_idx) {
+    return is_nn_ndelta_channel(ch_idx) || is_delta_delta_channel(ch_idx);
+}
+
 HD_INLINE constexpr bool channel_involves_nuclear_cluster(int ch_idx) {
-    return (ch_idx <= 45) || (ch_idx >= 52 && ch_idx <= 54) || (ch_idx >= 57);
+    return (ch_idx <= 45) || (ch_idx >= 52 && ch_idx <= 54) || (ch_idx >= 57 && ch_idx <= 61);
 }
 
 HD_INLINE bool match_inelastic_2to2_channel(int ch_idx, int id1, int id2, int& out_id3, int& out_id4) {
     const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
+    bool matched = false;
     if ((id1 == ch.a && id2 == ch.b) || (id1 == ch.b && id2 == ch.a)) {
         out_id3 = ch.c; out_id4 = ch.d;
-        return true;
-    }
-    if ((id1 == ch.c && id2 == ch.d) || (id1 == ch.d && id2 == ch.c)) {
+        matched = true;
+    } else if ((id1 == ch.c && id2 == ch.d) || (id1 == ch.d && id2 == ch.c)) {
         out_id3 = ch.a; out_id4 = ch.b;
-        return true;
+        matched = true;
     }
-    return false;
+    if (matched) {
+        const int b1 = get_species_info(id1).baryon_num, b2 = get_species_info(id2).baryon_num;
+        const int b3 = get_species_info(out_id3).baryon_num, b4 = get_species_info(out_id4).baryon_num;
+        if ((b1 - b2) * (b3 - b4) < 0) {
+            const int tmp = out_id3; out_id3 = out_id4; out_id4 = tmp;
+        }
+    }
+    return matched;
 }
 
 // Huber & Aichelin, Nucl. Phys. A 573, 587 (1994) OBE NN -> NDelta(1232) cross section [mb]
@@ -157,6 +200,47 @@ HD_INLINE Real tmep_ono_nn_ndelta_mb(int ch_idx, Real sqrt_s) {
     return cg_w * sig_I1_mb;
 }
 
+// Huber & Aichelin, Nucl. Phys. A 573, 587 (1994) OBE NN -> Delta(1232) Delta(1232) cross section [mb]
+// Exact SU(2) OBE isovector (T_1 . T_2) Clebsch-Gordan weights relative to sigma_pp->DD_tot:
+//   pp -> D0 D++ : 3/5,  pp -> D+ D+ : 2/5  (sum_pp = 1.0)
+//   pn -> D- D++ : 9/10, pn -> D0 D+ : 1/2  (sum_pn = 1.4)
+//   nn -> D- D+  : 3/5,  nn -> D0 D0 : 2/5  (sum_nn = 1.0)
+HD_INLINE Real huber_aichelin_nn_deltadelta_mb(int ch_idx, Real sqrt_s) {
+    if (!is_nn_deltadelta_channel(ch_idx)) return Real(0);
+    const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
+    const Real m_th = resonance_min_mass(ch.c) + resonance_min_mass(ch.d);
+    if (sqrt_s <= m_th + Real(0.002)) return Real(0);
+    const Real x = sqrt_s - m_th;
+    const Real x2 = x * x;
+    const Real r = x2 / (x2 + Real(0.26 * 0.26));
+    const Real f_dd = r * std::sqrt(r) * std::sqrt(std::sqrt(r)); // r^{1.75} -> x^{3.5} at threshold
+    const Real sig_pp_tot_mb = (Real(10.5) * x2 * f_dd) /
+                               (Real(0.12) + x2 + Real(0.22) * x2 * x * std::sqrt(x));
+    constexpr Real kNNDDWeights[6] = {
+        Real(0.6), Real(0.4), Real(0.9), Real(0.5), Real(0.6), Real(0.4)
+    };
+    return kNNDDWeights[ch_idx - 62] * sig_pp_tot_mb;
+}
+
+// Huber & Aichelin, Nucl. Phys. A 573, 587 (1994) OBE N Delta(1232) -> Delta(1232) Delta(1232) cross section [mb]
+// Exact SU(2) OBE (S_{N->Delta} . T_{Delta->Delta}) Clebsch-Gordan weights N_ch / 18 relative to p + D++ -> D+ + D++:
+//   pD++: {18};  pD+: {15, 1};  pD0: {9, 5};  pD-: {9, 3};
+//   nD++: {9, 3}; nD+: {9, 5};  nD0: {15, 1}; nD-: {18}
+HD_INLINE Real huber_aichelin_ndelta_deltadelta_mb(int ch_idx, Real sqrt_s) {
+    if (!is_ndelta_deltadelta_channel(ch_idx)) return Real(0);
+    const BinaryInelasticChannel ch = get_inelastic_2to2_channel(ch_idx);
+    const Real m_th = resonance_min_mass(ch.c) + resonance_min_mass(ch.d);
+    if (sqrt_s <= m_th + Real(0.002)) return Real(0);
+    const Real x = sqrt_s - m_th;
+    const Real x2 = x * x;
+    const Real r = x2 / (x2 + Real(0.22 * 0.22));
+    const Real f_dd = r * std::sqrt(r) * std::sqrt(std::sqrt(r));
+    const Real sig_ref_mb = (Real(24.0) * x2 * f_dd) /
+                            (Real(0.075) + x2 + Real(0.35) * x2 * x * std::sqrt(x));
+    constexpr int kNDDDNum18[14] = {18, 15, 1, 9, 5, 9, 3, 9, 3, 9, 5, 15, 1, 18};
+    return (static_cast<Real>(kNDDDNum18[ch_idx - 68]) / Real(18)) * sig_ref_mb;
+}
+
 // Huber & Aichelin (1994) Table II CM angular slope b(sqrt_s) in dsigma/dOmega ~ cosh(b(sqrt_s) cos theta)
 HD_INLINE Real huber_aichelin_inelastic_slope_b(Real sqrt_s) {
     if (sqrt_s <= Real(2.135)) return Real(0);
@@ -164,14 +248,22 @@ HD_INLINE Real huber_aichelin_inelastic_slope_b(Real sqrt_s) {
     return (Real(9.2) * std::pow(ds, Real(1.15))) / (Real(0.30) + std::pow(ds, Real(0.85)));
 }
 
+HD_INLINE Real huber_aichelin_deltadelta_slope_b(Real sqrt_s) {
+    if (sqrt_s <= Real(2.380)) return Real(0);
+    const Real ds = sqrt_s - Real(2.380);
+    return (Real(6.8) * std::pow(ds, Real(1.15))) / (Real(0.35) + std::pow(ds, Real(0.85)));
+}
+
 HD_INLINE void sample_inelastic_angles(int ch_idx, Real sqrt_s, InelasticModel model, AngularMode ang_mode,
                                        PhiloxRng& rng, Real& cos_theta, Real& phi) {
     phi = static_cast<Real>(phys::TWO_PI) * rng.uniform_real();
-    if (ang_mode == AngularMode::Isotropic || model != InelasticModel::HuberAichelin || !is_nn_ndelta_channel(ch_idx)) {
+    if (ang_mode == AngularMode::Isotropic || model != InelasticModel::HuberAichelin || !is_obe_delta_channel(ch_idx)) {
         cos_theta = Real(1) - Real(2) * rng.uniform_real();
         return;
     }
-    const Real b = huber_aichelin_inelastic_slope_b(sqrt_s);
+    const Real b = is_nn_ndelta_channel(ch_idx)
+        ? huber_aichelin_inelastic_slope_b(sqrt_s)
+        : huber_aichelin_deltadelta_slope_b(sqrt_s);
     const Real u = rng.uniform_real();
     if (b < Real(1.0e-4)) {
         cos_theta = Real(1) - Real(2) * u;
@@ -205,6 +297,27 @@ HD_FUNC Real inelastic_2to2_sigma_sym_fm2(int ch_idx, Real sqrt_s_sym, Real scal
                              (s * p_nn) / (Real(8) * i_nd);
         return (sym_raw < Real(250)) ? sym_raw : Real(250);
     }
+    if (is_delta_delta_channel(ch_idx)) {
+        if (model == InelasticModel::TmepOno2019) return Real(0);
+        if (model == InelasticModel::HuberAichelin) {
+            const bool is_nn_dd = is_nn_deltadelta_channel(ch_idx);
+            const Real sig_mb = is_nn_dd
+                ? huber_aichelin_nn_deltadelta_mb(ch_idx, sqrt_s_sym)
+                : huber_aichelin_ndelta_deltadelta_mb(ch_idx, sqrt_s_sym);
+            if (sig_mb <= Real(0)) return Real(0);
+            const Real ma = static_cast<Real>(get_species_info(ch.a).pole_mass_gev);
+            const Real p_in_eff = is_nn_dd
+                ? two_body_p_cm(sqrt_s_sym, ma, static_cast<Real>(get_species_info(ch.b).pole_mass_gev))
+                : phase_space_spectral_integral(ch.b, sqrt_s_sym, ma, norms);
+            const Real i_dd = double_delta_phase_space_integral(ch.c, ch.d, sqrt_s_sym, norms);
+            if (p_in_eff <= Real(0) || i_dd <= Real(0)) return Real(0);
+            const Real s = sqrt_s_sym * sqrt_s_sym;
+            const Real S_cd = (ch.c == ch.d) ? Real(2) : Real(1);
+            const Real sym_raw = scale_factor * (sig_mb * static_cast<Real>(phys::MB_TO_FM2)) *
+                                 (S_cd * s * p_in_eff) / (Real(16) * i_dd);
+            return (sym_raw < Real(250)) ? sym_raw : Real(250);
+        }
+    }
     const Real m_ab = get_species_info(ch.a).pole_mass_gev + get_species_info(ch.b).pole_mass_gev;
     const Real m_cd_min = resonance_min_mass(ch.c) + resonance_min_mass(ch.d);
     const Real m_th = (m_ab > m_cd_min) ? m_ab : m_cd_min;
@@ -236,6 +349,8 @@ HD_FUNC Real inelastic_2to2_vmoller_sigma_fm2(int ch_idx, int id1, int id2,
         p_out_eff = phase_space_spectral_integral(out2, sqrt_s, sp_out1.pole_mass_gev, norms);
     } else if (sp_out1.is_excited && !sp_out2.is_excited) {
         p_out_eff = phase_space_spectral_integral(out1, sqrt_s, sp_out2.pole_mass_gev, norms);
+    } else {
+        p_out_eff = double_delta_phase_space_integral(out1, out2, sqrt_s, norms);
     }
     if (p_out_eff <= Real(0)) return Real(0);
 
@@ -256,8 +371,12 @@ HD_FUNC Real scan_inelastic_2to2_majorants(int id1, int id2, const FourVector& p
     const Real nn_cut = use_med_xs ? Real(1.790) : Real(2.010);
     if (!enable_clusters && id1 <= NEUTRON && id2 <= NEUTRON && sqrt_s <= nn_cut) return Real(0);
 
-    constexpr int HADRON_ONLY_CHS[8] = {46, 47, 48, 49, 50, 51, 55, 56};
-    const int n_scan = enable_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 8;
+    constexpr int HADRON_ONLY_CHS[28] = {
+        46, 47, 48, 49, 50, 51, 55, 56,
+        62, 63, 64, 65, 66, 67,
+        68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81
+    };
+    const int n_scan = enable_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 28;
     Real w_sum = Real(0);
     int n_kept = 0;
     for (int ci = 0; ci < n_scan; ++ci) {
@@ -275,7 +394,8 @@ HD_FUNC Real scan_inelastic_2to2_majorants(int id1, int id2, const FourVector& p
             Real wmax = (wp1 > w) ? wp1 : w;
             if (wp2 > wmax) wmax = wp2;
             if (wm > wmax) wmax = wm;
-            w = Real(1.35) * wmax;
+            const Real mig_maj = is_obe_delta_channel(ch) ? Real(2.15) : Real(1.35);
+            w = mig_maj * wmax;
         }
         if (w > Real(0)) {
             if (!out_ch || n_kept < max_keep) {
@@ -308,8 +428,10 @@ HD_FUNC Real eval_2to2_inel_med_weight(int out3, int out4, Real m3, Real m4,
         return (g_out / S_out) * (q_med / M34_med) * jac_ratio * sigma_sym_med / (E1_in * E2_in);
     }
     if (p_cm_out <= Real(1.0e-12)) return Real(0);
-    const Real ips = sp3.is_excited ? phase_space_spectral_integral(out3, s_avail_sqrt, m4, norms)
-                                    : phase_space_spectral_integral(out4, s_avail_sqrt, m3, norms);
+    const Real ips = (sp3.is_excited && sp4.is_excited)
+        ? double_delta_phase_space_integral(out3, out4, s_avail_sqrt, norms)
+        : (sp3.is_excited ? phase_space_spectral_integral(out3, s_avail_sqrt, m4, norms)
+                          : phase_space_spectral_integral(out4, s_avail_sqrt, m3, norms));
     return (g_out / S_out) * ips * (q_med / p_cm_out) * (Real(1) / M34_med) * jac_ratio * sigma_sym_med / (E1_in * E2_in);
 }
 

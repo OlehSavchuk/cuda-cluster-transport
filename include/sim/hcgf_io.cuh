@@ -33,6 +33,8 @@ struct HcgfTmunuHeader {
 struct HcgfGridSnapshot {
     std::vector<float> fields[24];
     std::vector<float> pkin_eckart[6];
+    std::vector<float> qpi_j[4];   // Conserved quasi-pion number 4-current J_{pi+Delta}^mu [fm^-3]
+    std::vector<float> qpi_jq[4];  // Quasi-pion electric charge 4-current J_{Q,pi+Delta}^mu [fm^-3]
     bool has_frozen_particles = false;
     bool has_backflow_candidates = false;
 };
@@ -152,6 +154,137 @@ inline void compute_pratt_torrieri_lambda(const double Pstar[6], double Lambda[9
             Lambda[3 * i + j] = alpha_out[0] * R[i][0] * R[j][0] +
                                 alpha_out[1] * R[i][1] * R[j][1] +
                                 alpha_out[2] * R[i][2] * R[j][2];
+}
+
+// Landau Fermi-liquid degeneracy filter on kinetic shear tensor: suppresses cold zero-point Fermi-pressure
+// anisotropy at T_fr << E_F(n_B) while preserving full viscous squeeze-out shear at relativistic T_fr >> E_F(n_B).
+inline void filter_pkin_fermi_degeneracy(const double Pkin_in[6], double T_gev, double min_T_gev,
+                                         double nB_fm3, double Pkin_out[6]) {
+    const double p_iso = (Pkin_in[0] + Pkin_in[3] + Pkin_in[5]) / 3.0;
+    const double nb_use = std::clamp(nB_fm3, 0.005, 0.32);
+    const double pF = phys::HBARC * std::cbrt(1.5 * phys::PI * phys::PI * nb_use);
+    const double eF_gev = std::max(0.008, (pF * pF) / (2.0 * phys::MASS_NUCLEON_AVG));
+    const double dT = std::max(0.0, T_gev - min_T_gev);
+    const double chi = (dT * dT) / (dT * dT + eF_gev * eF_gev);
+    Pkin_out[0] = (1.0 - chi) * p_iso + chi * Pkin_in[0];
+    Pkin_out[1] = chi * Pkin_in[1];
+    Pkin_out[2] = chi * Pkin_in[2];
+    Pkin_out[3] = (1.0 - chi) * p_iso + chi * Pkin_in[3];
+    Pkin_out[4] = chi * Pkin_in[4];
+    Pkin_out[5] = (1.0 - chi) * p_iso + chi * Pkin_in[5];
+}
+
+// Exact 2nd-order CIC tent (sigma_CIC^2 = dx^2 / 6) sub-cell velocity-gradient dispersion deconvolution:
+// removes artificial O(dx^2) Hubble/shear grid-broadening heat & stress while guarding vacuum boundaries.
+HD_INLINE void eval_subcell_grad_deconv_cell(int c, int nx, int ny, int nz, bool periodic,
+                                             float dx, float dy, float dz,
+                                             const float* nb_f, const float* vx_f,
+                                             const float* vy_f, const float* vz_f,
+                                             const float pkin_in[6],
+                                             float& out_deps, float& out_dP, float out_dpkin[6]) {
+    out_deps = 0.0f; out_dP = 0.0f;
+    for (int s = 0; s < 6; ++s) out_dpkin[s] = 0.0f;
+    const float nb_c = nb_f[c];
+    if (nb_c <= 1.0e-5f) return;
+
+    const int ix = c % nx, iy = (c / nx) % ny, iz = c / (nx * ny);
+    auto u4_at = [&](int idx, float u4[4]) {
+        const float vx = vx_f[idx], vy = vy_f[idx], vz = vz_f[idx];
+        const float v2 = fminf(0.9990f, vx * vx + vy * vy + vz * vz);
+        const float u0 = 1.0f / std::sqrt(1.0f - v2);
+        u4[0] = u0; u4[1] = u0 * vx; u4[2] = u0 * vy; u4[3] = u0 * vz;
+    };
+    float uc[4];
+    u4_at(c, uc);
+    const float ig = 1.0f / (uc[0] + 1.0f);
+    const float L_lrf[3][4] = {
+        {-uc[1], 1.0f + uc[1] * uc[1] * ig,        uc[1] * uc[2] * ig,        uc[1] * uc[3] * ig},
+        {-uc[2],        uc[2] * uc[1] * ig, 1.0f + uc[2] * uc[2] * ig,        uc[2] * uc[3] * ig},
+        {-uc[3],        uc[3] * uc[1] * ig,        uc[3] * uc[2] * ig, 1.0f + uc[3] * uc[3] * ig}
+    };
+
+    const int coords[3] = {ix, iy, iz};
+    const int dims[3] = {nx, ny, nz};
+    const int strides[3] = {1, nx, nx * ny};
+    const float hs[3] = {dx, dy, dz};
+    const float nb_min = 0.25f * nb_c;
+
+    float dp_raw[6] = {};
+    for (int k = 0; k < 3; ++k) {
+        if (dims[k] < 2 || hs[k] <= 1.0e-6f) continue;
+        int cm = -1, cp = -1;
+        if (coords[k] > 0) cm = c - strides[k];
+        else if (periodic) cm = c + (dims[k] - 1) * strides[k];
+        if (coords[k] + 1 < dims[k]) cp = c + strides[k];
+        else if (periodic) cp = c - (dims[k] - 1) * strides[k];
+
+        const bool ok_m = (cm >= 0 && nb_f[cm] >= nb_min);
+        const bool ok_p = (cp >= 0 && nb_f[cp] >= nb_min);
+        if (!ok_m && !ok_p) continue;
+
+        float du4[4] = {};
+        if (ok_m && ok_p) {
+            float um[4], up[4];
+            u4_at(cm, um); u4_at(cp, up);
+            const float inv_2h = 0.5f / hs[k];
+            for (int m = 0; m < 4; ++m) du4[m] = (up[m] - um[m]) * inv_2h;
+        } else if (ok_p) {
+            float up[4];
+            u4_at(cp, up);
+            const float inv_h = 1.0f / hs[k];
+            for (int m = 0; m < 4; ++m) du4[m] = (up[m] - uc[m]) * inv_h;
+        } else {
+            float um[4];
+            u4_at(cm, um);
+            const float inv_h = 1.0f / hs[k];
+            for (int m = 0; m < 4; ++m) du4[m] = (uc[m] - um[m]) * inv_h;
+        }
+
+        float du_star[3] = {};
+        for (int i = 0; i < 3; ++i) {
+            du_star[i] = L_lrf[i][0] * du4[0] + L_lrf[i][1] * du4[1] + L_lrf[i][2] * du4[2] + L_lrf[i][3] * du4[3];
+        }
+        const float var_k = (hs[k] * hs[k]) * (1.0f / 6.0f) * static_cast<float>(phys::MASS_NUCLEON_AVG) * nb_c;
+        dp_raw[0] += var_k * du_star[0] * du_star[0];
+        dp_raw[1] += var_k * du_star[0] * du_star[1];
+        dp_raw[2] += var_k * du_star[0] * du_star[2];
+        dp_raw[3] += var_k * du_star[1] * du_star[1];
+        dp_raw[4] += var_k * du_star[1] * du_star[2];
+        dp_raw[5] += var_k * du_star[2] * du_star[2];
+    }
+
+    const float tr_dp = dp_raw[0] + dp_raw[3] + dp_raw[5];
+    if (tr_dp <= 1.0e-12f) return;
+    float sc = 1.0f;
+    const float tr_pk = pkin_in[0] + pkin_in[3] + pkin_in[5];
+    if (tr_pk <= 1.0e-12f) return;
+    if (tr_dp > 0.45f * tr_pk) sc = fminf(sc, (0.45f * tr_pk) / tr_dp);
+    for (int d : {0, 3, 5}) {
+        if (dp_raw[d] > 1.0e-12f) {
+            const float lim = 0.45f * fmaxf(0.0f, pkin_in[d]);
+            if (sc * dp_raw[d] > lim) sc = lim / dp_raw[d];
+        }
+    }
+    if (sc <= 0.0f) return;
+    for (int s = 0; s < 6; ++s) out_dpkin[s] = sc * dp_raw[s];
+    const float tr_use = out_dpkin[0] + out_dpkin[3] + out_dpkin[5];
+    out_deps = 0.5f * tr_use;
+    out_dP = (1.0f / 3.0f) * tr_use;
+}
+
+HD_INLINE void eval_subcell_grad_deconv_cell(int c, const GridConfig& gcfg,
+                                             const float* nb_f, const float* vx_f,
+                                             const float* vy_f, const float* vz_f,
+                                             float inout_pkin[6], float& inout_eps, float& inout_P) {
+    float deps = 0.0f, dP = 0.0f, dpkin[6] = {};
+    eval_subcell_grad_deconv_cell(
+        c, gcfg.nx, gcfg.ny, gcfg.nz, gcfg.boundary == BoundaryMode::PeriodicBox,
+        static_cast<float>(gcfg.dx()), static_cast<float>(gcfg.dy()), static_cast<float>(gcfg.dz()),
+        nb_f, vx_f, vy_f, vz_f, inout_pkin, deps, dP, dpkin);
+    if (deps <= 0.0f) return;
+    inout_eps -= deps;
+    inout_P -= dP;
+    for (int s = 0; s < 6; ++s) inout_pkin[s] -= dpkin[s];
 }
 
 template <typename T>

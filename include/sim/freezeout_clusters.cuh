@@ -62,6 +62,7 @@ struct FreezeoutConfig {
     bool local_anisotropy = true;
     double min_T_mev = 3.0;                  // Minimal freeze-out temperature floor [MeV]
     bool forbid_alpha_condensation = true;   // Forbid composite boson BEC condensation (non-condensing statistics)
+    bool freezeout_pions_mu_pi = false;      // Solve non-equilibrium pion chemical potential mu_pi from J_{pi+Delta}^mu on 4D CF surface
     std::string cells_csv_path;
 };
 
@@ -133,7 +134,7 @@ struct ThermalBaseLut {
         const double dT = (T_MAX - T_MIN) / (N_T - 1);
         for (int id = 0; id < NUM_SPECIES; ++id) {
             const SpeciesInfo sp = get_species_info(id);
-            if (is_pion(id) || is_delta(id) || sp.baryon_num <= 0) continue;
+            if (is_delta(id) || (!is_pion(id) && sp.baryon_num <= 0)) continue;
             for (int k = 0; k < N_T; ++k) {
                 species_thermal_base(id, T_MIN + k * dT, phi0[id][k], kmean[id][k], bshift[id]);
             }
@@ -326,6 +327,78 @@ inline void invert_local_cluster_eos(double nB_fm3, double Yp, double e_th_gev, 
     }
     muB_gev = phys::MASS_NEUTRON + T_gev * un;
     muQ_gev = (phys::MASS_PROTON + T_gev * up) - muB_gev;
+}
+
+// Solve non-equilibrium pion chemical potential mu_pi and isovector pion potential mu_{Q,pi} from local
+// quasi-pion number density n_{qpi} = n_{pi+Delta}^* and quasi-pion charge density n_{Q,qpi}^* at freeze-out T_gev.
+inline void solve_pion_chemical_potentials(double T_gev, double n_qpi_fm3, double n_qpi_charge_fm3,
+                                           bool quantum_stats,
+                                           double& out_mu_pi_gev, double& out_mu_qpi_gev,
+                                           double& out_n_pim, double& out_n_pi0, double& out_n_pip) {
+    out_mu_pi_gev = out_mu_qpi_gev = 0.0;
+    out_n_pim = out_n_pi0 = out_n_pip = 0.0;
+    if (n_qpi_fm3 <= 1.0e-12 || T_gev <= 1.0e-4) return;
+
+    const ThermalBaseLut& lut = get_thermal_base_lut();
+    const int n_q = quantum_stats ? 6 : 1;
+    const int ids[3] = {PION_MINUS, PION_ZERO, PION_PLUS};
+    const double chg[3] = {-1.0, 0.0, +1.0};
+    double m_pi[3], phi_q[3][7] = {};
+    for (int c = 0; c < 3; ++c) {
+        m_pi[c] = get_species_info(ids[c]).pole_mass_gev;
+        for (int q = 1; q <= n_q; ++q) {
+            double km_d = 0.0, bs_d = 0.0;
+            lut.eval(ids[c], T_gev / static_cast<double>(q), phi_q[c][q], km_d, bs_d);
+        }
+    }
+
+    auto eval_bose_pi = [&](int c, double u_pi, double u_q, double& n_val, double& dn_deta) {
+        const double eta = u_pi + chg[c] * u_q - (m_pi[c] / T_gev);
+        constexpr double ETA_CAP = -0.020;
+        const double e_eval = std::clamp(std::min(eta, ETA_CAP), -180.0, ETA_CAP);
+        double s_n = 0.0, s_dn = 0.0;
+        for (int q = 1; q <= n_q; ++q) {
+            const double term = phi_q[c][q] * std::exp(q * e_eval);
+            s_n += term;
+            s_dn += q * term;
+        }
+        if (eta > ETA_CAP) {
+            n_val = s_n + s_dn * (eta - ETA_CAP);
+            dn_deta = s_dn;
+        } else {
+            n_val = s_n;
+            dn_deta = std::max(1.0e-30, s_dn);
+        }
+    };
+
+    const double q_tgt = std::clamp(n_qpi_charge_fm3, -0.94 * n_qpi_fm3, 0.94 * n_qpi_fm3);
+    const double phi_sum = std::max(1.0e-30, phi_q[0][1] + phi_q[1][1] + phi_q[2][1]);
+    double u_pi = (m_pi[1] / T_gev) + std::log(n_qpi_fm3 / phi_sum);
+    double u_q = 0.5 * std::log((n_qpi_fm3 + q_tgt) / std::max(1.0e-30, n_qpi_fm3 - q_tgt));
+
+    for (int it = 0; it < 16; ++it) {
+        double n3[3], dn3[3];
+        for (int c = 0; c < 3; ++c) eval_bose_pi(c, u_pi, u_q, n3[c], dn3[c]);
+        const double f_n = (n3[0] + n3[1] + n3[2]) - n_qpi_fm3;
+        const double f_q = (n3[2] - n3[0]) - q_tgt;
+        if (std::fabs(f_n) + std::fabs(f_q) < 1.0e-12 * n_qpi_fm3) break;
+        const double j_nn = dn3[0] + dn3[1] + dn3[2];
+        const double j_nq = dn3[2] - dn3[0];
+        const double j_qq = dn3[0] + dn3[2] + 1.0e-30;
+        const double det = j_nn * j_qq - j_nq * j_nq;
+        if (det <= 1.0e-60) break;
+        const double du_pi = std::clamp(( j_qq * f_n - j_nq * f_q) / det, -2.0, 2.0);
+        const double du_q  = std::clamp((-j_nq * f_n + j_nn * f_q) / det, -2.0, 2.0);
+        u_pi -= du_pi;
+        u_q  -= du_q;
+    }
+
+    double dn_d = 0.0;
+    eval_bose_pi(0, u_pi, u_q, out_n_pim, dn_d);
+    eval_bose_pi(1, u_pi, u_q, out_n_pi0, dn_d);
+    eval_bose_pi(2, u_pi, u_q, out_n_pip, dn_d);
+    out_mu_pi_gev  = T_gev * u_pi;
+    out_mu_qpi_gev = T_gev * u_q;
 }
 
 inline void force_decay_delta_to_nucleon_pion(HostParticle& hp_nuc_inout, HostParticle& hp_pion_out, PhiloxRng& rng) {

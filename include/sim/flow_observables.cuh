@@ -73,20 +73,26 @@ inline std::vector<HostParticle> decay_all_unstable_for_detection(
 }
 
 // Deterministic resonance cascade integration over 6 octahedral antipodal CM directions (exact B, Q, P^mu conservation, zero RNG)
-inline std::vector<HostParticle> decay_all_unstable_deterministic(const std::vector<HostParticle>& in_particles) {
+inline void decay_single_particle_into(const HostParticle& root,
+                                       bool deterministic_decay,
+                                       std::uint64_t seed,
+                                       std::size_t root_idx,
+                                       std::vector<HostParticle>& cur,
+                                       std::vector<HostParticle>& next) {
     static constexpr double OCT_CTH[6] = {1.0, -1.0, 0.0, 0.0, 0.0, 0.0};
     static constexpr double OCT_PHI[6] = {0.0,  0.0, 0.0, phys::PI, 0.5 * phys::PI, 1.5 * phys::PI};
-    std::vector<HostParticle> cur = in_particles;
+    cur.clear();
+    cur.push_back(root);
     for (int pass = 0; pass < 6; ++pass) {
         bool any_excited = false;
-        std::vector<HostParticle> next;
-        next.reserve(cur.size() + 4096);
-        for (const HostParticle& hp : cur) {
+        next.clear();
+        for (std::size_t i = 0; i < cur.size(); ++i) {
+            const HostParticle& hp = cur[i];
             const SpeciesInfo sp = get_species_info(hp.species);
             if (!sp.is_excited) { next.push_back(hp); continue; }
             any_excited = true;
             const double w_parent = host_particle_weight(hp);
-            if (std::fabs(w_parent) <= 1.0e-18) continue;
+            if (std::fabs(w_parent) <= 1.0e-9) continue;
 
             const ResonanceDecaySpec dspec = get_decay_spec(hp.species);
             double br_w[3] = {}, br_sum = 0.0;
@@ -94,13 +100,70 @@ inline std::vector<HostParticle> decay_all_unstable_deterministic(const std::vec
                 br_w[b] = branch_partial_width_gev(hp.species, b, hp.mass);
                 br_sum += br_w[b];
             }
+            if (!deterministic_decay) {
+                PhiloxRng rng(seed ^ 0xFACE1234ULL, 999ULL + pass,
+                              static_cast<std::uint64_t>((pass == 0) ? root_idx : (root_idx * 31ULL + i)));
+                int chosen = 0;
+                if (br_sum > 0.0) {
+                    const double tgt = rng.uniform() * br_sum;
+                    double acc = 0.0;
+                    for (int b = 0; b < dspec.n_branches; ++b) {
+                        acc += br_w[b];
+                        if (tgt <= acc) { chosen = b; break; }
+                    }
+                } else {
+                    for (int b = 0; b < dspec.n_branches; ++b) {
+                        if (dspec.branches[b].br_pole > dspec.branches[chosen].br_pole) chosen = b;
+                    }
+                }
+                const int d1 = dspec.branches[chosen].d1, d2 = dspec.branches[chosen].d2;
+                const double ma = get_species_info(d1).pole_mass_gev;
+                const double mb = get_species_info(d2).pole_mass_gev;
+                const double cth = 1.0 - 2.0 * rng.uniform();
+                const double phi = phys::TWO_PI * rng.uniform();
+                const double m_eff = (hp.mass > ma + mb + 1.0e-6) ? hp.mass : (ma + mb + 1.0e-4);
+                const double E_eff = std::sqrt(m_eff * m_eff + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
+                FourVector pa{}, pb{};
+                decay_isotropic_1to2(FourVector{E_eff, hp.px, hp.py, hp.pz}, m_eff, ma, mb, cth, phi, pa, pb);
+                HostParticle ha = hp, hb = hp;
+                ha.species = d1; ha.mass = ma; ha.E = pa.t; ha.px = pa.x; ha.py = pa.y; ha.pz = pa.z;
+                hb.species = d2; hb.mass = mb; hb.E = pb.t; hb.px = pb.x; hb.py = pb.y; hb.pz = pb.z;
+                next.push_back(ha);
+                next.push_back(hb);
+                continue;
+            }
+
             if (br_sum <= 0.0) {
                 for (int b = 0; b < dspec.n_branches; ++b) { br_w[b] = dspec.branches[b].br_pole; br_sum += br_w[b]; }
             }
-            const bool full_oct = (pass == 0 && std::fabs(w_parent) >= 1.0e-2);
-            const int d_start = full_oct ? 0 : (2 * ((pass + hp.event_id) % 3));
+            const bool full_oct = (pass == 0 && std::fabs(w_parent) >= 1.0e-3);
+            const int d_start = full_oct ? 0 : (2 * static_cast<int>((root_idx + pass + i) % 3ULL));
             const int d_end   = full_oct ? 6 : (d_start + 2);
             const double inv_nd = 1.0 / static_cast<double>(d_end - d_start);
+            // Deterministic golden-ratio SO(3) rotation per decay vertex: preserves exact antipodal pair
+            // cancellation (-n_hat for d^1) and exact 4-momentum conservation while eliminating x/y axis alignment.
+            const double seq = static_cast<double>(root_idx * 17ULL + pass * 5ULL + i + 1ULL);
+            const double ca = 1.0 - 2.0 * std::fmod(seq * 0.6180339887498949, 1.0);
+            const double sa = std::sqrt(std::max(0.0, 1.0 - ca * ca));
+            const double ba = phys::TWO_PI * std::fmod(seq * 0.3819660112501051, 1.0);
+            const double ga = phys::TWO_PI * std::fmod(seq * 0.7548776662466927, 1.0);
+            const double cb = std::cos(ba), sb = std::sin(ba), cg = std::cos(ga), sg = std::sin(ga);
+            auto rot_oct_dir = [&](int d_idx, double& out_cth, double& out_phi) {
+                const double c0 = OCT_CTH[d_idx], s0 = std::sqrt(std::max(0.0, 1.0 - c0 * c0));
+                const double ux = s0 * std::cos(OCT_PHI[d_idx]);
+                const double uy = s0 * std::sin(OCT_PHI[d_idx]);
+                const double uz = c0;
+                // R = R_z(ba) R_y(acos(ca)) R_z(ga)
+                const double x1 = cg * ux - sg * uy;
+                const double y1 = sg * ux + cg * uy;
+                const double x2 = ca * x1 + sa * uz;
+                const double z2 = -sa * x1 + ca * uz;
+                const double xf = cb * x2 - sb * y1;
+                const double yf = sb * x2 + cb * y1;
+                out_cth = std::clamp(z2, -1.0, 1.0);
+                out_phi = std::atan2(yf, xf);
+                if (out_phi < 0.0) out_phi += phys::TWO_PI;
+            };
             for (int b = 0; b < dspec.n_branches; ++b) {
                 if (br_w[b] <= 0.0) continue;
                 const double w_sub = w_parent * (br_w[b] / br_sum) * inv_nd;
@@ -109,8 +172,10 @@ inline std::vector<HostParticle> decay_all_unstable_deterministic(const std::vec
                 const double m_eff = (hp.mass > ma + mb + 1.0e-6) ? hp.mass : (ma + mb + 1.0e-4);
                 const double E_eff = std::sqrt(m_eff * m_eff + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
                 for (int d = d_start; d < d_end; ++d) {
+                    double r_cth = 0.0, r_phi = 0.0;
+                    rot_oct_dir(d, r_cth, r_phi);
                     FourVector pa{}, pb{};
-                    decay_isotropic_1to2(FourVector{E_eff, hp.px, hp.py, hp.pz}, m_eff, ma, mb, OCT_CTH[d], OCT_PHI[d], pa, pb);
+                    decay_isotropic_1to2(FourVector{E_eff, hp.px, hp.py, hp.pz}, m_eff, ma, mb, r_cth, r_phi, pa, pb);
                     HostParticle ha = hp, hb = hp;
                     ha.species = d1; ha.mass = ma; ha.E = pa.t; ha.px = pa.x; ha.py = pa.y; ha.pz = pa.z; ha.weight = w_sub;
                     hb.species = d2; hb.mass = mb; hb.E = pb.t; hb.px = pb.x; hb.py = pb.y; hb.pz = pb.z; hb.weight = w_sub;
@@ -121,7 +186,32 @@ inline std::vector<HostParticle> decay_all_unstable_deterministic(const std::vec
         cur.swap(next);
         if (!any_excited) break;
     }
-    return cur;
+}
+
+template <typename Fn>
+inline void for_each_decayed_particle(const std::vector<HostParticle>& in_particles,
+                                      bool deterministic_decay,
+                                      std::uint64_t seed,
+                                      Fn&& fn) {
+    std::vector<HostParticle> cur, next;
+    cur.reserve(64);
+    next.reserve(64);
+    for (std::size_t idx = 0; idx < in_particles.size(); ++idx) {
+        const HostParticle& hp = in_particles[idx];
+        if (!get_species_info(hp.species).is_excited) {
+            fn(hp);
+            continue;
+        }
+        decay_single_particle_into(hp, deterministic_decay, seed, idx, cur, next);
+        for (const HostParticle& d : cur) fn(d);
+    }
+}
+
+inline std::vector<HostParticle> decay_all_unstable_deterministic(const std::vector<HostParticle>& in_particles) {
+    std::vector<HostParticle> out;
+    out.reserve(in_particles.size());
+    for_each_decayed_particle(in_particles, true, 0ULL, [&](const HostParticle& hp) { out.push_back(hp); });
+    return out;
 }
 
 inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_particles,
@@ -130,8 +220,6 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
                                         const std::string& flow_csv_path,
                                         std::uint64_t seed,
                                         bool deterministic_decay = false) {
-    const auto det = deterministic_decay ? decay_all_unstable_deterministic(raw_particles)
-                                         : decay_all_unstable_for_detection(raw_particles, seed);
     const double y0_norm = (y_cm_beam > 1.0e-6) ? y_cm_beam : 0.35723;
     const double u_proj = std::sinh(y0_norm);
 
@@ -181,8 +269,8 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
         }
     };
 
-    for (const auto& hp : det) {
-        if (hp.E <= std::fabs(hp.pz) + 1.0e-9) continue;
+    for_each_decayed_particle(raw_particles, deterministic_decay, seed, [&](const HostParticle& hp) {
+        if (hp.E <= std::fabs(hp.pz) + 1.0e-9) return;
         const double w_fo = host_particle_weight(hp);
         const double y0 = (0.5 * std::log((hp.E + hp.pz) / (hp.E - hp.pz))) / y0_norm;
         const int yb = static_cast<int>(std::floor((y0 - Y0_MIN) / dy0));
@@ -200,7 +288,7 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
         else if (hp.species == PION_PLUS)  add_to_cat(9, yb, y0, pt, ut0, hp.px, hp.py, w_fo);
         else if (hp.species == HE6_GS)     add_to_cat(10, yb, y0, pt, ut0, hp.px, hp.py, w_fo);
         else if (hp.species == LI6_GS)     add_to_cat(11, yb, y0, pt, ut0, hp.px, hp.py, w_fo);
-    }
+    });
 
     std::printf("\n=== FOPI Freeze-Out Yields & Midrapidity Squeeze-Out v2 (|y0|<0.4, u_t0>0.8) ===\n");
     for (int c = 0; c < N_CAT; ++c) {

@@ -309,6 +309,8 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
         } else if (!sp3.is_excited && sp4.is_excited) {
             if (s_avail_sqrt <= m3 + resonance_min_mass(out4) + Real(1.0e-5)) return 0;
             m4 = sample_breit_wigner_2to2_mass(out4, s_avail_sqrt, m3, rng);
+        } else if (sp3.is_excited && sp4.is_excited) {
+            if (!sample_double_breit_wigner_2to2_masses(out3, out4, s_avail_sqrt, norms, rng, m3, m4)) return 0;
         }
 
         const Real p_cm_out = two_body_p_cm(s_avail_sqrt, m3, m4);

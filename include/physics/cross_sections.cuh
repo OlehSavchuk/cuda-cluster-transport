@@ -25,6 +25,8 @@ struct CrossSectionConfig {
     double sigma_const_mb = 40.0;
     double sigma_nn_max_mb = 250.0;
     double excited_radius_scale = 1.0;
+    double density_screen_nu = 1.40;  // Danielewicz (NPA 673, 375) geometric screening sigma_0 = nu * rho^(-2/3) [fm^2]
+    double gmat_p0_gev = 0.335;       // Fermi-sphere overlap G-matrix threshold p_cm ~ 1.25 p_F (0.335 GeV/c)
 };
 
 HD_INLINE Real smoothstep01(Real x) {
@@ -76,7 +78,8 @@ HD_INLINE Real sigma_nn_elastic_mb(bool same_isospin, Real gamma_rel, Real sigma
 
 HD_INLINE Real elastic_cross_section_fm2(int id1, int id2,
                                          const PairKinematics& kin,
-                                         const CrossSectionConfig& cfg) {
+                                         const CrossSectionConfig& cfg,
+                                         Real rho_med_fm3 = Real(0)) {
     using namespace phys;
     constexpr Real mb2fm2 = static_cast<Real>(MB_TO_FM2);
     constexpr Real pi_r = static_cast<Real>(PI);
@@ -105,11 +108,25 @@ HD_INLINE Real elastic_cross_section_fm2(int id1, int id2,
 
     const Real sig_max = static_cast<Real>(cfg.sigma_nn_max_mb);
     if (A1 == 1 && A2 == 1) {
+        Real sig_fm2 = Real(0);
         if (is_delta(id1) || is_delta(id2)) {
-            return Real(0.5) * (sigma_nn_elastic_mb(true, kin.gamma_rel, sig_max) +
-                                sigma_nn_elastic_mb(false, kin.gamma_rel, sig_max)) * mb2fm2;
+            sig_fm2 = Real(0.5) * (sigma_nn_elastic_mb(true, kin.gamma_rel, sig_max) +
+                                   sigma_nn_elastic_mb(false, kin.gamma_rel, sig_max)) * mb2fm2;
+        } else {
+            sig_fm2 = sigma_nn_elastic_mb(sp1.charge == sp2.charge, kin.gamma_rel, sig_max) * mb2fm2;
         }
-        return sigma_nn_elastic_mb(sp1.charge == sp2.charge, kin.gamma_rel, sig_max) * mb2fm2;
+        if (rho_med_fm3 > Real(1.0e-4) && cfg.density_screen_nu > 0.0) {
+            // Dirac-Brueckner G-matrix intermediate-state Pauli suppression for overlapping Fermi spheres
+            // (|p1 - p2| < 2 p_F <=> p_cm < p_F ~ 0.275 GeV/c) combined with Danielewicz screening sigma_0 = nu_eff * rho^(-2/3)
+            const Real p0_inv = (cfg.gmat_p0_gev > 1.0e-4) ? static_cast<Real>(1.0 / cfg.gmat_p0_gev) : Real(0);
+            const Real x_pf = kin.p_cm * p0_inv;
+            const Real x2 = x_pf * x_pf;
+            const Real x6 = x2 * x2 * x2;
+            const Real g_mat = (p0_inv > Real(0)) ? ((Real(0.14) + x6) / (Real(1.0) + x6)) : Real(1.0);
+            const Real sig0_fm2 = static_cast<Real>(cfg.density_screen_nu) * g_mat * std::pow(rho_med_fm3, Real(-2.0 / 3.0));
+            sig_fm2 = sig0_fm2 * std::tanh(sig_fm2 / sig0_fm2);
+        }
+        return sig_fm2;
     }
 
     const Real sig_same = sigma_nn_elastic_mb(true, kin.gamma_rel, sig_max) * mb2fm2;
@@ -138,10 +155,15 @@ HD_INLINE void sample_elastic_angles(int id1, int id2,
 
     const SpeciesInfo sp1 = get_species_info(id1);
     const SpeciesInfo sp2 = get_species_info(id2);
-    // Huber-Aichelin / Cugnon energy-dependent NN t-slope A(s) (isotropic S-wave near threshold -> 6 (GeV/c)^-2)
-    const Real ds_el = (kin.sqrt_s > Real(1.8766)) ? (Real(3.65) * (kin.sqrt_s - Real(1.8766))) : Real(0);
-    const Real ds2 = ds_el * ds_el, ds6 = ds2 * ds2 * ds2;
-    Real B_gev_inv2 = Real(6.0) * ds6 / (Real(1) + ds6);
+    if (sp1.baryon_num == 0 || sp2.baryon_num == 0) {
+        cos_theta = Real(1) - Real(2) * rng.uniform_real();
+        return;
+    }
+    // Cugnon / SAID NN elastic t-slope B(p_cm): a = 2 B p_cm^2 -> 0 (S-wave isotropic at threshold),
+    // OPE forward/backward peaking at 90-300 MeV, and diffractive B -> 5.7 (GeV/c)^-2 above 0.8 A GeV.
+    const Real x_ope = kin.p_cm * Real(1.0 / 0.350);
+    const Real x_ope4 = (x_ope * x_ope) * (x_ope * x_ope);
+    Real B_gev_inv2 = Real(5.6) + Real(10.5) / (Real(1.0) + x_ope4);
     if (sp1.baryon_num > 1 || sp2.baryon_num > 1) {
         const Real R1 = static_cast<Real>(sp1.rms_radius_fm) * (sp1.is_excited ? static_cast<Real>(cfg.excited_radius_scale) : Real(1));
         const Real R2 = static_cast<Real>(sp2.rms_radius_fm) * (sp2.is_excited ? static_cast<Real>(cfg.excited_radius_scale) : Real(1));

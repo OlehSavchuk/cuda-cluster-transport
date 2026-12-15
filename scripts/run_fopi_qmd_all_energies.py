@@ -981,7 +981,7 @@ def main():
     ap.add_argument("--eos", type=str, default="sm-hm",
                     choices=["all", "sm-hm", "sm,hm", "md", "sm", "hm", "soft", "hard", "casc", "cascade",
                              "md-soft", "md-stiff", "skyrme-soft", "skyrme-stiff"])
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--energies", type=int, nargs="*", default=FOPI_ENERGIES)
     ap.add_argument("--only-c2", action="store_true")
     ap.add_argument("--plot-only", action="store_true")

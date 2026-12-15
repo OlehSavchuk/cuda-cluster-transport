@@ -1,6 +1,6 @@
 # CUDA Relativistic Hadron & Light-Cluster ($A \le 6$) Transport
 
-[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-32%2F32%20passing-brightgreen)](#build--verification)
+[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-35%2F35%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
 [![Technical & Physics Guide](https://img.shields.io/badge/docs-TECHNICAL__AND__PHYSICS__GUIDE-0969da)](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)
 [![CPC Manuscript](https://img.shields.io/badge/paper-CPC%20Manuscript-b31b1b)](paper/cpc_manuscript.tex)
@@ -64,72 +64,31 @@ When `nvcc` is available, Cloud-in-Cell (CIC) Vlasov propagation, 3D separable s
 
 ---
 
-## FOPI $\text{Au}+\text{Au}$ Benchmark ($0.09\text{–}1.50\,A\;\text{GeV}$)
+## FOPI $\text{Au}+\text{Au}$ Benchmark ($0.09\text{–}1.50\,A\;\text{GeV}$, `SM` vs. `HM` with MDI)
 
-Ten-energy excitation benchmark (`90–1500 A MeV`, `scripts/run_fopi_all_energies_gc_oversample.py`, $N_{\text{test}} = 20{,}000$ in `FP32` at cross-section-weighted $b_{\text{eff}}$ for central $b_0 < 0.15$ yields and semi-central $0.25 < b_0 < 0.45$ $v_1, v_2$) comparing **`SM-MD`** (`md-soft`, $K_0 = 215\;\text{MeV}, m^*/m=0.70$), **`HM-MD`** (`md-stiff`, $K_0 = 380\;\text{MeV}, m^*/m=0.70$), **`SM no-MD`** (`skyrme-soft`, $K_0 = 200\;\text{MeV}$), **`HM no-MD`** (`skyrme-stiff`, $K_0 = 380\;\text{MeV}$), and **`Cascade`** ($U = 0$) against FOPI data:
+60-run high-statistics FOPI $\text{Au}+\text{Au}$ momentum-dependent EoS benchmark (`90–1500 A MeV`, `scripts/run_fopi_qmd_all_energies.py` & `scripts/make_cpc_fopi_panel_figures.py`, $72{,}000$ full QMD collisions — $1{,}200$ central events and $2{,}400$ semi-central events $\times 20\times$ Cooper–Frye oversampling per energy per EoS in $4.17\;\text{h}$ on a single RTX 3060 GPU, $\sigma_r = 0.85\;\text{fm}$, centroid-relaxed Fermi-sea ground states with normal-ordered $(\nabla\rho_B)^2$ surface stabilization ($g_{\text{sur}} = 4.5\;\text{MeV}\cdot\text{fm}^2$) and deconvolved spin-resolved Slater/Wigner Pauli blocking, Lorentz-invariant pair-CM overlap $\rho_{ij,\text{inv}}$ & Poincaré-covariant $q_{T,ij}^2$ Hama/EDAD1 MDI ($C_{\text{md}} = -102.0\;\text{MeV}, \Lambda_{\text{md}} = 0.560\;\text{GeV}/c$), Danielewicz geometric + Dirac–Brueckner $G$-matrix overlapping-Fermi-sphere ($p_{\text{cm}} < 1.25\,p_F \approx 0.335\;\text{GeV}/c$, $\nu = 1.40$) in-medium $NN$ cross-section screening with Cugnon/SAID OPE elastic $t$-slope $B_{NN}(p_{\text{cm}})$, Huber–Aichelin OBE $NN \leftrightarrow N\Delta$, $NN \leftrightarrow \Delta\Delta$, and $N\Delta \leftrightarrow \Delta\Delta$ cross sections with channel-symmetric Migdal vertex dressing, covariant MD $T_B^{\mu\nu}$ with vertex $4\times 4$ Eckart boost, coarse-grained homogeneous mean-field floor $v_{\text{mf}}^{\text{coarse}}(n_{B,E}, \delta, e_{\text{kin}}^*)$ eliminating sub-grid cluster binding double-counting in $\varepsilon_E$, 2nd-order CIC ($\sigma_{\text{CIC}}^2 = \Delta x^2/6$) sub-cell Hubble velocity-gradient deconvolution, conserved quasi-pion 4-currents $(J_{q\pi}^\mu, J_{Q,q\pi}^\mu)$ with quantum Bose–Einstein $(\mu_\pi, \mu_{Q,\pi})$ 4D Cooper–Frye pion emission, Fermi-degeneracy-filtered Pratt–Torrieri viscous shear $\det\mathbf{\Lambda}=1$, non-condensing $A \le 6$ quantum HRG with $T_{\min}=3.0\;\text{MeV}$, Reynolds-preserving $10\times 20^3$ macro-element $SO(3)$-rotated `8×6×12` outward quadrature at $E_{\text{lab}} \le 250\,A\;\text{MeV}$, and $20\times$ signed Cooper–Frye oversampling at $E_{\text{lab}} \ge 400\,A\;\text{MeV}$) comparing **`SM`** (`md-soft`, $K_0 = 215\;\text{MeV}, m^*(p_F)/E_F = 0.758$) and **`HM`** (`md-stiff`, $K_0 = 380\;\text{MeV}, m^*(p_F)/E_F = 0.758$):
 
 <p align="center">
-  <img src="assets/fopi_gc_oversample_all_energies_summary.png" alt="FOPI Au+Au 0.09-1.50 A GeV Excitation Functions Summary" width="100%">
+  <img src="assets/fopi_qmd_yields_by_energy.png" alt="FOPI Central Au+Au Log-Scale Multiplicities Across Species and 10 Energies" width="100%">
+  <img src="assets/fopi_qmd_v1_vs_y0_by_energy.png" alt="FOPI Semi-Central Au+Au Directed Flow v1(y0) Across Species and 10 Energies" width="100%">
+  <img src="assets/fopi_qmd_v2_vs_ut0_by_energy.png" alt="FOPI Semi-Central Au+Au Elliptic Flow v2(u_t0) Across Species and 10 Energies" width="100%">
+  <img src="assets/fopi_qmd_v2_vs_y0_by_energy.png" alt="FOPI Semi-Central Au+Au Elliptic Flow v2(y0) Across Species and 10 Energies" width="100%">
 </p>
 
-<details>
-<summary><b>Per-Energy 6-Panel FOPI Comparisons — BUU + Discrete HCGF (90 – 1500 A MeV)</b></summary>
-<p align="center">
-  <img src="assets/fopi_gc_oversample_auau0090.png" alt="FOPI Au+Au 90 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau0120.png" alt="FOPI Au+Au 120 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau0150.png" alt="FOPI Au+Au 150 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau0250.png" alt="FOPI Au+Au 250 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau0400.png" alt="FOPI Au+Au 400 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau0600.png" alt="FOPI Au+Au 600 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau0800.png" alt="FOPI Au+Au 800 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau1000.png" alt="FOPI Au+Au 1000 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau1200.png" alt="FOPI Au+Au 1200 A MeV" width="100%">
-  <img src="assets/fopi_gc_oversample_auau1500.png" alt="FOPI Au+Au 1500 A MeV" width="100%">
-</p>
-</details>
+### TMEP Periodic-Box & Colliding-Slab Verification Suite (Batched QMD + Huber–Aichelin OBE)
 
-### Batched GPU Ensemble QMD + Covariant 24-Field `HCGF` + 4D Cornelius Cooper–Frye (`0.09–1.50 A GeV`, `SM` vs. `HM` with MDI)
-
-40-run FOPI $\text{Au}+\text{Au}$ momentum-dependent EoS benchmark (`90–1500 A MeV`, `scripts/run_fopi_qmd_all_energies.py --eos sm-hm`, $M_{\text{ev}} = 1{,}000$, $\sigma_r = 0.85\;\text{fm}$, Slater+CoMD antisymmetrization, Maruyama Lorentz-contracted wavepackets, Huber–Aichelin OBE cross sections, covariant MD $T_B^{\mu\nu}$ with vertex $4\times 4$ Eckart boost, Pratt–Torrieri viscous shear $\det\mathbf{\Lambda}=1$, non-condensing $A \le 6$ quantum HRG with $T_{\min}=3.0\;\text{MeV}$, deterministic outward quadrature at $E_{\text{lab}} \le 250\,A\;\text{MeV}$, and $15\times$ signed Cooper–Frye oversampling at $E_{\text{lab}} \ge 400\,A\;\text{MeV}$) comparing **`SM`** (`md-soft`, $K_0 = 215\;\text{MeV}, m^*/m = 0.70$) and **`HM`** (`md-stiff`, $K_0 = 380\;\text{MeV}, m^*/m = 0.70$):
+Four-panel Transport Model Evaluation Project (TMEP) verification (`scripts/make_cpc_qmd_hcgf_figures.py`) covering Zhang et al. (*Phys. Rev. C* **97**, 034918, 2018) degenerate Fermi–Dirac Pauli blocking, Ono et al. (*Phys. Rev. C* **100**, 044617, 2019) $NN \leftrightarrow N\Delta \leftrightarrow N\pi$ chemical & isospin equilibration with Huber–Aichelin (*Nucl. Phys. A* **573**, 587, 1994) OBE cross sections, Colonna et al. (*Phys. Rev. C* **104**, 024603, 2021) zero-sound standing waves, and 1D colliding nuclear slabs:
 
 <p align="center">
-  <img src="assets/fopi_qmd_all_energies_summary.png" alt="FOPI Au+Au Batched QMD + 4D Cornelius Cooper-Frye Summary" width="100%">
+  <img src="assets/qmd_tmep_verification.png" alt="Batched-QMD TMEP Box and Colliding-Slab Verification Suite" width="100%">
 </p>
 
-<details>
-<summary><b>10 Energies × 6 Species Flow Grids (v1, v2 vs. u_t0 &lt; 1 and y0) &amp; Per-Energy QMD + Cooper–Frye Comparisons</b></summary>
-<p align="center">
-  <img src="assets/fopi_qmd_grid_v2_vs_ut0.png" alt="QMD + 4D Cooper-Frye v2 vs ut0 Grid" width="100%">
-  <img src="assets/fopi_qmd_grid_v1_vs_y0.png" alt="QMD + 4D Cooper-Frye v1 vs y0 Grid" width="100%">
-  <img src="assets/fopi_qmd_grid_v1_vs_ut0.png" alt="QMD + 4D Cooper-Frye v1 vs ut0 Grid" width="100%">
-  <img src="assets/fopi_qmd_grid_v2_vs_y0.png" alt="QMD + 4D Cooper-Frye v2 vs y0 Grid" width="100%">
-  <img src="assets/fopi_qmd_auau0090.png" alt="QMD Au+Au 90 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau0120.png" alt="QMD Au+Au 120 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau0150.png" alt="QMD Au+Au 150 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau0250.png" alt="QMD Au+Au 250 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau0400.png" alt="QMD Au+Au 400 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau0600.png" alt="QMD Au+Au 600 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau0800.png" alt="QMD Au+Au 800 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau1000.png" alt="QMD Au+Au 1000 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau1200.png" alt="QMD Au+Au 1200 A MeV" width="100%">
-  <img src="assets/fopi_qmd_auau1500.png" alt="QMD Au+Au 1500 A MeV" width="100%">
-</p>
-</details>
+### Antisymmetrized Fermionic QMD (`--antisym on`), Lorentz-Contracted Wavepackets (`--lorentz-qmd on`), & 24-Field `HCGF` 4D Cooper–Frye
 
-### TMEP Periodic-Box & Colliding-Slab Verification Suite (Huber–Aichelin + BUU & QMD)
-
-Four-panel Transport Model Evaluation Project (TMEP) verification (`scripts/run_tmep_benchmarks.py`) covering Zhang et al. (*Phys. Rev. C* **97**, 034918, 2018) degenerate Fermi–Dirac Pauli blocking, Ono et al. (*Phys. Rev. C* **100**, 044617, 2019) $NN \leftrightarrow N\Delta \leftrightarrow N\pi$ chemical & isospin equilibration with Huber–Aichelin (*Nucl. Phys. A* **573**, 587, 1994) OBE cross sections, Colonna et al. (*Phys. Rev. C* **104**, 024603, 2021) Vlasov zero-sound standing waves, and 1D colliding nuclear slabs:
+Spin-resolved complex Hermitian **Slater-determinant Cholesky Gram-matrix projector** ($\|\mathbf{L}^{-1}\mathbf{b}\|^2$) + **CoMD $\det B$-ascending two-body fermion exchange** (Papa, Maruyama, & Bonasera, *Phys. Rev. C* **64**, 024612, 2001) + periodic 3-torus Bloch Slater occupation, **Maruyama Lorentz-contracted wavepackets** ($\rho_{ij,\text{coll}} = \gamma_{ij}(4\pi L)^{-3/2}e^{-r_{ij,\text{cm}}^2/(4L)}$) with exact canonical momentum-derivative velocities $\Delta\mathbf{v}_i^{\text{LC}} = \partial V_{\text{LC}}/\partial\mathbf{p}_i$, reaction-plane 24-field `HCGF` Eckart streamlines, and 4D Cornelius Cooper–Frye light-cluster $p_T$ spectra:
 
 <p align="center">
-  <img src="assets/tmep_box_slab_verification.png" alt="TMEP Box and Colliding-Slab Verification Suite" width="100%">
-</p>
-
-### Antisymmetrized Fermionic QMD (`--antisym on`), `pBUU`-Grade 6D Pauli Grid & Lorentz-Contracted Wavepackets (`--lorentz-qmd on`)
-
-Spin-resolved complex Hermitian **Slater-determinant Cholesky Gram-matrix projector** ($\|\mathbf{L}^{-1}\mathbf{b}\|^2$) + **CoMD $\det B$-ascending two-body fermion exchange** (Papa, Maruyama, & Bonasera, *Phys. Rev. C* **64**, 024612, 2001) + quantum Slater one-body occupation $\text{Tr}[B^{-1}|\varphi\rangle\langle\varphi|(\mathbf{p})]$, alongside **Maruyama RQMD/QMD Lorentz-contracted wavepackets** ($\rho_{ij}^{\text{LC}} = \gamma_{ij}(4\pi L)^{-3/2}e^{-r_{ij,\text{cm}}^2/(4L)}$) with exact canonical momentum-derivative velocities $\Delta\mathbf{v}_i^{\text{LC}} = \partial V_{\text{LC}}/\partial\mathbf{p}_i$ (`scripts/run_antisym_lorentz_demo.py`):
-
-<p align="center">
-  <img src="assets/antisym_lorentz_verification.png" alt="Antisymmetrized QMD and Lorentz-Contracted Wavepackets Verification" width="100%">
+  <img src="assets/qmd_hcgf_quantum_and_streamlines.png" alt="Antisymmetrized Lorentz-QMD, HCGF Streamlines, and 4D Cooper-Frye Spectra" width="100%">
 </p>
 
 ### Microscopic Detailed Balance Verification (In-Medium `MDSoft` Jacobian & Bidirectional Chemical Relaxation)
@@ -139,18 +98,6 @@ Spin-resolved complex Hermitian **Slater-determinant Cholesky Gram-matrix projec
   <img src="assets/detailed_balance_chemical_relaxation.gif" alt="Bidirectional Chemical Relaxation to Detailed-Balance Equilibrium" width="100%">
 </p>
 
-<details>
-<summary><b>Additional Physics Demonstrations (Collision Dynamics, EoS, Pions/Deltas, FP32 vs. FP64, Spinodal)</b></summary>
-<p align="center">
-  <img src="assets/auau_250amev_collision.gif" alt="Au+Au 250 A MeV Collision" width="100%">
-  <img src="assets/eos_and_optical_potential.png" alt="Nuclear Matter EoS and Optical Potential" width="100%">
-  <img src="assets/pion_delta_physics.png" alt="Pion and Delta(1232) Transport" width="100%">
-  <img src="assets/fp64_vs_fp32_comparison.png" alt="FP64 vs FP32 Precision Comparison" width="100%">
-  <img src="assets/spinodal_meanfield_vs_free.gif" alt="Spinodal Instability" width="100%">
-  <img src="assets/nucleation_n0_over_8_T20MeV.gif" alt="Sub-saturation Cluster Nucleation" width="100%">
-</p>
-</details>
-
 ---
 
 ## Physics Summary
@@ -158,10 +105,10 @@ Spin-resolved complex Hermitian **Slater-determinant Cholesky Gram-matrix projec
 Full derivations, cross-section formulas, detailed-balance Jacobians, covariant momentum-dependent stress–energy tensor & vertex $4\times 4$ Eckart boost, GPU shared-memory kernel layouts, binary file specifications, and a complete critical evaluation of model approximations are documented in **[`docs/TECHNICAL_AND_PHYSICS_GUIDE.md`](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)**, **[`docs/PHYSICS_MANUAL.md`](docs/PHYSICS_MANUAL.md)**, and the companion **Computer Physics Communications** manuscript **[`paper/cpc_manuscript.tex`](paper/cpc_manuscript.tex)**.
 
 - **Species & Resonances (`species.cuh`, `resonances.cuh`)**: 11 stable/ground species ($p, n, \pi^{\pm,0}, d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$) + 4 $\Delta(1232)$ states + 43 TUNL $A=2,4,5,6$ resonances with unit-normalized Blatt–Weisskopf Breit–Wigner spectral functions and sequential multi-step cascade decays.
-- **Mean Field & Coulomb (`mean_field.cuh`, `coulomb_poisson.cuh`)**: Density-dependent Skyrme (`skyrme-soft` $K_0=200$, `skyrme-stiff` $K_0=380\;\text{MeV}$) and Lorentzian momentum-dependent (`md-soft` $K_0=215$, `md-stiff` $K_0=380\;\text{MeV}$, $m^*/m \approx 0.70$) potentials with symplectic CIC forces, in-medium collision energy conservation (`--in-medium-ec <off|on|exact>`), and a 3D spectral Poisson Coulomb solver with $\ell \le 2$ multipole open boundaries.
-- **Collisions, Huber–Aichelin OBE Cross Sections & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections, **Huber–Aichelin (1994)** OBE $NN \leftrightarrow N\Delta(1232)$ cross sections and $\cosh(b(\sqrt{s})\cos\theta)$ angular distributions (`--inel-model <huber-aichelin|tmep-ono|parametric>`) with exact off-shell spectral-integral detailed balance, $2 \leftrightarrow 1$ resonance formation/decay, 62 reversible $2 \leftrightarrow 2$ inelastic channels, analytical Landau effective-mass $(m^*/m)^2$ cross-section & angle-dependent Jacobian scaling (`--in-medium-xs <on|off>`), lock-free per-cell `DisjointPairs` sampling, and 6D $(1 - f_3)(1 - f_4)$ Pauli blocking.
-- **Batched GPU Ensemble QMD (`qmd_ensemble.cuh`, `--mode qmd`)**: Evolves $M_{\text{ev}}$ independent Quantum Molecular Dynamics events simultaneously in GPU shared memory (`1 CUDA block = 1 event`) with pairwise Gaussian Skyrme + symmetry + Lorentzian MDI + exact $\text{erf}(r/\sqrt{4L})/r$ Coulomb forces, Warp-0 cooperative in-medium pair root-finding, 6D Wigner-overlap Pauli blocking, and on-GPU ensemble-averaged `HCGF` $T_B^{\mu\nu}$ coarse-graining.
-- **Eckart HCGF & 3+1D Cornelius Cooper–Frye Freeze-Out (`hcgf_io.cuh`, `cooper_frye_hypersurface.cuh`, `freezeout_clusters.cuh`)**: Supports both 4D Cornelius hypercube hypersurface construction (`--fo-surface cooper-frye`, Huovinen & Petersen `Line -> Square -> Cube -> Hypercube` algorithm with multi-element hypercubes, exact covariant $d\Sigma_\mu$, and $(p^\mu d\Sigma_\mu)\Theta(p^\mu d\Sigma_\mu)$ Cooper–Frye sampling) and discrete cell freeze-out (`--fo-surface cell`), inverting the interacting quantum Fermi/Bose $A \le 6$ cluster-gas EoS with Pratt–Torrieri shear anisotropy ($p_i^* = \Lambda_{ij} q_j, \det\Lambda = 1$).
+- **Mean Field, Isovector MDI & Coulomb (`mean_field.cuh`, `qmd_ensemble.cuh`, `coulomb_poisson.cuh`)**: Density-dependent Skyrme (`skyrme-soft` $K_0=200$, `skyrme-stiff` $K_0=380\;\text{MeV}$), Hama/EDAD1-calibrated Lorentzian momentum-dependent (`md-soft` $K_0=215$, `md-stiff` $K_0=380\;\text{MeV}$, $C_{\text{md}} = -102\;\text{MeV}, \Lambda_{\text{md}} = 0.56\;\text{GeV}/c, m^*(p_F)/E_F \approx 0.758$), density-power symmetry energy $S_{\text{pot}}(\rho/\rho_0)^{\gamma_{\text{sym}}}$ (`--sym-gamma`, `--esym-mev`), and Lane isovector MDI $C_{\text{md,iso}}$ with neutron–proton effective-mass splitting $m_n^* \neq m_p^*$ (`--md-iso-mev`), paired with in-medium collision energy conservation (`--in-medium-ec <off|on|exact>`), normal-ordered $(\nabla\rho_B)^2$ surface stabilization ($g_{\text{sur}} = 4.5\;\text{MeV}\cdot\text{fm}^2$), and 3D spectral Poisson / Gaussian $\text{erf}$ Coulomb solvers.
+- **Collisions, Geometric Screening, Huber–Aichelin OBE Cross Sections & Pauli Blocking (`stepper.cuh`, `cross_sections.cuh`, `inelastic_channels.cuh`, `pauli_blocking.cuh`)**: Cancellation-free relativistic kinematics ($Q^2 = |E_2\vec{p}_1 - E_1\vec{p}_2|^2 - |\vec{p}_1 \times \vec{p}_2|^2$), ERE/Kikuchi–Kawai/Cugnon $NN$ + Gaussian Glauber cluster elastic cross sections with Danielewicz geometric + Dirac–Brueckner $G$-matrix Fermi-sphere overlap ($p_0 = 0.335\;\text{GeV}/c$) in-medium $NN$ screening $\sigma_{\text{med}} = \sigma_0\tanh(\sigma_{\text{free}}/\sigma_0)$ ($\sigma_0 = \nu g_{\text{mat}}(p_{\text{cm}})\tilde{\rho}^{-2/3}$, `--xs-screen-nu 1.40`, `--gmat-p0-gev 0.335`) and Cugnon/SAID OPE $NN$ elastic $t$-slope $B_{NN}(p_{\text{cm}})$, **Huber–Aichelin (1994)** OBE $NN \leftrightarrow N\Delta(1232)$, $NN \leftrightarrow \Delta\Delta$, and $N\Delta \leftrightarrow \Delta\Delta$ cross sections and $\cosh(b(\sqrt{s})\cos\theta)$ angular distributions (`--inel-model <huber-aichelin|tmep-ono|parametric>`) with channel-symmetric Migdal spin–isospin vertex dressing and exact single- and double-spectral-integral Wolf/Liouville detailed balance, $2 \leftrightarrow 1$ resonance formation/decay, 82 reversible $2 \leftrightarrow 2$ inelastic channels, analytical isoscalar + isovector Landau effective-mass $(m_{n,p}^*/m)^2$ cross-section & angle-dependent Jacobian scaling (`--in-medium-xs <on|off>`), and 6D $(1 - f_3)(1 - f_4)$ Slater/Wigner Pauli blocking.
+- **Batched GPU Ensemble QMD (`qmd_ensemble.cuh`, `--mode qmd`)**: Evolves $M_{\text{ev}}$ independent Quantum Molecular Dynamics events simultaneously in GPU shared memory (`1 CUDA block = 1 event`) with pairwise Gaussian Skyrme + density-power symmetry + isoscalar/isovector Lorentzian MDI + $(\nabla\rho_B)^2$ surface + exact $\text{erf}(r/\sqrt{4L})/r$ Coulomb forces, Warp-0 cooperative in-medium pair root-finding, $12\times 12$ complex Cholesky Slater Pauli blocking + 8-warp intra-/inter-nuclear CoMD fermion exchange, and on-GPU ensemble-averaged 28-channel `HCGF` $(T_B^{\mu\nu}, J_B^\mu, J_{Q,B}^\mu, J_{q\pi}^\mu, J_{Q,q\pi}^\mu)$ coarse-graining.
+- **Eckart HCGF, Sub-Cell Deconvolution, Quasi-Pion $\mu_\pi$ & 3+1D Cornelius Cooper–Frye (`hcgf_io.cuh`, `cooper_frye_hypersurface.cuh`, `freezeout_clusters.cuh`)**: Combines vertex-frame $4\times 4$ Eckart boosts, exact 2nd-order CIC tent ($\sigma_{\text{CIC}}^2 = \Delta x^2/6$) sub-cell Hubble velocity-gradient deconvolution (`--subcell-deconv <on|off>`), 4D Cornelius hypercube hypersurface extraction (`--fo-surface cooper-frye`), interacting quantum Fermi/Bose $A \le 6$ cluster-gas EoS inversion, non-equilibrium quantum Bose–Einstein $(\mu_\pi, \mu_{Q,\pi})$ Cooper–Frye pion emission (`--cf-pions <on|off>`) closing $\partial_\mu(J_{Q,B}^\mu + J_{Q,q\pi}^\mu) \equiv 0$, and Fermi-degeneracy-filtered Pratt–Torrieri shear anisotropy ($p_i^* = \Lambda_{ij} q_j, \det\Lambda = 1$).
 
 ---
 
@@ -219,7 +166,7 @@ run.to_hdf5("runs/auau_1200/particles.h5")
 │   └── references.bib              # BibTeX bibliography
 ├── src/
 │   ├── main.cu                     # Unified driver (TOML input + CLI), CTRP/HCGF/CHYD/CTR2 binary writers
-│   └── tests.cu                    # 32-test automated physics, TMEP box/slab, I/O & conservation suite
+│   └── tests.cu                    # 35-test automated physics, TMEP box/slab, I/O & conservation suite
 └── scripts/                        # TMEP & FOPI benchmark runners and plotting utilities
 ```
 
@@ -236,7 +183,7 @@ run.to_hdf5("runs/auau_1200/particles.h5")
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
-# Run all 28 physics, TMEP box/slab & numerical conservation tests
+# Run all 35 physics, TMEP box/slab & numerical conservation tests
 ctest --test-dir build --output-on-failure -V
 
 # Generate the 4-panel TMEP Box & Colliding-Slab verification figure

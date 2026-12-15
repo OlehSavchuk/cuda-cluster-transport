@@ -225,6 +225,11 @@ void print_usage(const char* prog) {
         "  --antisym <on|off>                 Antisymmetrized spin-resolved Slater-Gram + CoMD QMD state\n"
         "  --lorentz-qmd <on|off>             Lorentz-contracted covariant QMD wavepackets + canonical dp velocity\n"
         "  --pauli-pot <on|off>               Antisymmetrized phase-space Pauli exchange potential V_Pauli in QMD\n"
+        "  --cf-pions <auto|on|off>           Cooper-Frye non-equilibrium mu_pi quasi-pion emission (default: auto ON in QMD)\n"
+        "  --subcell-deconv <on|off>          Sub-cell CIC Hubble velocity-gradient thermal/shear deconvolution (default: on)\n"
+        "  --sym-gamma <float>                Symmetry-energy density power gamma_sym in S_pot*(rho/rho0)^gamma_sym (default: 1.0)\n"
+        "  --md-iso-mev <float>               Isovector Lane MDI strength C_md,iso [MeV] (<0: m_n*<m_p*, >0: m_n*>m_p*, default: 0)\n"
+        "  --esym-mev <float>                 Target symmetry energy E_sym(rho0) [MeV] when recalibrating S_pot (<0: preset default)\n"
         "  --coulomb <on|off>                 Coulomb interaction (default: auto ON in hic/qmd)\n"
         "  --anisotropy <on|off>              Pratt-Torrieri momentum anisotropy (default: on)\n"
         "  --in-medium-ec <off|on|exact>      In-medium energy conservation\n"
@@ -279,12 +284,15 @@ int main(int argc, char** argv) {
     double inelastic_scale = 1.0, dt_fm = 0.20, box_L = 20.0, temp_mev = 55.0, muB_mev = 780.0, qmd_L_fm2 = 0.7225;
     double cluster_boost = 1.0, excited_boost = 1.0, elab_amev = 250.0, impact_b = 5.5;
     double nfr_fm3 = 0.040, min_T_fr_mev = 3.0, freezeout_tmin = -1.0, proton_frac = -1.0, standing_wave_amp = 0.0;
+    double sym_gamma = 1.0, md_iso_mev = 0.0, esym_mev = -1.0;
+    double cmd_override_mev = 1.0e9, lam_md_override_gev = -1.0, g_sur_override_mev = -1.0;
     int n_particles = 32000, n_test = 20, n_steps = 100, substeps = 2, grid_n = 10;
     int A_nuc = 197, Z_nuc = 79, dump_hydro_every = 5, dump_tmunu_every = 5;
-    int fo_oversample = 1, pauli_override = -1, coulomb_override = -1, med_xs_override = -1, max_cluster_A = 6;
+    int fo_oversample = 1, pauli_override = -1, pauli_pot_override = -1, coulomb_override = -1, med_xs_override = -1, max_cluster_A = 6;
     int freezeout_every = 2, dump_every = 1, dump_limit = 4000, frames_every = 0, out_tmunu_every = 0, decay_final_override = -1;
+    int cf_pions_override = -1;
     bool init_thermal_pions = false, gc_box_init = false, fermi_box_init = false, amd_box_init = false, local_anisotropy = true, only_print_species = false;
-    bool ntest_explicit = false, antisym_qmd = false, lorentz_qmd = false, pauli_pot_qmd = false, forbid_alpha_cond = true;
+    bool ntest_explicit = false, antisym_qmd = false, lorentz_qmd = false, forbid_alpha_cond = true, subcell_deconv = true;
 
     CrossSectionConfig xs_cfg{};
     StepperConfig step_cfg{};
@@ -360,7 +368,22 @@ int main(int argc, char** argv) {
         else if (arg == "--pauli" || arg == "--pauli-blocking") pauli_override = parse_on(next_str()) ? 1 : 0;
         else if (arg == "--antisym" || arg == "--antisymmetrized") antisym_qmd = parse_on(next_str());
         else if (arg == "--lorentz-qmd" || arg == "--lorentz-wavepackets") lorentz_qmd = parse_on(next_str());
-        else if (arg == "--pauli-pot" || arg == "--pauli-potential") pauli_pot_qmd = parse_on(next_str());
+        else if (arg == "--pauli-pot" || arg == "--pauli-potential") {
+            const std::string v = next_str();
+            pauli_pot_override = (v == "auto") ? -1 : (parse_on(v) ? 1 : 0);
+        }
+        else if (arg == "--cf-pions" || arg == "--mu-pi") {
+            const std::string v = next_str();
+            cf_pions_override = (v == "auto") ? -1 : (parse_on(v) ? 1 : 0);
+        }
+        else if (arg == "--subcell-deconv") subcell_deconv = parse_on(next_str());
+        else if (arg == "--sym-gamma" || arg == "--gamma-sym") sym_gamma = std::max(0.1, std::stod(next_str()));
+        else if (arg == "--md-iso-mev" || arg == "--cmd-iso-mev") md_iso_mev = std::stod(next_str());
+        else if (arg == "--esym-mev") esym_mev = std::stod(next_str());
+        else if (arg == "--cmd-mev") cmd_override_mev = std::stod(next_str());
+        else if (arg == "--lam-md-gev") lam_md_override_gev = std::stod(next_str());
+        else if (arg == "--g-sur-mev") g_sur_override_mev = std::max(0.0, std::stod(next_str()));
+        else if (arg == "--gmat-p0-gev") xs_cfg.gmat_p0_gev = std::max(0.0, std::stod(next_str()));
         else if (arg == "--coulomb") coulomb_override = parse_on(next_str()) ? 1 : 0;
         else if (arg == "--max-cluster-A") max_cluster_A = std::stoi(next_str());
         else if (arg == "--nfr") nfr_fm3 = std::stod(next_str());
@@ -399,6 +422,7 @@ int main(int argc, char** argv) {
         else if (arg == "--excited-boost") excited_boost = std::stod(next_str());
         else if (arg == "--xs") xs_cfg.model = (next_str() == "const") ? CrossSectionModel::ConstantIsotropic : CrossSectionModel::ParametricGlauber;
         else if (arg == "--sigma-mb") xs_cfg.sigma_const_mb = std::stod(next_str());
+        else if (arg == "--xs-screen-nu") xs_cfg.density_screen_nu = std::max(0.0, std::stod(next_str()));
         else if (arg == "--ang") xs_cfg.angular_mode = (next_str() == "iso") ? AngularMode::Isotropic : AngularMode::ForwardDiffractive;
         else if (arg == "--scheme") step_cfg.scheme = (next_str() == "allpairs") ? CollisionScheme::AllPairs : CollisionScheme::DisjointPairs;
         else if (arg == "--seed") step_cfg.seed = std::stoull(next_str());
@@ -432,6 +456,7 @@ int main(int argc, char** argv) {
 
     MeanFieldConfig mf_cfg = make_mean_field_config(eos_preset);
     mf_cfg.coulomb_enabled = (coulomb_override >= 0) ? (coulomb_override == 1) : is_hic_scenario;
+    const bool pauli_pot_qmd = (pauli_pot_override >= 0) ? (pauli_pot_override == 1) : false;
 
     step_cfg.dt_fm = dt_fm;
     step_cfg.n_test = n_test;
@@ -622,6 +647,7 @@ int main(int argc, char** argv) {
     fo_cfg.n_fr_fm3 = nfr_fm3;
     fo_cfg.min_T_mev = min_T_fr_mev;
     fo_cfg.forbid_alpha_condensation = forbid_alpha_cond;
+    fo_cfg.freezeout_pions_mu_pi = (cf_pions_override >= 0) ? (cf_pions_override == 1) : (use_qmd && use_cf_hypersurface);
     fo_cfg.max_cluster_A = max_cluster_A;
     fo_cfg.local_anisotropy = local_anisotropy;
     fo_cfg.cells_csv_path = freezeout_cells_csv;
@@ -632,10 +658,12 @@ int main(int argc, char** argv) {
     } else if (is_hic_scenario) {
         const double R_ws = 1.12 * std::cbrt(static_cast<double>(A_nuc));
         const double beta_cm = std::max(0.05, std::tanh(y_cm_beam));
+        const double gamma_cm = std::cosh(y_cm_beam);
         const double t_overlap = (R_ws + 2.5) / beta_cm;
         fo_cfg.peak_track_time_fm = 0.55 * t_overlap;
         if (use_qmd && use_cf_hypersurface) {
-            fo_cfg.min_time_fm = (R_ws + 2.5 + 0.75 * R_ws / std::cosh(y_cm_beam)) / beta_cm;
+            const double t_pass = t_overlap + (0.20 * R_ws) / (gamma_cm * gamma_cm * beta_cm);
+            fo_cfg.min_time_fm = std::min(0.60 * (n_steps * dt_fm), t_pass);
         } else {
             fo_cfg.min_time_fm = use_cf_hypersurface ? (0.90 * t_overlap) : (t_overlap + 1.0);
         }
@@ -812,11 +840,21 @@ int main(int argc, char** argv) {
         qcfg.antisymmetrized = antisym_qmd;
         qcfg.in_medium_energy_conservation = step_cfg.in_medium_energy_conservation;
         qcfg.in_medium_cross_sections = step_cfg.in_medium_cross_sections;
+        qcfg.subcell_grad_deconv = subcell_deconv;
         qcfg.seed = step_cfg.seed;
 
-        QmdEosParams qeos = make_qmd_eos_params(eos_preset, mf_cfg.coulomb_enabled);
+        QmdEosParams qeos = make_qmd_eos_params(eos_preset, mf_cfg.coulomb_enabled, true, pauli_pot_qmd);
         qeos.lorentz_wavepackets = lorentz_qmd;
-        qeos.pauli_potential_enabled = pauli_pot_qmd;
+        if (qeos.enabled && qeos.has_md() && (cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0)) {
+            if (cmd_override_mev < 1.0e8) qeos.C_md_gev = cmd_override_mev * 1.0e-3;
+            if (lam_md_override_gev > 0.0) qeos.Lambda_md_gev = lam_md_override_gev;
+            recalibrate_qmd_skyrme_from_md(qeos);
+        }
+        if (qeos.enabled && (std::fabs(sym_gamma - 1.0) > 1.0e-9 || std::fabs(md_iso_mev) > 1.0e-9 || esym_mev > 0.0)) {
+            configure_qmd_symmetry_eos(qeos, sym_gamma, md_iso_mev * 1.0e-3, (esym_mev > 0.0) ? (esym_mev * 1.0e-3) : -1.0);
+        }
+        if (g_sur_override_mev >= 0.0 && qeos.enabled) qeos.g_sur_gev_fm2 = g_sur_override_mev * 1.0e-3;
+        else if (is_hic_scenario && qeos.enabled && qeos.g_sur_gev_fm2 == 0.0) qeos.g_sur_gev_fm2 = 0.0045;
         QmdEnsemble qmd(qcfg, qeos, xs_cfg, rxn_cfg, gcfg);
         if (!init_particles_path.empty()) {
             std::vector<std::vector<HostParticle>> evs(qcfg.n_events);

@@ -34,9 +34,11 @@ struct CooperFryeElement {
     double nB_fm3 = 0.0, Yp = 0.40, e_th_gev = 0.0;
     double dB_hydro = 0.0;           // Exact signed J_B^mu dSigma_mu across element
     double dQ_hydro = 0.0;           // Exact signed J_{Q,B}^mu dSigma_mu across element
+    double dN_qpi_hydro = 0.0;       // Exact signed quasi-pion flux J_{pi+Delta}^mu dSigma_mu across element
+    double dQ_qpi_hydro = 0.0;       // Exact signed quasi-pion charge flux J_{Q,pi+Delta}^mu dSigma_mu across element
     double dP_hydro[4] = {};         // Exact signed T_B^{nu mu} dSigma_mu across element [GeV]
     double Pkin_star[6] = {};
-    double T_gev = 0.0, muB_gev = 0.0, muQ_gev = 0.0;
+    double T_gev = 0.0, muB_gev = 0.0, muQ_gev = 0.0, mu_pi_gev = 0.0, mu_qpi_gev = 0.0;
 };
 
 struct ConservationQuantities {
@@ -501,6 +503,7 @@ public:
     void reset() {
         has_prev_ = false;
         prev_t_fm_ = 0.0;
+        emitted_quasi_pions_ = false;
         elements_.clear();
     }
 
@@ -548,6 +551,10 @@ public:
                         snap.pkin_eckart[3][c], snap.pkin_eckart[4][c], snap.pkin_eckart[5][c],
                         snap.fields[18].empty() ? 0.0 : static_cast<double>(snap.fields[18][c]),
                         nb);
+                    if (!snap.qpi_j[0].empty()) {
+                        el.dN_qpi_hydro = static_cast<double>(snap.qpi_j[0][c]) * dV;
+                        el.dQ_qpi_hydro = static_cast<double>(snap.qpi_jq[0][c]) * dV;
+                    }
                     if (el.dSigma0_star > 0.0) elements_.push_back(el);
                 }
             }
@@ -572,11 +579,15 @@ public:
         std::vector<double> worker_b_pos(n_workers, 0.0), worker_b_neg(n_workers, 0.0);
         std::vector<double> worker_t_wsum(n_workers, 0.0);
 
-        double b_hydro_sum = 0.0, q_hydro_sum = 0.0;
+        double b_hydro_sum = 0.0, q_hydro_sum = 0.0, nqpi_hydro_sum = 0.0, qqpi_hydro_sum = 0.0;
         for (const auto& e : elements_) {
             b_hydro_sum += e.dB_hydro;
             q_hydro_sum += e.dQ_hydro;
+            nqpi_hydro_sum += e.dN_qpi_hydro;
+            qqpi_hydro_sum += e.dQ_qpi_hydro;
         }
+        const bool emit_qpi = cfg_.freezeout_pions_mu_pi && (nqpi_hydro_sum > 1.0e-5);
+        emitted_quasi_pions_ = emit_qpi;
         const double yp_surf_global = (std::fabs(b_hydro_sum) > 1.0e-9)
             ? std::clamp(q_hydro_sum / b_hydro_sum, 0.02, 0.98) : -1.0;
 
@@ -634,6 +645,16 @@ public:
                         n_eq[NEUTRON] -= dq_fix;
                     }
                 }
+                if (emit_qpi && std::fabs(el.dSigma0_star) > 1.0e-12) {
+                    const double n_qpi_loc = std::max(0.0, el.dN_qpi_hydro / el.dSigma0_star);
+                    const double q_qpi_loc = el.dQ_qpi_hydro / el.dSigma0_star;
+                    if (n_qpi_loc > 1.0e-10) {
+                        fo_detail::solve_pion_chemical_potentials(
+                            el.T_gev, n_qpi_loc, q_qpi_loc, cfg_.quantum_statistics,
+                            el.mu_pi_gev, el.mu_qpi_gev,
+                            n_eq[PION_MINUS], n_eq[PION_ZERO], n_eq[PION_PLUS]);
+                    }
+                }
                 if (el.dSigma0_star > 0.0) worker_t_wsum[w] += (el.T_gev * 1.0e3) * (el.nB_fm3 * el.dSigma0_star);
             }
         };
@@ -676,6 +697,32 @@ public:
             }
         }
 
+        double lam_pim = 1.0, lam_pi0 = 1.0, lam_pip = 1.0;
+        if (emit_qpi) {
+            double s_pim = 0.0, s_pi0 = 0.0, s_pip = 0.0;
+            for (std::size_t idx = 0; idx < n_el; ++idx) {
+                const double ds0 = elements_[idx].dSigma0_star;
+                if (std::fabs(ds0) <= 1.0e-14 || el_venv[idx] <= 1.0e-14) continue;
+                s_pim += ds0 * el_neq[idx][PION_MINUS];
+                s_pi0 += ds0 * el_neq[idx][PION_ZERO];
+                s_pip += ds0 * el_neq[idx][PION_PLUS];
+            }
+            const double s_tot = s_pim + s_pi0 + s_pip;
+            if (s_tot > 1.0e-9 && nqpi_hydro_sum > 1.0e-6) {
+                const double q_tgt = std::clamp(qqpi_hydro_sum, -0.95 * nqpi_hydro_sum, 0.95 * nqpi_hydro_sum);
+                double f0 = std::clamp(s_pi0 / s_tot, 0.10, 0.65);
+                if (std::fabs(q_tgt) > (1.0 - f0) * nqpi_hydro_sum) {
+                    f0 = std::max(0.02, 1.0 - std::fabs(q_tgt) / nqpi_hydro_sum - 0.02);
+                }
+                const double n0_t = f0 * nqpi_hydro_sum;
+                const double np_t = 0.5 * ((1.0 - f0) * nqpi_hydro_sum + q_tgt);
+                const double nm_t = 0.5 * ((1.0 - f0) * nqpi_hydro_sum - q_tgt);
+                if (s_pim > 1.0e-12) lam_pim = std::clamp(nm_t / s_pim, 0.05, 8.0);
+                if (s_pi0 > 1.0e-12) lam_pi0 = std::clamp(n0_t / s_pi0, 0.05, 8.0);
+                if (s_pip > 1.0e-12) lam_pip = std::clamp(np_t / s_pip, 0.05, 8.0);
+            }
+        }
+
         auto run_range = [&](std::size_t w, std::size_t e0, std::size_t e1) {
             auto& out = worker_out[w];
             for (std::size_t idx = e0; idx < e1; ++idx) {
@@ -686,7 +733,11 @@ public:
 
                 double Lambda[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
                 double alphas[3] = {1.0, 1.0, 1.0};
-                if (cfg_.local_anisotropy) hcgf_detail::compute_pratt_torrieri_lambda(el.Pkin_star, Lambda, alphas);
+                if (cfg_.local_anisotropy) {
+                    double pk_visc[6];
+                    hcgf_detail::filter_pkin_fermi_degeneracy(el.Pkin_star, el.T_gev, cfg_.min_T_mev * 1.0e-3, el.nB_fm3, pk_visc);
+                    hcgf_detail::compute_pratt_torrieri_lambda(pk_visc, Lambda, alphas);
+                }
                 const double e_stretch = 1.0 / std::sqrt(std::max(0.25, (alphas[0] * alphas[0] + alphas[1] * alphas[1] + alphas[2] * alphas[2]) / 3.0));
 
                 const std::uint64_t el_key = (static_cast<std::uint64_t>(el.cell_id) << 4) +
@@ -697,10 +748,16 @@ public:
 
                 for (int id = 0; id < NUM_SPECIES; ++id) {
                     const SpeciesInfo sp = get_species_info(id);
-                    if (sp.baryon_num < 1 || sp.baryon_num > cfg_.max_cluster_A || is_delta(id) || n_eq[id] <= 0.0) continue;
-                    if (sp.is_excited && !cfg_.include_excited_clusters) continue;
-                    const double lam_sp = (static_cast<double>(sp.charge) > yp_surf_global * static_cast<double>(sp.baryon_num))
-                        ? lam_hi : lam_lo;
+                    const bool is_pi = is_pion(id);
+                    if (is_pi) {
+                        if (!emit_qpi || n_eq[id] <= 0.0) continue;
+                    } else {
+                        if (sp.baryon_num < 1 || sp.baryon_num > cfg_.max_cluster_A || is_delta(id) || n_eq[id] <= 0.0) continue;
+                        if (sp.is_excited && !cfg_.include_excited_clusters) continue;
+                    }
+                    const double lam_sp = is_pi
+                        ? ((id == PION_MINUS) ? lam_pim : ((id == PION_PLUS) ? lam_pip : lam_pi0))
+                        : ((static_cast<double>(sp.charge) > yp_surf_global * static_cast<double>(sp.baryon_num)) ? lam_hi : lam_lo);
 
                     const int n_cand = fo_detail::sample_poisson(event_scale * v_env * (lam_sp * n_eq[id]), rng);
                     for (int k = 0; k < n_cand; ++k) {
@@ -773,8 +830,14 @@ public:
         baryons_sampled_  = static_cast<long long>(std::llround(tot_b_raw  / m_over));
 
         std::vector<HostParticle> result;
-        result.reserve(tot_p);
-        for (auto& v : worker_out) result.insert(result.end(), v.begin(), v.end());
+        if (!worker_out.empty()) {
+            result = std::move(worker_out[0]);
+            result.reserve(tot_p);
+            for (std::size_t w = 1; w < worker_out.size(); ++w) {
+                result.insert(result.end(), worker_out[w].begin(), worker_out[w].end());
+                std::vector<HostParticle>().swap(worker_out[w]);
+            }
+        }
         return result;
     }
 
@@ -782,8 +845,15 @@ public:
     std::vector<HostParticle> integrate_particles(int n_events, bool outward_only = false) {
         if (elements_.empty() || cfg_.mode == ClusterMode::None) return {};
         const double ev_scale = static_cast<double>(std::max(1, n_events));
-        double b_surf_tot = 0.0, q_surf_tot = 0.0;
-        for (const auto& e : elements_) { b_surf_tot += e.dB_hydro; q_surf_tot += e.dQ_hydro; }
+        double b_surf_tot = 0.0, q_surf_tot = 0.0, nqpi_surf_tot = 0.0, qqpi_surf_tot = 0.0;
+        for (const auto& e : elements_) {
+            b_surf_tot += e.dB_hydro;
+            q_surf_tot += e.dQ_hydro;
+            nqpi_surf_tot += e.dN_qpi_hydro;
+            qqpi_surf_tot += e.dQ_qpi_hydro;
+        }
+        const bool emit_qpi = cfg_.freezeout_pions_mu_pi && (nqpi_surf_tot > 1.0e-6);
+        emitted_quasi_pions_ = emit_qpi;
         const double yp_surf_global = (std::fabs(b_surf_tot) > 1.0e-9)
             ? std::clamp(q_surf_tot / b_surf_tot, 0.02, 0.98) : 0.40;
 
@@ -803,9 +873,10 @@ public:
             }
             const double dt_s = std::max(1.0e-3, t1 - t0), dx_s = std::max(0.5, x1 - x0);
             const double dy_s = std::max(0.5, y1 - y0),    dz_s = std::max(0.5, z1 - z0);
-            constexpr int NT = 8, NX = 14, NY = 14, NZ = 14, NBINS = 2 * 2 * NT * NX * NY * NZ;
+            constexpr int NT = 10, NX = 20, NY = 20, NZ = 20, NBINS = 2 * 2 * NT * NX * NY * NZ;
             std::vector<CooperFryeElement> bins(NBINS);
             std::vector<double> bw(NBINS, 0.0);
+            std::vector<std::array<double, 6>> bvv(NBINS, {0.0, 0.0, 0.0, 0.0, 0.0, 0.0});
             std::vector<int> raw_bin(elements_.size(), -1);
             for (std::size_t ei = 0; ei < elements_.size(); ++ei) {
                 const auto& e = elements_[ei];
@@ -822,8 +893,11 @@ public:
                 acc.is_cap = e.is_cap; acc.step = e.step; acc.cell_id = b;
                 for (int m = 0; m < 4; ++m) { acc.dSigma[m] += e.dSigma[m]; acc.dP_hydro[m] += e.dP_hydro[m]; }
                 acc.dB_hydro += e.dB_hydro; acc.dQ_hydro += e.dQ_hydro;
+                acc.dN_qpi_hydro += e.dN_qpi_hydro; acc.dQ_qpi_hydro += e.dQ_qpi_hydro;
                 acc.t_fm += w * e.t_fm; acc.x_fm += w * e.x_fm; acc.y_fm += w * e.y_fm; acc.z_fm += w * e.z_fm;
                 acc.vx_e += w * e.vx_e; acc.vy_e += w * e.vy_e; acc.vz_e += w * e.vz_e;
+                bvv[b][0] += w * e.vx_e * e.vx_e; bvv[b][1] += w * e.vx_e * e.vy_e; bvv[b][2] += w * e.vx_e * e.vz_e;
+                bvv[b][3] += w * e.vy_e * e.vy_e; bvv[b][4] += w * e.vy_e * e.vz_e; bvv[b][5] += w * e.vz_e * e.vz_e;
                 acc.nB_fm3 += w * e.nB_fm3; acc.e_th_gev += w * e.e_th_gev; acc.Yp += w * e.Yp;
                 for (int s = 0; s < 6; ++s) acc.Pkin_star[s] += w * e.Pkin_star[s];
                 bw[b] += w;
@@ -837,6 +911,14 @@ public:
                 acc.vx_e *= inv; acc.vy_e *= inv; acc.vz_e *= inv;
                 acc.nB_fm3 *= inv; acc.e_th_gev *= inv; acc.Yp = std::clamp(acc.Yp * inv, 0.03, 0.97);
                 for (int s = 0; s < 6; ++s) acc.Pkin_star[s] *= inv;
+                const double g2_bin = 1.0 / std::max(1.0e-3, 1.0 - (acc.vx_e * acc.vx_e + acc.vy_e * acc.vy_e + acc.vz_e * acc.vz_e));
+                const double rey_fac = acc.nB_fm3 * phys::MASS_NUCLEON_AVG * g2_bin;
+                acc.Pkin_star[0] += rey_fac * std::max(0.0, bvv[b][0] * inv - acc.vx_e * acc.vx_e);
+                acc.Pkin_star[1] += rey_fac * (bvv[b][1] * inv - acc.vx_e * acc.vy_e);
+                acc.Pkin_star[2] += rey_fac * (bvv[b][2] * inv - acc.vx_e * acc.vz_e);
+                acc.Pkin_star[3] += rey_fac * std::max(0.0, bvv[b][3] * inv - acc.vy_e * acc.vy_e);
+                acc.Pkin_star[4] += rey_fac * (bvv[b][4] * inv - acc.vy_e * acc.vz_e);
+                acc.Pkin_star[5] += rey_fac * std::max(0.0, bvv[b][5] * inv - acc.vz_e * acc.vz_e);
                 cf_detail::boost_covariant_dsigma_to_lrf(acc.dSigma, acc.vx_e, acc.vy_e, acc.vz_e,
                                                          acc.u0, acc.dSigma0_star, acc.dSigma_vec_star);
                 if (std::fabs(acc.dB_hydro) > 1.0e-10) {
@@ -889,6 +971,20 @@ public:
             const double dq_fix = std::clamp((el.dQ_hydro / el.dSigma0_star) - nQ_hrg, -max_dq, max_dq);
             n_eq[PROTON]  += dq_fix;
             n_eq[NEUTRON] -= dq_fix;
+            if (emit_qpi && (!outward_only || el.dN_qpi_hydro > 0.0)) {
+                const double nqpi_loc = el.dN_qpi_hydro / el.dSigma0_star;
+                if (nqpi_loc > 1.0e-12) {
+                    fo_detail::solve_pion_chemical_potentials(
+                        el.T_gev, nqpi_loc, el.dQ_qpi_hydro / el.dSigma0_star, cfg_.quantum_statistics,
+                        el.mu_pi_gev, el.mu_qpi_gev, n_eq[PION_MINUS], n_eq[PION_ZERO], n_eq[PION_PLUS]);
+                } else if (nqpi_loc < -1.0e-12 && !outward_only) {
+                    double nm = 0.0, n0 = 0.0, np = 0.0;
+                    fo_detail::solve_pion_chemical_potentials(
+                        el.T_gev, -nqpi_loc, -(el.dQ_qpi_hydro / el.dSigma0_star), cfg_.quantum_statistics,
+                        el.mu_pi_gev, el.mu_qpi_gev, nm, n0, np);
+                    n_eq[PION_MINUS] = -nm; n_eq[PION_ZERO] = -n0; n_eq[PION_PLUS] = -np;
+                }
+            }
             if (el.dB_hydro > 0.0) { t_wsum += (el.T_gev * 1.0e3) * el.dB_hydro; pos_b_flux += el.dB_hydro; }
         }
         for (std::size_t ei = 0; ei < elements_.size(); ++ei) {
@@ -897,6 +993,8 @@ public:
                 elements_[ei].T_gev = work_els[wi].T_gev;
                 elements_[ei].muB_gev = work_els[wi].muB_gev;
                 elements_[ei].muQ_gev = work_els[wi].muQ_gev;
+                elements_[ei].mu_pi_gev = work_els[wi].mu_pi_gev;
+                elements_[ei].mu_qpi_gev = work_els[wi].mu_qpi_gev;
             }
         }
 
@@ -924,55 +1022,65 @@ public:
                 const auto& n_eq = w_neq[idx];
 
                 double Lambda[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0}, alphas[3] = {1.0, 1.0, 1.0};
-                if (cfg_.local_anisotropy) hcgf_detail::compute_pratt_torrieri_lambda(el.Pkin_star, Lambda, alphas);
+                if (cfg_.local_anisotropy) {
+                    double pk_visc[6];
+                    hcgf_detail::filter_pkin_fermi_degeneracy(el.Pkin_star, el.T_gev, cfg_.min_T_mev * 1.0e-3, el.nB_fm3, pk_visc);
+                    hcgf_detail::compute_pratt_torrieri_lambda(pk_visc, Lambda, alphas);
+                }
                 const double tr_a2 = (alphas[0] * alphas[0] + alphas[1] * alphas[1] + alphas[2] * alphas[2]) / 3.0;
-                double e_stretch = 1.0 / std::sqrt(std::max(0.25, tr_a2));
-
-                const double m_rest_el = el.Yp * phys::MASS_PROTON + (1.0 - el.Yp) * phys::MASS_NEUTRON;
-                const double eps_tgt = std::fabs(el.dB_hydro / el.dSigma0_star) * (m_rest_el + el.e_th_gev);
-                double e_rest_sum = 0.0, k_quad_0 = 0.0;
-                for (int id = 0; id < NUM_SPECIES; ++id) {
-                    const SpeciesInfo sp = get_species_info(id);
-                    if (sp.baryon_num < 1 || sp.baryon_num > cfg_.max_cluster_A || is_delta(id) || std::fabs(n_eq[id]) <= 1.0e-16) continue;
-                    if (sp.is_excited && !cfg_.include_excited_clusters) continue;
-                    const double na_abs = std::fabs(n_eq[id]);
-                    e_rest_sum += na_abs * sp.pole_mass_gev;
-                    k_quad_0 += na_abs * 1.5 * el.T_gev;
-                }
-                if (eps_tgt > e_rest_sum + 1.0e-7 && k_quad_0 > 1.0e-9) {
-                    e_stretch *= std::clamp(std::sqrt((eps_tgt - e_rest_sum) / k_quad_0), 0.35, 2.20);
-                }
+                const double e_stretch = 1.0 / std::sqrt(std::max(0.25, tr_a2));
 
                 const int ev_id = static_cast<int>(idx % static_cast<std::size_t>(std::max(1, n_events)));
-                // Deterministic golden-ratio lattice shifts per macro-element: smooths histogram bins while keeping exact antipodal/Fourier symmetry
-                const double jr = std::fmod((idx + 1) * 0.6180339887498949, 1.0) - 0.5;
-                const double phi0 = phys::TWO_PI * std::fmod((idx + 1) * 0.3819660112501051, 1.0);
+                // Deterministic golden-ratio radial shift + SO(3) sphere rotation per macro-element:
+                // eliminates polar/azimuthal y0 & u_t0 histogram comb aliasing while preserving exact
+                // antipodal symmetry (-q_hat) and exact spherical-harmonic polynomial orthogonality.
+                const double seq_q = static_cast<double>(idx + 1);
+                const double jr = std::fmod(seq_q * 0.6180339887498949, 1.0) - 0.5;
+                const double phi0 = phys::TWO_PI * std::fmod(seq_q * 0.3819660112501051, 1.0);
+                const double ca_q = 1.0 - 2.0 * std::fmod(seq_q * 0.7548776662466927, 1.0);
+                const double sa_q = std::sqrt(std::max(0.0, 1.0 - ca_q * ca_q));
+                const double ba_q = phys::TWO_PI * std::fmod(seq_q * 0.5698402909980532, 1.0);
+                const double cb_q = std::cos(ba_q), sb_q = std::sin(ba_q);
 
                 for (int id = 0; id < NUM_SPECIES; ++id) {
                     const SpeciesInfo sp = get_species_info(id);
-                    if (sp.baryon_num < 1 || sp.baryon_num > cfg_.max_cluster_A || is_delta(id) || std::fabs(n_eq[id]) <= 1.0e-16) continue;
-                    if (sp.is_excited && !cfg_.include_excited_clusters) continue;
+                    const bool is_pi = is_pion(id);
+                    if (is_pi) {
+                        if (!emit_qpi || std::fabs(n_eq[id] * el.dSigma0_star) <= 1.0e-7) continue;
+                    } else {
+                        if (sp.baryon_num < 1 || sp.baryon_num > cfg_.max_cluster_A || is_delta(id) ||
+                            std::fabs(n_eq[id] * el.dSigma0_star) <= 1.0e-7) continue;
+                        if (sp.is_excited && !cfg_.include_excited_clusters) continue;
+                    }
 
                     const double mk = sp.pole_mass_gev;
                     const double p_th = std::sqrt(std::max(1.0e-8, mk * el.T_gev + 1.5 * el.T_gev * el.T_gev));
-                    const bool fine = (std::fabs(n_eq[id] * el.dSigma0_star) * sp.baryon_num >= 2.0e-3);
-                    const int nr = fine ? 6 : 2, nth = fine ? 6 : 2, nphi = fine ? 8 : 4;
-                    double q_nodes[6], u_raw[6], u_sum = 0.0;
-                    const double dxi = fine ? 0.72 : 1.35;
+                    const bool fine = (std::fabs(n_eq[id] * el.dSigma0_star) * std::max(1, sp.baryon_num) >= 1.5e-3);
+                    const int nr = fine ? 8 : 3, nth = fine ? 6 : 2, nphi = fine ? 12 : 4;
+                    double q_nodes[8], u_raw[8], u_sum = 0.0;
+                    const double dxi = fine ? 0.64 : 1.15;
+                    const double t_safe = std::max(1.0e-4, el.T_gev);
+                    const double mu_pi_eff = is_pi ? std::min(el.mu_pi_gev + sp.charge * el.mu_qpi_gev, 0.985 * mk) : 0.0;
                     for (int r = 0; r < nr; ++r) {
                         const double xi = std::max(0.08, (r + 0.5 + 0.65 * jr) * dxi);
                         q_nodes[r] = xi * p_th;
-                        const double ek = std::sqrt(mk * mk + q_nodes[r] * q_nodes[r]) - mk;
-                        u_raw[r] = q_nodes[r] * q_nodes[r] * std::exp(-std::clamp(ek / std::max(1.0e-4, el.T_gev), 0.0, 80.0)) * dxi;
+                        const double eq = std::sqrt(mk * mk + q_nodes[r] * q_nodes[r]);
+                        if (is_pi && cfg_.quantum_statistics) {
+                            const double arg = std::clamp((eq - mu_pi_eff) / t_safe, 1.0e-3, 80.0);
+                            u_raw[r] = q_nodes[r] * q_nodes[r] * (dxi / std::expm1(arg));
+                        } else {
+                            u_raw[r] = q_nodes[r] * q_nodes[r] * std::exp(-std::clamp((eq - mk) / t_safe, 0.0, 80.0)) * dxi;
+                        }
                         u_sum += u_raw[r];
                     }
                     if (u_sum <= 1.0e-30) continue;
 
-                    double cphi[8], sphi[8];
+                    double cphi[12], sphi[12];
                     for (int m = 0; m < nphi; ++m) {
                         const double ph = phi0 + (phys::TWO_PI * m) / static_cast<double>(nphi);
                         cphi[m] = std::cos(ph); sphi[m] = std::sin(ph);
                     }
+                    const double stretch_sp = is_pi ? 1.0 : e_stretch;
                     for (int r = 0; r < nr; ++r) {
                         const double ur = n_eq[id] * (u_raw[r] / u_sum);
                         for (int j = 0; j < nth; ++j) {
@@ -980,18 +1088,24 @@ public:
                             const double w_ang = (fine ? GL6_W[j] : GL2_W[j]) / static_cast<double>(nphi);
                             const double sth = std::sqrt(std::max(0.0, 1.0 - cth * cth));
                             for (int m = 0; m < nphi; ++m) {
-                                const double qx = q_nodes[r] * sth * cphi[m];
-                                const double qy = q_nodes[r] * sth * sphi[m];
-                                const double qz = q_nodes[r] * cth;
-                                const double pxs = e_stretch * (Lambda[0] * qx + Lambda[1] * qy + Lambda[2] * qz);
-                                const double pys = e_stretch * (Lambda[3] * qx + Lambda[4] * qy + Lambda[5] * qz);
-                                const double pzs = e_stretch * (Lambda[6] * qx + Lambda[7] * qy + Lambda[8] * qz);
+                                const double ux0 = sth * cphi[m];
+                                const double uy0 = sth * sphi[m];
+                                const double uz0 = cth;
+                                // SO(3) rotation R_z(ba_q) * R_y(acos(ca_q)) applied to unit quadrature node
+                                const double x1 = ca_q * ux0 + sa_q * uz0;
+                                const double z1 = -sa_q * ux0 + ca_q * uz0;
+                                const double qx = q_nodes[r] * (cb_q * x1 - sb_q * uy0);
+                                const double qy = q_nodes[r] * (sb_q * x1 + cb_q * uy0);
+                                const double qz = q_nodes[r] * z1;
+                                const double pxs = stretch_sp * (Lambda[0] * qx + Lambda[1] * qy + Lambda[2] * qz);
+                                const double pys = stretch_sp * (Lambda[3] * qx + Lambda[4] * qy + Lambda[5] * qz);
+                                const double pzs = stretch_sp * (Lambda[6] * qx + Lambda[7] * qy + Lambda[8] * qz);
                                 const double es = std::sqrt(mk * mk + pxs * pxs + pys * pys + pzs * pzs);
                                 const double flux_num = el.dSigma0_star +
                                     (pxs * el.dSigma_vec_star[0] + pys * el.dSigma_vec_star[1] + pzs * el.dSigma_vec_star[2]) / es;
                                 if (outward_only && flux_num <= 0.0) continue;
                                 const double w_ev = ur * w_ang * flux_num;
-                                if (std::fabs(w_ev) <= 1.0e-18) continue;
+                                if (std::fabs(w_ev) <= 1.0e-9) continue;
 
                                 const FourVector plab = lorentz_boost_from_cm(mk, es, pxs, pys, pzs, el.vx_e, el.vy_e, el.vz_e, el.u0);
                                 HostParticle hp{};
@@ -1021,14 +1135,28 @@ public:
         std::size_t tot_n = 0;
         for (const auto& v : w_out) tot_n += v.size();
         std::vector<HostParticle> out;
-        out.reserve(tot_n);
-        for (auto& v : w_out) out.insert(out.end(), v.begin(), v.end());
+        if (!w_out.empty()) {
+            out = std::move(w_out[0]);
+            out.reserve(tot_n);
+            for (std::size_t w = 1; w < w_out.size(); ++w) {
+                out.insert(out.end(), w_out[w].begin(), w_out[w].end());
+                std::vector<HostParticle>().swap(w_out[w]);
+            }
+        }
 
-        // Exact 2x2 global (B_surf, Q_surf) conservation projection preserving strictly non-negative outward weights
+        // Exact 2x2 global (B_surf, Q_surf) + quasi-pion (N_qpi, Q_qpi) conservation projection
         double b_hi = 0.0, q_hi = 0.0, b_lo = 0.0, q_lo = 0.0;
+        double s_pim = 0.0, s_pi0 = 0.0, s_pip = 0.0;
         for (const auto& hp : out) {
             const SpeciesInfo sp = get_species_info(hp.species);
             const double w_ev = hp.weight / ev_scale;
+            if (is_pion(hp.species)) {
+                if (hp.species == PION_MINUS) s_pim += w_ev;
+                else if (hp.species == PION_PLUS) s_pip += w_ev;
+                else s_pi0 += w_ev;
+                continue;
+            }
+            if (sp.baryon_num < 1) continue;
             if (static_cast<double>(sp.charge) > yp_surf_global * static_cast<double>(sp.baryon_num)) {
                 b_hi += w_ev * sp.baryon_num; q_hi += w_ev * sp.charge;
             } else {
@@ -1045,11 +1173,32 @@ public:
             lam_hi = lam_lo = b_surf_tot / (b_hi + b_lo);
         }
 
+        double lam_pim = 1.0, lam_pi0 = 1.0, lam_pip = 1.0;
+        const double s_pi_tot = s_pim + s_pi0 + s_pip;
+        if (emit_qpi && s_pi_tot > 1.0e-9 && nqpi_surf_tot > 1.0e-6) {
+            const double q_tgt = std::clamp(qqpi_surf_tot, -0.96 * nqpi_surf_tot, 0.96 * nqpi_surf_tot);
+            double f0 = std::clamp(s_pi0 / s_pi_tot, 0.08, 0.70);
+            if (std::fabs(q_tgt) > (1.0 - f0) * nqpi_surf_tot) {
+                f0 = std::max(0.02, 1.0 - std::fabs(q_tgt) / nqpi_surf_tot - 0.01);
+            }
+            const double n0_t = f0 * nqpi_surf_tot;
+            const double np_t = 0.5 * ((1.0 - f0) * nqpi_surf_tot + q_tgt);
+            const double nm_t = 0.5 * ((1.0 - f0) * nqpi_surf_tot - q_tgt);
+            if (s_pim > 1.0e-12) lam_pim = std::clamp(nm_t / s_pim, 0.01, 20.0);
+            if (s_pi0 > 1.0e-12) lam_pi0 = std::clamp(n0_t / s_pi0, 0.01, 20.0);
+            if (s_pip > 1.0e-12) lam_pip = std::clamp(np_t / s_pip, 0.01, 20.0);
+        }
+
         double tot_b = 0.0, tot_cl = 0.0, b_pos = 0.0, b_neg = 0.0;
         for (auto& hp : out) {
             const SpeciesInfo sp = get_species_info(hp.species);
-            const double lam = (static_cast<double>(sp.charge) > yp_surf_global * static_cast<double>(sp.baryon_num))
-                ? lam_hi : lam_lo;
+            double lam = 1.0;
+            if (is_pion(hp.species)) {
+                lam = (hp.species == PION_MINUS) ? lam_pim : ((hp.species == PION_PLUS) ? lam_pip : lam_pi0);
+            } else if (sp.baryon_num >= 1) {
+                lam = (static_cast<double>(sp.charge) > yp_surf_global * static_cast<double>(sp.baryon_num))
+                    ? lam_hi : lam_lo;
+            }
             hp.weight *= lam;
             const double w_ev = hp.weight / ev_scale;
             tot_b += w_ev * sp.baryon_num;
@@ -1068,7 +1217,8 @@ public:
         if (cfg_.cells_csv_path.empty()) return;
         std::ofstream f(cfg_.cells_csv_path);
         f << "step,cell_id,is_cap,t_fm,x_fm,y_fm,z_fm,dSigma0,dSigmax,dSigmay,dSigmaz,"
-             "dSigma0_star,nB_fm3,Yp,e_th_mev,T_mev,muB_mev,muQ_mev,vx_e,vy_e,vz_e\n";
+             "dSigma0_star,nB_fm3,Yp,e_th_mev,T_mev,muB_mev,muQ_mev,mu_pi_mev,mu_qpi_mev,vx_e,vy_e,vz_e,"
+             "Pxx_star,Pxy_star,Pxz_star,Pyy_star,Pyz_star,Pzz_star\n";
         for (const auto& el : elements_) {
             f << el.step << "," << el.cell_id << "," << (el.is_cap ? 1 : 0) << ","
               << el.t_fm << "," << el.x_fm << "," << el.y_fm << "," << el.z_fm << ","
@@ -1076,12 +1226,16 @@ public:
               << el.dSigma0_star << "," << el.nB_fm3 << "," << el.Yp << ","
               << el.e_th_gev * 1.0e3 << "," << el.T_gev * 1.0e3 << ","
               << el.muB_gev * 1.0e3 << "," << el.muQ_gev * 1.0e3 << ","
-              << el.vx_e << "," << el.vy_e << "," << el.vz_e << "\n";
+              << el.mu_pi_gev * 1.0e3 << "," << el.mu_qpi_gev * 1.0e3 << ","
+              << el.vx_e << "," << el.vy_e << "," << el.vz_e << ","
+              << el.Pkin_star[0] << "," << el.Pkin_star[1] << "," << el.Pkin_star[2] << ","
+              << el.Pkin_star[3] << "," << el.Pkin_star[4] << "," << el.Pkin_star[5] << "\n";
         }
     }
 
     const std::vector<CooperFryeElement>& elements() const { return elements_; }
     int num_elements() const { return static_cast<int>(elements_.size()); }
+    bool emits_quasi_pions() const { return emitted_quasi_pions_; }
     double total_comoving_volume_fm3() const {
         double s = 0.0;
         for (const auto& e : elements_) s += e.dSigma0_star;
@@ -1095,6 +1249,16 @@ public:
     double total_charge_flux() const {
         double s = 0.0;
         for (const auto& e : elements_) s += e.dQ_hydro;
+        return s;
+    }
+    double total_quasi_pion_flux() const {
+        double s = 0.0;
+        for (const auto& e : elements_) s += e.dN_qpi_hydro;
+        return s;
+    }
+    double total_quasi_pion_charge_flux() const {
+        double s = 0.0;
+        for (const auto& e : elements_) s += e.dQ_qpi_hydro;
         return s;
     }
     ConservationQuantities total_hydro_conservation() const {
@@ -1245,6 +1409,16 @@ private:
                                 q_interp(s0.pkin_eckart[4], s1.pkin_eckart[4]), q_interp(s0.pkin_eckart[5], s1.pkin_eckart[5]),
                                 (!s0.fields[18].empty() && !s1.fields[18].empty()) ? q_interp(s0.fields[18], s1.fields[18]) : 0.0,
                                 q_interp(s0.fields[20], s1.fields[20]));
+                            if (!s0.qpi_j[0].empty() && !s1.qpi_j[0].empty()) {
+                                el.dN_qpi_hydro = q_interp(s0.qpi_j[0], s1.qpi_j[0]) * el.dSigma[0] +
+                                                  q_interp(s0.qpi_j[1], s1.qpi_j[1]) * el.dSigma[1] +
+                                                  q_interp(s0.qpi_j[2], s1.qpi_j[2]) * el.dSigma[2] +
+                                                  q_interp(s0.qpi_j[3], s1.qpi_j[3]) * el.dSigma[3];
+                                el.dQ_qpi_hydro = q_interp(s0.qpi_jq[0], s1.qpi_jq[0]) * el.dSigma[0] +
+                                                  q_interp(s0.qpi_jq[1], s1.qpi_jq[1]) * el.dSigma[1] +
+                                                  q_interp(s0.qpi_jq[2], s1.qpi_jq[2]) * el.dSigma[2] +
+                                                  q_interp(s0.qpi_jq[3], s1.qpi_jq[3]) * el.dSigma[3];
+                            }
 
                             out.push_back(el);
                         }
@@ -1268,6 +1442,7 @@ private:
     FreezeoutConfig cfg_{};
     GridConfig gcfg_{};
     bool has_prev_ = false;
+    bool emitted_quasi_pions_ = false;
     double prev_t_fm_ = 0.0;
     HcgfGridSnapshot prev_snap_;
     std::vector<CooperFryeElement> elements_;

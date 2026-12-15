@@ -24,9 +24,21 @@ struct SpectralNormTable {
     static constexpr int DELTA_LUT_N = 96;
     static constexpr double DELTA_S_MIN = 2.010;
     static constexpr double DELTA_S_MAX = 3.650;
+    static constexpr int DELTA_DD_LUT_N = 256;
+    static constexpr double DELTA_DD_S_MIN = 2.145;
+    static constexpr double DELTA_DD_S_MAX = 4.250;
     Real norm[NUM_SPECIES];
     float delta_ps_lut[8][DELTA_LUT_N]{};
+    float delta_dd_root_lut[10][DELTA_DD_LUT_N]{};
+    Real delta_peak_m[4]{};
+    Real delta_peak_A[4]{};
 };
+
+HD_INLINE constexpr int delta_pair_lut_index(int id3, int id4) {
+    int a = id3 - DELTA_MINUS, b = id4 - DELTA_MINUS;
+    if (a > b) { const int t = a; a = b; b = t; }
+    return (a * (7 - a)) / 2 + b;
+}
 
 HD_INLINE constexpr ResonanceDecaySpec get_decay_spec(int res_id) {
     switch (res_id) {
@@ -193,6 +205,41 @@ HD_FUNC T phase_space_spectral_integral_quad(int res_id, T sqrt_s, T m_spec, con
     return total;
 }
 
+template <typename T>
+HD_FUNC T double_phase_space_spectral_integral_quad(int id3, int id4, T sqrt_s, const SpectralNormTable& norms) {
+    if (id3 > id4) { const int tmp = id3; id3 = id4; id4 = tmp; }
+    const T m3_min = static_cast<T>(resonance_min_mass(id3));
+    const T m4_min = static_cast<T>(resonance_min_mass(id4));
+    const T m3_hi_kin = sqrt_s - m4_min;
+    constexpr T eps = (sizeof(T) == 4) ? T(1.0e-6) : static_cast<T>(1.0e-9);
+    if (m3_hi_kin <= m3_min + eps) return T(0);
+
+    const T m3_max = static_cast<T>(resonance_max_mass(id3));
+    const T upper3 = (m3_hi_kin < m3_max) ? m3_hi_kin : m3_max;
+    constexpr T gx[4] = {T(0.183434642495649805), T(0.525532409916328986), T(0.796666477413626740), T(0.960289856497536232)};
+    constexpr T gw[4] = {T(0.362683783378361983), T(0.313706645877887287), T(0.222381034453374471), T(0.101228536290376259)};
+
+    const T m0_3 = static_cast<T>(get_species_info(id3).pole_mass_gev);
+    const T split3 = (m0_3 > m3_min + T(1.0e-5) && m0_3 < upper3 - T(1.0e-5)) ? m0_3 : (T(0.5) * (m3_min + upper3));
+    const T segs[3] = {m3_min, split3, upper3};
+
+    T total = T(0);
+    for (int s_idx = 0; s_idx < 2; ++s_idx) {
+        const T mid = T(0.5) * (segs[s_idx] + segs[s_idx + 1]);
+        const T half = T(0.5) * (segs[s_idx + 1] - segs[s_idx]);
+        if (half <= T(0)) continue;
+        for (int q = 0; q < 4; ++q) {
+            const T m_lo = mid - half * gx[q], m_up = mid + half * gx[q];
+            const T f_lo = static_cast<T>(spectral_function(id3, static_cast<Real>(m_lo), norms)) *
+                           phase_space_spectral_integral_quad<T>(id4, sqrt_s, m_lo, norms);
+            const T f_up = static_cast<T>(spectral_function(id3, static_cast<Real>(m_up), norms)) *
+                           phase_space_spectral_integral_quad<T>(id4, sqrt_s, m_up, norms);
+            total += half * gw[q] * (f_lo + f_up);
+        }
+    }
+    return total;
+}
+
 inline SpectralNormTable compute_spectral_norm_table() {
     SpectralNormTable tbl{};
     constexpr double gl_x[4] = {0.183434642495649805, 0.525532409916328986, 0.796666477413626740, 0.960289856497536232};
@@ -233,8 +280,68 @@ inline SpectralNormTable compute_spectral_norm_table() {
             tbl.delta_ps_lut[0 + d][k] = static_cast<float>(phase_space_spectral_integral_quad(res_id, sqs, phys::MASS_PROTON, tbl));
             tbl.delta_ps_lut[4 + d][k] = static_cast<float>(phase_space_spectral_integral_quad(res_id, sqs, phys::MASS_NEUTRON, tbl));
         }
+        const double m_lo = resonance_min_mass(res_id);
+        const double m_hi = get_species_info(res_id).pole_mass_gev + 0.02;
+        double best_m = get_species_info(res_id).pole_mass_gev, best_a = 0.0;
+        constexpr int N_PK = 1024;
+        for (int j = 1; j <= N_PK; ++j) {
+            const double mj = m_lo + (m_hi - m_lo) * (static_cast<double>(j) / N_PK);
+            const double aj = static_cast<double>(spectral_function(res_id, static_cast<Real>(mj), tbl));
+            if (aj > best_a) { best_a = aj; best_m = mj; }
+        }
+        tbl.delta_peak_m[d] = static_cast<Real>(best_m);
+        tbl.delta_peak_A[d] = static_cast<Real>(1.002 * best_a);
+    }
+
+    constexpr double ds_dd = (SpectralNormTable::DELTA_DD_S_MAX - SpectralNormTable::DELTA_DD_S_MIN) /
+                             (SpectralNormTable::DELTA_DD_LUT_N - 1);
+    for (int d1 = 0; d1 < 4; ++d1) {
+        for (int d2 = d1; d2 < 4; ++d2) {
+            const int pidx = delta_pair_lut_index(DELTA_MINUS + d1, DELTA_MINUS + d2);
+            for (int k = 0; k < SpectralNormTable::DELTA_DD_LUT_N; ++k) {
+                const double sqs = SpectralNormTable::DELTA_DD_S_MIN + k * ds_dd;
+                const double val = double_phase_space_spectral_integral_quad<double>(
+                    DELTA_MINUS + d1, DELTA_MINUS + d2, sqs, tbl);
+                tbl.delta_dd_root_lut[pidx][k] = (val > 0.0) ? static_cast<float>(std::pow(val, 2.0 / 11.0)) : 0.0f;
+            }
+        }
     }
     return tbl;
+}
+
+HD_FUNC Real double_delta_phase_space_integral(int id3, int id4, Real sqrt_s, const SpectralNormTable& norms) {
+    if (id3 > id4) { const int tmp = id3; id3 = id4; id4 = tmp; }
+    const Real m_th = resonance_min_mass(id3) + resonance_min_mass(id4);
+    if (sqrt_s <= m_th + Real(1.0e-5)) return Real(0);
+    if (is_delta(id3) && is_delta(id4) &&
+        sqrt_s >= static_cast<Real>(SpectralNormTable::DELTA_DD_S_MIN) &&
+        sqrt_s <= static_cast<Real>(SpectralNormTable::DELTA_DD_S_MAX)) {
+        const int pidx = delta_pair_lut_index(id3, id4);
+        if (norms.delta_dd_root_lut[pidx][SpectralNormTable::DELTA_DD_LUT_N - 1] > 0.0f) {
+            constexpr Real ds_step = static_cast<Real>((SpectralNormTable::DELTA_DD_S_MAX - SpectralNormTable::DELTA_DD_S_MIN) /
+                                                       (SpectralNormTable::DELTA_DD_LUT_N - 1));
+            constexpr Real inv_ds = Real(1) / ds_step;
+            const Real u = (sqrt_s - static_cast<Real>(SpectralNormTable::DELTA_DD_S_MIN)) * inv_ds;
+            int k = static_cast<int>(u);
+            if (k < 0) k = 0;
+            if (k >= SpectralNormTable::DELTA_DD_LUT_N - 1) k = SpectralNormTable::DELTA_DD_LUT_N - 2;
+            const float* row = norms.delta_dd_root_lut[pidx];
+            Real g = Real(0);
+            if (row[k] <= 0.0f) {
+                const Real s_kp1 = static_cast<Real>(SpectralNormTable::DELTA_DD_S_MIN) + static_cast<Real>(k + 1) * ds_step;
+                if (s_kp1 > m_th && row[k + 1] > 0.0f) {
+                    g = ((sqrt_s - m_th) / (s_kp1 - m_th)) * static_cast<Real>(row[k + 1]);
+                }
+            } else {
+                const float f = static_cast<float>(u) - static_cast<float>(k);
+                g = static_cast<Real>((1.0f - f) * row[k] + f * row[k + 1]);
+            }
+            if (g <= Real(0)) return Real(0);
+            const Real g2 = g * g;
+            return (g2 * g2 * g) * std::sqrt(g);
+        }
+    }
+    return double_phase_space_spectral_integral_quad<Real>(id3, id4, sqrt_s, norms);
 }
 
 HD_FUNC Real phase_space_spectral_integral(int res_id, Real sqrt_s, Real m_spec, const SpectralNormTable& norms) {
@@ -313,6 +420,108 @@ HD_FUNC Real sample_breit_wigner_2to2_mass(int res_id, Real sqrt_s, Real m_spec,
         if (rng.uniform_real() < (bw_ratio * pcm_ratio) * INV_RATIO_BOUND) return m;
     }
     return Real(0.5) * (m_min + upper);
+}
+
+HD_INLINE Real delta_interval_spectral_bound(int res_id, Real a, Real b, const SpectralNormTable& norms) {
+    if (is_delta(res_id)) {
+        const int d = res_id - DELTA_MINUS;
+        const Real m_pk = norms.delta_peak_m[d];
+        const Real a_pk = norms.delta_peak_A[d];
+        if (a_pk > Real(0)) {
+            if (b <= m_pk) return Real(1.002) * spectral_function(res_id, b, norms);
+            if (a >= m_pk) return Real(1.002) * spectral_function(res_id, a, norms);
+            return a_pk;
+        }
+    }
+    const Real fa = spectral_function(res_id, a, norms);
+    const Real fb = spectral_function(res_id, b, norms);
+    const Real fm = spectral_function(res_id, Real(0.5) * (a + b), norms);
+    Real mx = (fa > fb) ? fa : fb;
+    if (fm > mx) mx = fm;
+    return Real(1.15) * mx;
+}
+
+// Joint off-shell mass sampler for 2 -> 2 double-resonance production (e.g. NN -> DeltaDelta, NDelta -> DeltaDelta)
+// Samples (m3, m4) from P(m3, m4 | sqrt_s) ~ A_3(m3) A_4(m4) p_cm(sqrt_s, m3, m4) using a 16-bin rigorous
+// unimodal upper-bound envelope (~70-85% first-draw acceptance at all energies down to threshold).
+HD_FUNC bool sample_double_breit_wigner_2to2_masses(int id3, int id4, Real sqrt_s,
+                                                    const SpectralNormTable& norms,
+                                                    PhiloxRng& rng, Real& m3_out, Real& m4_out) {
+    const Real m3_min = resonance_min_mass(id3);
+    const Real m4_min = resonance_min_mass(id4);
+    const Real m3_max = resonance_max_mass(id3);
+    const Real m4_max = resonance_max_mass(id4);
+    const Real up3 = ((sqrt_s - m4_min) < m3_max) ? (sqrt_s - m4_min) : m3_max;
+    if (up3 <= m3_min + Real(1.0e-5)) return false;
+
+    constexpr int NB = 16;
+    const Real h3 = (up3 - m3_min) / static_cast<Real>(NB);
+    Real u3_env[NB];
+    Real sum3 = Real(0);
+    for (int j = 0; j < NB; ++j) {
+        const Real a = m3_min + static_cast<Real>(j) * h3;
+        const Real b = a + h3;
+        const Real i4_max = phase_space_spectral_integral_quad<Real>(id4, sqrt_s, a, norms);
+        u3_env[j] = delta_interval_spectral_bound(id3, a, b, norms) * i4_max;
+        sum3 += u3_env[j];
+    }
+    if (sum3 <= Real(0)) return false;
+
+    Real m3 = Real(0.5) * (m3_min + up3);
+    bool got_m3 = false;
+    for (int it = 0; it < 64; ++it) {
+        const Real r = rng.uniform_real() * sum3;
+        Real acc = Real(0);
+        int jb = NB - 1;
+        for (int j = 0; j < NB; ++j) {
+            acc += u3_env[j];
+            if (r <= acc) { jb = j; break; }
+        }
+        if (u3_env[jb] <= Real(0)) continue;
+        const Real cand = m3_min + (static_cast<Real>(jb) + rng.uniform_real()) * h3;
+        if (cand <= m3_min || cand >= up3) continue;
+        const Real f_true = spectral_function(id3, cand, norms) *
+                            phase_space_spectral_integral_quad<Real>(id4, sqrt_s, cand, norms);
+        if (rng.uniform_real() * u3_env[jb] < f_true) {
+            m3 = cand;
+            got_m3 = true;
+            break;
+        }
+    }
+    if (!got_m3) return false;
+
+    const Real up4 = ((sqrt_s - m3) < m4_max) ? (sqrt_s - m3) : m4_max;
+    if (up4 <= m4_min + Real(1.0e-6)) return false;
+    const Real h4 = (up4 - m4_min) / static_cast<Real>(NB);
+    Real u4_env[NB];
+    Real sum4 = Real(0);
+    for (int j = 0; j < NB; ++j) {
+        const Real a = m4_min + static_cast<Real>(j) * h4;
+        const Real b = a + h4;
+        u4_env[j] = delta_interval_spectral_bound(id4, a, b, norms) * two_body_p_cm(sqrt_s, m3, a);
+        sum4 += u4_env[j];
+    }
+    if (sum4 <= Real(0)) return false;
+
+    for (int it = 0; it < 64; ++it) {
+        const Real r = rng.uniform_real() * sum4;
+        Real acc = Real(0);
+        int jb = NB - 1;
+        for (int j = 0; j < NB; ++j) {
+            acc += u4_env[j];
+            if (r <= acc) { jb = j; break; }
+        }
+        if (u4_env[jb] <= Real(0)) continue;
+        const Real cand4 = m4_min + (static_cast<Real>(jb) + rng.uniform_real()) * h4;
+        if (cand4 <= m4_min || cand4 >= up4) continue;
+        const Real f4_true = spectral_function(id4, cand4, norms) * two_body_p_cm(sqrt_s, m3, cand4);
+        if (rng.uniform_real() * u4_env[jb] < f4_true) {
+            m3_out = m3;
+            m4_out = cand4;
+            return true;
+        }
+    }
+    return false;
 }
 
 HD_FUNC Real formation_in_medium_vmoller_sigma_fm2(int id1, int id2,
