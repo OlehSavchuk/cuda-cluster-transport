@@ -27,13 +27,24 @@ elab_amev    = 1200.0    # Lab kinetic energy [A MeV]
 impact_b_fm  = 5.5       # Semi-central FOPI b0 < 0.45
 
 [physics]
-eos          = "md-soft"         # Momentum-dependent soft EoS (K0 = 215 MeV, m*/m = 0.70)
+# 8D Bayesian FOPI (0.4-1.5 A GeV) Posterior-Median EoS & Saturating Lorentzian MDI
+eos          = "chieft"
+k0_mev       = 228.82
+q0_mev       = -395.98
+cmd_mev      = -104.462          # m*_0 / m_N = 0.7887 at saturation
+lam_md_gev   = 0.5777            # pass --md-sat-kappa 0.4982 --md-lam-beta 0.0568 on CLI or after rebuild
+esym_mev     = 31.273
+lsym_mev     = 53.84
+ksym_mev     = -130.80
+md_iso_mev   = 9.437
 coulomb      = true
 pauli        = true
+lorentz_qmd  = true
 reactions    = "all"
 inel_model   = "huber-aichelin"  # Huber-Aichelin (1994) OBE NN <-> NDelta + anisotropic cosh(b cos theta)
 in_medium_ec = "on"
-in_medium_xs = true              # Analytical in-medium Landau-m* & boost-anisotropic Jacobian
+in_medium_xs = true              # Danielewicz + Landau-m* in-medium cross-section screening
+xs_screen_nu = 1.40
 
 [freezeout]
 cluster_mode  = "freezeout"

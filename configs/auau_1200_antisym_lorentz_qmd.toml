@@ -25,7 +25,16 @@ elab_amev   = 1200.0
 impact_b_fm = 5.5
 
 [physics]
-eos          = "md-soft"
+# 8D Bayesian FOPI (0.4-1.5 A GeV) Posterior-Median EoS & Saturating Lorentzian MDI
+eos          = "chieft"
+k0_mev       = 228.82
+q0_mev       = -395.98
+cmd_mev      = -104.462          # m*_0 / m_N = 0.7887 at saturation
+lam_md_gev   = 0.5777            # pass --md-sat-kappa 0.4982 --md-lam-beta 0.0568 on CLI or after rebuild
+esym_mev     = 31.273
+lsym_mev     = 53.84
+ksym_mev     = -130.80
+md_iso_mev   = 9.437
 coulomb      = true
 pauli        = true
 antisym      = true              # Spin-resolved Slater-determinant Gram blocking + CoMD det(B)-ascending exchange
@@ -35,6 +44,7 @@ reactions    = "all"
 inel_model   = "huber-aichelin"
 in_medium_ec = "on"
 in_medium_xs = true
+xs_screen_nu = 1.40
 
 [freezeout]
 cluster_mode  = "freezeout"

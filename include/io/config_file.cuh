@@ -209,9 +209,12 @@ private:
             {"q0", "--q0-mev"},
             {"cmd_mev", "--cmd-mev"},
             {"lam_md_gev", "--lam-md-gev"},
+            {"md_sat_kappa", "--md-sat-kappa"},
+            {"md_lam_beta", "--md-lam-beta"},
             {"g_sur_mev", "--g-sur-mev"},
             {"gmat_p0_gev", "--gmat-p0-gev"},
             {"xs_screen_nu", "--xs-screen-nu"},
+            {"xs_urqmd_hi", "--xs-urqmd-hi"},
             {"reactions", "--reactions"},
             {"inel_model", "--inel-model"},
             {"inelastic_model", "--inel-model"},
@@ -236,6 +239,10 @@ private:
             {"wigner_hcgf", "--wigner-hcgf"},
             {"wigner", "--wigner-hcgf"},
             {"wigner_samples", "--wigner-samples"},
+            {"wigner_sigma", "--wigner-sigma"},
+            {"fo_potential", "--fo-potential"},
+            {"cf_potential", "--fo-potential"},
+            {"hcgf_split", "--hcgf-split"},
             {"nfr", "--nfr"},
             {"n_fr", "--nfr"},
             {"n_fr_fm3", "--nfr"},
@@ -287,7 +294,7 @@ private:
             it->second == "--in-medium-xs" || it->second == "--decay-final" ||
             it->second == "--antisym" || it->second == "--lorentz-qmd" || it->second == "--pauli-pot" ||
             it->second == "--cf-pions" || it->second == "--subcell-deconv" || it->second == "--wigner-hcgf" ||
-            it->second == "--forbid-alpha-cond") {
+            it->second == "--forbid-alpha-cond" || it->second == "--fo-potential") {
             if (is_truthy(v)) norm_v = "on";
             else if (is_falsy(v)) norm_v = "off";
         }
