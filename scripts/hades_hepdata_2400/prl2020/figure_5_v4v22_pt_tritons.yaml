@@ -1,0 +1,180 @@
+dependent_variables:
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: t}
+  - {name: Centrality, value: 10 - 20 %}
+  - {name: Rapidity, value: '$|y_{cm}|$ < 0.05'}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.45952}
+    - {label: sys error, symerror: 0.91684}
+    value: 0.99925
+  - errors:
+    - {label: stat error, symerror: 0.30949}
+    - {label: sys error, symerror: 0.76459}
+    value: 1.4508
+  - errors:
+    - {label: stat error, symerror: 0.22423}
+    - {label: sys error, symerror: 0.60404}
+    value: 0.81856
+  - errors:
+    - {label: stat error, symerror: 0.18161}
+    - {label: sys error, symerror: 0.5021}
+    value: 1.338
+  - errors:
+    - {label: stat error, symerror: 0.15092}
+    - {label: sys error, symerror: 0.40818}
+    value: 1.0852
+  - errors:
+    - {label: stat error, symerror: 0.13518}
+    - {label: sys error, symerror: 0.29912}
+    value: 0.75293
+  - errors:
+    - {label: stat error, symerror: 0.12221}
+    - {label: sys error, symerror: 0.2385}
+    value: 1.0822
+  - errors:
+    - {label: stat error, symerror: 0.1133}
+    - {label: sys error, symerror: 0.2013}
+    value: 1.0248
+  - errors:
+    - {label: stat error, symerror: 0.10933}
+    - {label: sys error, symerror: 0.19781}
+    value: 1.0197
+  - errors:
+    - {label: stat error, symerror: 0.10548}
+    - {label: sys error, symerror: 0.18596}
+    value: 0.84185
+  - {value: empty}
+  - {value: empty}
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: t}
+  - {name: Centrality, value: 20 - 30 %}
+  - {name: Rapidity, value: '$|y_{cm}|$ < 0.05'}
+  values:
+  - errors:
+    - {label: stat error, symerror: 1.0191}
+    - {label: sys error, symerror: 0.9923}
+    value: 0.38502
+  - errors:
+    - {label: stat error, symerror: 0.33496}
+    - {label: sys error, symerror: 0.76179}
+    value: 1.2004
+  - errors:
+    - {label: stat error, symerror: 0.19483}
+    - {label: sys error, symerror: 0.48647}
+    value: 0.41762
+  - errors:
+    - {label: stat error, symerror: 0.13304}
+    - {label: sys error, symerror: 0.3275}
+    value: 0.78184
+  - errors:
+    - {label: stat error, symerror: 0.10237}
+    - {label: sys error, symerror: 0.24894}
+    value: 0.69203
+  - errors:
+    - {label: stat error, symerror: 0.082822}
+    - {label: sys error, symerror: 0.19359}
+    value: 0.83751
+  - errors:
+    - {label: stat error, symerror: 0.07021}
+    - {label: sys error, symerror: 0.15324}
+    value: 0.56847
+  - errors:
+    - {label: stat error, symerror: 0.062708}
+    - {label: sys error, symerror: 0.13185}
+    value: 0.72267
+  - errors:
+    - {label: stat error, symerror: 0.058163}
+    - {label: sys error, symerror: 0.12921}
+    value: 0.60382
+  - errors:
+    - {label: stat error, symerror: 0.054714}
+    - {label: sys error, symerror: 0.12015}
+    value: 0.69393
+  - errors:
+    - {label: stat error, symerror: 0.053636}
+    - {label: sys error, symerror: 0.11406}
+    value: 0.67915
+  - errors:
+    - {label: stat error, symerror: 0.053717}
+    - {label: sys error, symerror: 0.11231}
+    value: 0.65569
+  - {value: empty}
+  - {value: empty}
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: t}
+  - {name: Centrality, value: 30 - 40 %}
+  - {name: Rapidity, value: '$|y_{cm}|$ < 0.05'}
+  values:
+  - errors:
+    - {label: stat error, symerror: 0.80968}
+    - {label: sys error, symerror: 0.80353}
+    value: 2.1859
+  - errors:
+    - {label: stat error, symerror: 0.29268}
+    - {label: sys error, symerror: 0.62478}
+    value: 0.59117
+  - errors:
+    - {label: stat error, symerror: 0.17991}
+    - {label: sys error, symerror: 0.39615}
+    value: 0.72176
+  - errors:
+    - {label: stat error, symerror: 0.12433}
+    - {label: sys error, symerror: 0.26087}
+    value: 0.59956
+  - errors:
+    - {label: stat error, symerror: 0.09584}
+    - {label: sys error, symerror: 0.21588}
+    value: 0.56287
+  - errors:
+    - {label: stat error, symerror: 0.079979}
+    - {label: sys error, symerror: 0.19493}
+    value: 0.89175
+  - errors:
+    - {label: stat error, symerror: 0.070557}
+    - {label: sys error, symerror: 0.16178}
+    value: 0.53828
+  - errors:
+    - {label: stat error, symerror: 0.063653}
+    - {label: sys error, symerror: 0.14614}
+    value: 0.76349
+  - errors:
+    - {label: stat error, symerror: 0.058323}
+    - {label: sys error, symerror: 0.13451}
+    value: 0.56997
+  - errors:
+    - {label: stat error, symerror: 0.055514}
+    - {label: sys error, symerror: 0.1258}
+    value: 0.60514
+  - errors:
+    - {label: stat error, symerror: 0.057226}
+    - {label: sys error, symerror: 0.11735}
+    value: 0.54947
+  - errors:
+    - {label: stat error, symerror: 0.056105}
+    - {label: sys error, symerror: 0.10779}
+    value: 0.57188
+  - {value: empty}
+  - {value: empty}
+independent_variables:
+- header: {name: '$p_{t}$', units: MeV/c}
+  values:
+  - {value: 650.0}
+  - {value: 750.0}
+  - {value: 850.0}
+  - {value: 950.0}
+  - {value: 1050.0}
+  - {value: 1150.0}
+  - {value: 1250.0}
+  - {value: 1350.0}
+  - {value: 1450.0}
+  - {value: 1550.0}
+  - {value: 1650.0}
+  - {value: 1750.0}
+  - {value: 1850.0}
+  - {value: 1950.0}

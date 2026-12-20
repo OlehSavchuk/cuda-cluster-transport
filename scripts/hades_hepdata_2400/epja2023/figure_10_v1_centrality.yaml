@@ -1,0 +1,110 @@
+dependent_variables:
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Protons}
+  - {name: 'Pt [GeV/c]', value: '0.6 < $p_{t}$ < 0.9'}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.036104}
+    value: 0.36184
+  - errors:
+    - {label: syst, symerror: 0.039573}
+    value: 0.54485
+  - errors:
+    - {label: syst, symerror: 0.035084}
+    value: 0.57005
+  - errors:
+    - {label: syst, symerror: 0.030413}
+    value: 0.53747
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Protons}
+  - {name: 'Pt [GeV/c]', value: '1.5 < $p_{t}$ < 1.8'}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.046247}
+    value: 0.50064
+  - errors:
+    - {label: syst, symerror: 0.050279}
+    value: 0.7275
+  - errors:
+    - {label: syst, symerror: 0.047797}
+    value: 0.74616
+  - errors:
+    - {label: syst, symerror: 0.045803}
+    value: 0.70341
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Deuterons}
+  - {name: 'Pt [GeV/c]', value: '0.6 < $p_{t}$ < 0.9'}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.071335}
+    value: 0.50015
+  - errors:
+    - {label: syst, symerror: 0.076714}
+    value: 0.74899
+  - errors:
+    - {label: syst, symerror: 0.066372}
+    value: 0.80414
+  - errors:
+    - {label: syst, symerror: 0.059472}
+    value: 0.76379
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Deuterons}
+  - {name: 'Pt [GeV/c]', value: '1.5 < $p_{t}$ < 1.8'}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.067183}
+    value: 0.67679
+  - errors:
+    - {label: syst, symerror: 0.065789}
+    value: 0.95903
+  - errors:
+    - {label: syst, symerror: 0.059898}
+    value: 0.95782
+  - errors:
+    - {label: syst, symerror: 0.055443}
+    value: 0.85201
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Tritons}
+  - {name: 'Pt [GeV/c]', value: '0.6 < $p_{t}$ < 0.9'}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.12767}
+    value: 0.58261
+  - errors:
+    - {label: syst, symerror: 0.11186}
+    value: 0.92762
+  - errors:
+    - {label: syst, symerror: 0.089154}
+    value: 0.98486
+  - errors:
+    - {label: syst, symerror: 0.082429}
+    value: 0.94503
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Tritons}
+  - {name: 'Pt [GeV/c]', value: '1.5 < $p_{t}$ < 1.8'}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.10346}
+    value: 0.91492
+  - errors:
+    - {label: syst, symerror: 0.080653}
+    value: 1.2076
+  - errors:
+    - {label: syst, symerror: 0.075794}
+    value: 1.2173
+  - errors:
+    - {label: syst, symerror: 0.076509}
+    value: 1.1533
+independent_variables:
+- header: {name: Centrality, units: '%'}
+  values:
+  - {value: 5.0}
+  - {value: 15.0}
+  - {value: 25.0}
+  - {value: 35.0}

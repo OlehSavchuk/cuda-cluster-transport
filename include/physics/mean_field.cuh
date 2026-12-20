@@ -16,7 +16,8 @@ enum class EOSPreset : int {
     SkyrmeSoft = 1,   // Local Skyrme: K_0 = 200 MeV, C_md = 0
     MDSoft = 2,       // Momentum-dependent Skyrme: K_0 = 215 MeV, m*(p_F)/m = 0.70
     MDStiff = 3,      // Momentum-dependent Skyrme: K_0 = 380 MeV, m*(p_F)/m = 0.70
-    SkyrmeStiff = 4   // Local Skyrme: K_0 = 380 MeV, C_md = 0
+    SkyrmeStiff = 4,  // Local Skyrme: K_0 = 380 MeV, C_md = 0
+    ChiEFT = 5        // N3LO Chiral EFT: K_0 = 240 MeV, E_sym = 31.7 MeV, L = 59.8 MeV, m_n* > m_p*
 };
 
 struct MeanFieldConfig {
@@ -28,10 +29,22 @@ struct MeanFieldConfig {
     double A_sk_gev = -0.2096;
     double B_sk_gev = 0.1564;
     double sigma_exp = 1.26;
+    double C_sk_gev = 0.0;                 // Extended 3-body Skyrme u^2 potential coeff (e_loc += (1/3) C_sk u^2)
+    double D_sk_gev = 0.0;                 // Extended 4-body Skyrme u^3 potential coeff (e_loc += (1/4) D_sk u^3)
+    bool extended_skyrme = false;
+    double Q0_mev = -350.0;                // Saturation skewness Q_0 = 27 rho_0^3 d^3(E/A)/drho^3|_{rho_0} [MeV]
     double S_pot_gev = 0.0185;
     double gamma_sym = 0.75;
-    double C_md_gev = -0.0750;
-    double Lambda_md_gev = 0.420;
+    bool extended_sym = false;             // 3-term extended symmetry potential S_pot * u * (a1 + a32*u^(1/2) + a2*u)
+    double a1_sym = 1.0;
+    double a32_sym = 0.0;
+    double a2_sym = 0.0;
+    double Ksym_mev = -110.0;              // Symmetry curvature K_sym = 9 rho_0^2 d^2 E_sym/drho^2|_{rho_0} [MeV]
+    double C_md_gev = -0.2160;
+    double C_md_iso_gev = 0.0;
+    double Lambda_md_gev = 0.550;
+    double md_sat_kappa = 0.0;             // Saturating MDI density factor psi(u) = (1 + kappa)/(1 + kappa*u)
+    double md_lam_beta = 0.0;              // Density-dependent Lorentzian width Lambda(u) = Lambda_0 * [1 + beta*((u^2+1e-3)^(1/6) - 1.001^(1/6))]
     double K0_mev = 215.0;
     int gaussian_smooth_passes = 1;
 };
@@ -71,6 +84,105 @@ inline double cold_kin_plus_md_per_nucleon_gev(double u, double rho0_fm3,
     return 3.0 * kin_int / (pF * pF * pF) + 0.5 * C_md_gev * u * alpha;
 }
 
+// Recalibrate minimal 2-term Skyrme (A_sk, B_sk, sigma_exp) from active (K0_mev, C_md_gev, Lambda_md_gev).
+inline void recalibrate_mean_field_skyrme_from_md(MeanFieldConfig& cfg) {
+    if (!cfg.enabled) return;
+    constexpr double E_BIND_GEV = -0.0160, h = 1.0e-4;
+    const double e0 = cold_kin_plus_md_per_nucleon_gev(1.0,     cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev);
+    const double ep = cold_kin_plus_md_per_nucleon_gev(1.0 + h, cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev);
+    const double em = cold_kin_plus_md_per_nucleon_gev(1.0 - h, cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev);
+    const double de = (ep - em) / (2.0 * h);
+    const double d2e = (ep - 2.0 * e0 + em) / (h * h);
+    const double denom = e0 - E_BIND_GEV - de;
+
+    cfg.sigma_exp = (cfg.K0_mev * 1.0e-3 / 9.0 - d2e) / denom;
+    cfg.B_sk_gev = ((cfg.sigma_exp + 1.0) / (cfg.sigma_exp - 1.0)) * denom;
+    cfg.A_sk_gev = -2.0 * (de + (cfg.sigma_exp / (cfg.sigma_exp + 1.0)) * cfg.B_sk_gev);
+    cfg.C_sk_gev = 0.0;
+    cfg.D_sk_gev = 0.0;
+    cfg.extended_skyrme = false;
+}
+
+// Calibrate 4-term Extended Skyrme U_loc(u) = A_sk*u + B_sk*u^(4/3) + C_sk*u^2 + D_sk*u^3 for BUU MeanFieldConfig.
+inline void calibrate_mean_field_extended_skyrme(MeanFieldConfig& cfg, double K0_mev, double Q0_mev) {
+    if (!cfg.enabled) return;
+    constexpr double E_BIND_GEV = -0.0160, h = 2.0e-3;
+    auto ek = [&](double u_v) { return cold_kin_plus_md_per_nucleon_gev(u_v, cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev); };
+    const double em2 = ek(1.0 - 2.0 * h), em1 = ek(1.0 - h), e0 = ek(1.0), ep1 = ek(1.0 + h), ep2 = ek(1.0 + 2.0 * h);
+    const double d1 = (-ep2 + 8.0 * ep1 - 8.0 * em1 + em2) / (12.0 * h);
+    const double d2 = (-ep2 + 16.0 * ep1 - 30.0 * e0 + 16.0 * em1 - em2) / (12.0 * h * h);
+    const double d3 = (ep2 - 2.0 * ep1 + 2.0 * em1 - em2) / (2.0 * h * h * h);
+    const double r0 = E_BIND_GEV - e0, r1 = -d1, r2 = (K0_mev * 1.0e-3) / 9.0 - d2, r3 = (Q0_mev * 1.0e-3) / 27.0 - d3;
+    const double c2 = (-81.0 / 10.0) * (r2 - 2.0 * (r1 - r0) - r3 / 3.0);
+    const double c4 = (r3 + (8.0 / 27.0) * c2) / 6.0;
+    const double c3 = (r1 - r0) - c2 / 3.0 - 2.0 * c4;
+    const double c1 = r0 - c2 - c3 - c4;
+    cfg.K0_mev = K0_mev; cfg.Q0_mev = Q0_mev; cfg.sigma_exp = 4.0 / 3.0;
+    cfg.A_sk_gev = 2.0 * c1; cfg.B_sk_gev = (7.0 / 3.0) * c2; cfg.C_sk_gev = 3.0 * c3; cfg.D_sk_gev = 4.0 * c4;
+    cfg.extended_skyrme = true;
+}
+
+template <typename T>
+HD_INLINE T eval_mf_sym_pot_per_baryon(T u, const MeanFieldConfig& cfg) {
+    if (u <= T(0)) return T(0);
+    if (cfg.extended_sym) {
+        return static_cast<T>(cfg.S_pot_gev) * u *
+               (static_cast<T>(cfg.a1_sym) + static_cast<T>(cfg.a32_sym) * std::sqrt(u) + static_cast<T>(cfg.a2_sym) * u);
+    }
+    return static_cast<T>(cfg.S_pot_gev) * std::pow(u, static_cast<T>(cfg.gamma_sym));
+}
+
+template <typename T>
+HD_INLINE T eval_mf_sym_pot_u2_dphi(T u, const MeanFieldConfig& cfg) {
+    if (u <= T(0)) return T(0);
+    if (cfg.extended_sym) {
+        return static_cast<T>(cfg.S_pot_gev) * u *
+               (T(0.5) * static_cast<T>(cfg.a32_sym) * std::sqrt(u) + static_cast<T>(cfg.a2_sym) * u);
+    }
+    return static_cast<T>(cfg.gamma_sym - 1.0) * static_cast<T>(cfg.S_pot_gev) * std::pow(u, static_cast<T>(cfg.gamma_sym));
+}
+
+// Cold BUU symmetry energy E_sym(u = rho/rho_0) [GeV] for flow-relative MD functional + local symmetry potential.
+inline double mean_field_symmetry_energy_gev(double u, const MeanFieldConfig& cfg) {
+    if (!cfg.enabled || u <= 1.0e-12) return 0.0;
+    const double mN = phys::MASS_NUCLEON_AVG;
+    const double pF = phys::HBARC * std::cbrt(1.5 * phys::PI * phys::PI * cfg.rho0_fm3 * u);
+    const double e_kin_sym = (pF * pF) / (6.0 * std::sqrt(mN * mN + pF * pF));
+    const double x = (cfg.Lambda_md_gev > 1.0e-9) ? (pF / cfg.Lambda_md_gev) : 0.0;
+    const double e_md_sym = (std::fabs(cfg.C_md_gev) > 1.0e-12)
+        ? (-cfg.C_md_gev * u * (x * x) / (6.0 * (1.0 + x * x) * (1.0 + x * x))) : 0.0;
+    return e_kin_sym + e_md_sym + eval_mf_sym_pot_per_baryon(u, cfg);
+}
+
+inline void calibrate_mean_field_chieft_symmetry_eos(MeanFieldConfig& cfg,
+                                                     double target_esym_gev = 0.03170,
+                                                     double target_L_gev = 0.05980) {
+    if (!cfg.enabled) return;
+    cfg.extended_sym = false;
+    cfg.S_pot_gev = 0.0; cfg.gamma_sym = 1.0;
+    constexpr double h = 1.0e-3;
+    const double ek0 = mean_field_symmetry_energy_gev(1.0, cfg);
+    const double Lk = 3.0 * (mean_field_symmetry_energy_gev(1.0 + h, cfg) - mean_field_symmetry_energy_gev(1.0 - h, cfg)) / (2.0 * h);
+    cfg.S_pot_gev = std::max(1.0e-4, target_esym_gev - ek0);
+    cfg.gamma_sym = std::clamp((target_L_gev - Lk) / (3.0 * cfg.S_pot_gev), 0.10, 2.50);
+}
+
+inline void calibrate_mean_field_extended_symmetry_eos(MeanFieldConfig& cfg,
+                                                       double target_esym_gev,
+                                                       double target_L_gev,
+                                                       double target_Ksym_gev) {
+    if (!cfg.enabled) return;
+    cfg.extended_sym = false; cfg.S_pot_gev = 0.0; cfg.gamma_sym = 1.0;
+    constexpr double h = 2.0e-3;
+    const double e0 = mean_field_symmetry_energy_gev(1.0, cfg);
+    const double ep = mean_field_symmetry_energy_gev(1.0 + h, cfg), em = mean_field_symmetry_energy_gev(1.0 - h, cfg);
+    const double Lk = 3.0 * (ep - em) / (2.0 * h), Kk = 9.0 * (ep - 2.0 * e0 + em) / (h * h);
+    const double r0 = std::max(1.0e-4, target_esym_gev - e0), r1 = (target_L_gev - Lk) / 3.0, r2 = (target_Ksym_gev - Kk) / 9.0;
+    const double s32 = 8.0 * (r1 - r0) - 4.0 * r2, s2 = 2.0 * r2 - 3.0 * (r1 - r0), s1 = r0 - s32 - s2;
+    cfg.S_pot_gev = r0; cfg.a1_sym = s1 / r0; cfg.a32_sym = s32 / r0; cfg.a2_sym = s2 / r0;
+    cfg.Ksym_mev = target_Ksym_gev * 1.0e3; cfg.extended_sym = true;
+}
+
 inline MeanFieldConfig make_mean_field_config(EOSPreset preset) {
     MeanFieldConfig cfg{};
     cfg.preset = preset;
@@ -84,26 +196,19 @@ inline MeanFieldConfig make_mean_field_config(EOSPreset preset) {
     if (preset == EOSPreset::SkyrmeSoft)       { cfg.C_md_gev = 0.0;    cfg.K0_mev = 200.0; }
     else if (preset == EOSPreset::SkyrmeStiff) { cfg.C_md_gev = 0.0;    cfg.K0_mev = 380.0; }
     else if (preset == EOSPreset::MDSoft)      { cfg.C_md_gev = -0.216; cfg.K0_mev = 215.0; }
+    else if (preset == EOSPreset::ChiEFT)      { cfg.C_md_gev = -0.216; cfg.K0_mev = 240.0; }
     else                                       { cfg.C_md_gev = -0.216; cfg.K0_mev = 380.0; }
 
-    constexpr double E_BIND_GEV = -0.0160, h = 1.0e-4;
-    const double e0 = cold_kin_plus_md_per_nucleon_gev(1.0,     cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev);
-    const double ep = cold_kin_plus_md_per_nucleon_gev(1.0 + h, cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev);
-    const double em = cold_kin_plus_md_per_nucleon_gev(1.0 - h, cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev);
-    const double de = (ep - em) / (2.0 * h);
-    const double d2e = (ep - 2.0 * e0 + em) / (h * h);
-    const double denom = e0 - E_BIND_GEV - de;
-
-    cfg.sigma_exp = (cfg.K0_mev * 1.0e-3 / 9.0 - d2e) / denom;
-    cfg.B_sk_gev = ((cfg.sigma_exp + 1.0) / (cfg.sigma_exp - 1.0)) * denom;
-    cfg.A_sk_gev = -2.0 * (de + (cfg.sigma_exp / (cfg.sigma_exp + 1.0)) * cfg.B_sk_gev);
+    recalibrate_mean_field_skyrme_from_md(cfg);
+    if (preset == EOSPreset::ChiEFT) calibrate_mean_field_chieft_symmetry_eos(cfg);
     return cfg;
 }
 
 inline double cold_eos_energy_per_nucleon_gev(double u, const MeanFieldConfig& cfg) {
     if (u <= 1.0e-12) return 0.0;
     return cold_kin_plus_md_per_nucleon_gev(u, cfg.rho0_fm3, cfg.C_md_gev, cfg.Lambda_md_gev) +
-           0.5 * cfg.A_sk_gev * u + (cfg.B_sk_gev / (cfg.sigma_exp + 1.0)) * std::pow(u, cfg.sigma_exp);
+           0.5 * cfg.A_sk_gev * u + (cfg.B_sk_gev / (cfg.sigma_exp + 1.0)) * std::pow(u, cfg.sigma_exp) +
+           (cfg.C_sk_gev / 3.0) * u * u + 0.25 * cfg.D_sk_gev * u * u * u;
 }
 
 struct MeanFieldView {
@@ -284,13 +389,15 @@ HD_INLINE void eval_node_potentials(MeanFieldView& mf, int c) {
     const Real u = rb / static_cast<Real>(mf.cfg.rho0_fm3);
     const Real delta = (rn - rp) / rb;
     const Real u_sk = static_cast<Real>(mf.cfg.A_sk_gev) * u +
-                      static_cast<Real>(mf.cfg.B_sk_gev) * std::pow(u, static_cast<Real>(mf.cfg.sigma_exp));
-    const Real u_sym = Real(2) * static_cast<Real>(mf.cfg.S_pot_gev) *
-                       std::pow(u, static_cast<Real>(mf.cfg.gamma_sym)) * delta;
+                      static_cast<Real>(mf.cfg.B_sk_gev) * std::pow(u, static_cast<Real>(mf.cfg.sigma_exp)) +
+                      static_cast<Real>(mf.cfg.C_sk_gev) * (u * u) +
+                      static_cast<Real>(mf.cfg.D_sk_gev) * (u * u * u);
+    const Real u_sym_iso = eval_mf_sym_pot_u2_dphi(u, mf.cfg) * (delta * delta);
+    const Real u_sym = Real(2) * eval_mf_sym_pot_per_baryon(u, mf.cfg) * delta;
     const Real u_md_bg = Real(0.5) * static_cast<Real>(mf.cfg.C_md_gev) * mf.psi_md[c];
 
-    mf.u_loc_p[c] = u_sk - u_sym + u_md_bg;
-    mf.u_loc_n[c] = u_sk + u_sym + u_md_bg;
+    mf.u_loc_p[c] = u_sk + u_sym_iso - u_sym + u_md_bg;
+    mf.u_loc_n[c] = u_sk + u_sym_iso + u_sym + u_md_bg;
     mf.u_md_dual[c] = Real(0.5) * static_cast<Real>(mf.cfg.C_md_gev) * u;
 }
 
@@ -428,7 +535,8 @@ HD_INLINE void drift_particle_vlasov(ParticleSoAView& p, int i, Real dt, const M
         const Real lam = static_cast<Real>(mf.cfg.Lambda_md_gev);
         const Real inv_lam2 = Real(1) / (lam * lam);
         const Real denom = Real(1) + (qx * qx + qy * qy + qz * qz) * inv_lam2;
-        const Real dv_coef = -(static_cast<Real>(mf.cfg.C_md_gev) * u_loc * inv_lam2) / (denom * denom);
+        const Real u_dual = sample_cic_scalar(mf.u_md_dual, p.x[i], p.y[i], p.z[i], mf.gcfg);
+        const Real dv_coef = -(Real(2) * u_dual * inv_lam2) / (denom * denom);
         vx += dv_coef * qx; vy += dv_coef * qy; vz += dv_coef * qz;
         const Real v2 = vx * vx + vy * vy + vz * vz;
         if (v2 > Real(0.9990)) {
@@ -897,7 +1005,9 @@ public:
             const double u = rb / cfg_.rho0_fm3, delta = (hrn[c] - hrp[c]) / rb;
             e_phys += (0.5 * cfg_.A_sk_gev * cfg_.rho0_fm3 * u * u +
                        (cfg_.B_sk_gev / (cfg_.sigma_exp + 1.0)) * cfg_.rho0_fm3 * std::pow(u, cfg_.sigma_exp + 1.0) +
-                       cfg_.S_pot_gev * cfg_.rho0_fm3 * std::pow(u, cfg_.gamma_sym + 1.0) * delta * delta +
+                       (cfg_.C_sk_gev / 3.0) * cfg_.rho0_fm3 * (u * u * u) +
+                       0.25 * cfg_.D_sk_gev * cfg_.rho0_fm3 * (u * u * u * u) +
+                       cfg_.rho0_fm3 * u * eval_mf_sym_pot_per_baryon(u, cfg_) * delta * delta +
                        0.5 * cfg_.C_md_gev * rb * hpsi[c]) * dV;
         }
         return e_tot + static_cast<double>(n_test) * e_phys;

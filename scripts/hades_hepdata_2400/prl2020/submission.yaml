@@ -1,0 +1,368 @@
+additional_resources:
+- {description: arXiv, location: 'https://arxiv.org/abs/2005.12217'}
+comment: ''
+data_license: {description: The content can be shared and adapted but you must             give
+    appropriate credit and cannot restrict access to others., name: cc-by-4.0, url: 'https://creativecommons.org/licenses/by/4.0/'}
+hepdata_doi: 10.17182/hepdata.102468.v1
+record_ids:
+- {id: 1797626, type: inspire}
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n135.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n135.png}
+data_file: figure_2_v1_pt.yaml
+description: The $p_{t}$ dependence of $v_{1}$ for protons, deuterons and tritons
+  in the rapidity interval $-0.25 < y_{cm} < -0.15$ in semi-central ($20 - 30$ %)
+  $\mathrm{Au}+\mathrm{Au}$ collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V1]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 2 (left column upper row), located on page 3.
+name: Figure 2 v1 pt
+table_doi: 10.17182/hepdata.102468.v1/t1
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n135.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n135.png}
+data_file: figure_2_v3_pt.yaml
+description: The $p_{t}$ dependence of $v_{3}$ for protons, deuterons and tritons
+  in the rapidity interval $-0.25 < y_{cm} < -0.15$ in semi-central ($20 - 30$ %)
+  $\mathrm{Au}+\mathrm{Au}$ collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V3]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 2 (left column middle row), located on page 3.
+name: Figure 2 v3 pt
+table_doi: 10.17182/hepdata.102468.v1/t2
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n135.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n135.png}
+data_file: figure_2_v5_pt.yaml
+description: The $p_{t}$ dependence of $v_{5}$ for protons, deuterons and tritons
+  in the rapidity interval $-0.25 < y_{cm} < -0.15$ in semi-central ($20 - 30$ %)
+  $\mathrm{Au}+\mathrm{Au}$ collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V5]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 2 (left column lower row), located on page 3.
+name: Figure 2 v5 pt
+table_doi: 10.17182/hepdata.102468.v1/t3
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n135.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n135.png}
+data_file: figure_2_v1_y.yaml
+description: The $y_{cm}$ dependences of $v_{1}$ for protons, deuterons and tritons
+  averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ in semi-central ($20
+  - 30$ %) Au+Au collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V1]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 2 (right column upper row), located on page 3.
+name: Figure 2 v1 y
+table_doi: 10.17182/hepdata.102468.v1/t4
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n135.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n135.png}
+data_file: figure_2_v3_y.yaml
+description: The $y_{cm}$ dependences of $v_{3}$ for protons, deuterons and tritons
+  averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ in semi-central ($20
+  - 30$ %) Au+Au collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V3]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 2 (right column middle row), located on page 3.
+name: Figure 2 v3 y
+table_doi: 10.17182/hepdata.102468.v1/t5
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n135.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n135.png}
+data_file: figure_2_v5_y.yaml
+description: The $y_{cm}$ dependences of $v_{5}$ for protons, deuterons and tritons
+  averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ in semi-central ($20
+  - 30$ %) Au+Au collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V5]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 2 (right column lower row), located on page 3.
+name: Figure 2 v5 y
+table_doi: 10.17182/hepdata.102468.v1/t6
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n246.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n246.png}
+data_file: figure_3_v2_pt.yaml
+description: The $p_{t}$ dependence of $v_{2}$ for protons, deuterons and tritons
+  in the rapidity interval $|y_{cm}| < 0.05$ in semi-central ($20 - 30$ %) $\mathrm{Au}+\mathrm{Au}$
+  collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V2]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 3 (left column upper row), located on page 4.
+name: Figure 3 v2 pt
+table_doi: 10.17182/hepdata.102468.v1/t7
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n246.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n246.png}
+data_file: figure_3_v4_pt.yaml
+description: The $p_{t}$ dependence of $v_{4}$ for protons, deuterons and tritons
+  in the rapidity interval $|y_{cm}| < 0.05$ in semi-central ($20 - 30$ %) $\mathrm{Au}+\mathrm{Au}$
+  collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 3 (left column middle row), located on page 4.
+name: Figure 3 v4 pt
+table_doi: 10.17182/hepdata.102468.v1/t8
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n246.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n246.png}
+data_file: figure_3_v6_pt.yaml
+description: The $p_{t}$ dependence of $v_{6}$ for protons, deuterons and tritons
+  in the rapidity interval $|y_{cm}| < 0.05$ in semi-central ($20 - 30$ %) $\mathrm{Au}+\mathrm{Au}$
+  collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V6]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 3 (left column lower row), located on page 4.
+name: Figure 3 v6 pt
+table_doi: 10.17182/hepdata.102468.v1/t9
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n246.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n246.png}
+data_file: figure_3_v2_y.yaml
+description: The $y_{cm}$ dependences of $v_{2}$ for protons, deuterons and tritons
+  averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ in semi-central ($20
+  - 30$ %) Au+Au collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V2]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 3 (right column lower row), located on page 4.
+name: Figure 3 v2 y
+table_doi: 10.17182/hepdata.102468.v1/t10
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n246.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n246.png}
+data_file: figure_3_v4_y.yaml
+description: The $y_{cm}$ dependences of $v_{4}$ for protons, deuterons and tritons
+  averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ in semi-central ($20
+  - 30$ %) Au+Au collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 3 (right column lower row), located on page 4.
+name: Figure 3 v4 y
+table_doi: 10.17182/hepdata.102468.v1/t11
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_Y_prof_n246.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_Y_prof_n246.png}
+data_file: figure_3_v6_y.yaml
+description: The $y_{cm}$ dependences of $v_{6}$ for protons, deuterons and tritons
+  averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ in semi-central ($20
+  - 30$ %) Au+Au collisions at $\sqrt{{s}_{NN}}=2.4$ GeV.
+keywords:
+- name: observables
+  values: [V6]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+location: Data from Figure 3 (right column lower row), located on page 4.
+name: Figure 3 v6 y
+table_doi: 10.17182/hepdata.102468.v1/t12
+---
+additional_resources:
+- {description: Image file, location: vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+- {description: Thumbnail image file, location: thumb_vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+data_file: figure_5_v4v22_pt_protons.yaml
+description: The ratio $v_{4}/v_{2}^{2}$ for protons in $\mathrm{Au}+\mathrm{Au}$
+  collisions at $\sqrt{{s}_{NN}}=2.4$ GeV as a function of $p_{t}$ at mid-rapidity
+  ($|y_{cm}| < 0.05$) for three different centralities.
+keywords:
+- name: observables
+  values: [V2, V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+location: Data from Figure 5 (left column upper row), located on page 5.
+name: Figure 5 v4v22 pt Protons
+table_doi: 10.17182/hepdata.102468.v1/t13
+---
+additional_resources:
+- {description: Image file, location: vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+- {description: Thumbnail image file, location: thumb_vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+data_file: figure_5_v4v22_pt_deuterons.yaml
+description: The ratio $v_{4}/v_{2}^{2}$ for deuterons in $\mathrm{Au}+\mathrm{Au}$
+  collisions at $\sqrt{{s}_{NN}}=2.4$ GeV as a function of $p_{t}$ at mid-rapidity
+  ($|y_{cm}| < 0.05$) for three different centralities.
+keywords:
+- name: observables
+  values: [V2, V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+location: Data from Figure 5 (left column middle row), located on page 5.
+name: Figure 5 v4v22 pt Deuterons
+table_doi: 10.17182/hepdata.102468.v1/t14
+---
+additional_resources:
+- {description: Image file, location: vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+- {description: Thumbnail image file, location: thumb_vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+data_file: figure_5_v4v22_pt_tritons.yaml
+description: The ratio $v_{4}/v_{2}^{2}$ for tritons in $\mathrm{Au}+\mathrm{Au}$
+  collisions at $\sqrt{{s}_{NN}}=2.4$ GeV as a function of $p_{t}$ at mid-rapidity
+  ($|y_{cm}| < 0.05$) for three different centralities.
+keywords:
+- name: observables
+  values: [V2, V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+location: Data from Figure 5 (left column lower row), located on page 5.
+name: Figure 5 v4v22 pt Tritons
+table_doi: 10.17182/hepdata.102468.v1/t15
+---
+additional_resources:
+- {description: Image file, location: vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+- {description: Thumbnail image file, location: thumb_vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+data_file: figure_5_v4v22_y_protons.yaml
+description: The ratio $v_{4}/v_{2}^{2}$ for tritons in Au+Au collisions $\sqrt{{s}_{NN}}=2.4$
+  GeV averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ for three different
+  centralities.
+keywords:
+- name: observables
+  values: [V2, V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+location: Data from Figure 5 (right column upper row), located on page 5.
+name: Figure 5 v4v22 y Protons
+table_doi: 10.17182/hepdata.102468.v1/t16
+---
+additional_resources:
+- {description: Image file, location: vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+- {description: Thumbnail image file, location: thumb_vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+data_file: figure_5_v4v22_y_deuterons.yaml
+description: The ratio $v_{4}/v_{2}^{2}$ for tritons in Au+Au collisions $\sqrt{{s}_{NN}}=2.4$
+  GeV averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ for three different
+  centralities.
+keywords:
+- name: observables
+  values: [V2, V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+location: Data from Figure 5 (right column middle row), located on page 5.
+name: Figure 5 v4v22 y Deuterons
+table_doi: 10.17182/hepdata.102468.v1/t17
+---
+additional_resources:
+- {description: Image file, location: vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+- {description: Thumbnail image file, location: thumb_vn_pdt_allCent_Pt_Y_prof_V2V4.png}
+data_file: figure_5_v4v22_y_tritons.yaml
+description: The ratio $v_{4}/v_{2}^{2}$ for tritons in Au+Au collisions $\sqrt{{s}_{NN}}=2.4$
+  GeV averaged over the $p_{t}$ interval $1.0 < p_{t} < 1.5$ GeV$/c$ for three different
+  centralities.
+keywords:
+- name: observables
+  values: [V2, V4]
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+- name: cmenergies
+  values: ['2.4']
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+location: Data from Figure 5 (right column lower row), located on page 5.
+name: Figure 5 v4v22 y Tritons
+table_doi: 10.17182/hepdata.102468.v1/t18

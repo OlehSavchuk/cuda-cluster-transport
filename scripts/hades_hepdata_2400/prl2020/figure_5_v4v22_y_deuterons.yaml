@@ -1,0 +1,109 @@
+dependent_variables:
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: d}
+  - {name: Centrality, value: 10 - 20 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.061049}
+    - {label: sys error, symerror: 0.25799}
+    value: 0.55673
+  - errors:
+    - {label: stat error, symerror: 0.03617}
+    - {label: sys error, symerror: 0.18826}
+    value: 0.83047
+  - errors:
+    - {label: stat error, symerror: 0.029218}
+    - {label: sys error, symerror: 0.20969}
+    value: 0.8341
+  - errors:
+    - {label: stat error, symerror: 0.031856}
+    - {label: sys error, symerror: 0.19786}
+    value: 0.75654
+  - errors:
+    - {label: stat error, symerror: 0.050615}
+    - {label: sys error, symerror: 0.12718}
+    value: 0.41721
+  - {value: empty}
+  - {value: empty}
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: d}
+  - {name: Centrality, value: 20 - 30 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.022675}
+    - {label: sys error, symerror: 0.1314}
+    value: 0.54381
+  - errors:
+    - {label: stat error, symerror: 0.015613}
+    - {label: sys error, symerror: 0.11018}
+    value: 0.64501
+  - errors:
+    - {label: stat error, symerror: 0.013636}
+    - {label: sys error, symerror: 0.11402}
+    value: 0.66095
+  - errors:
+    - {label: stat error, symerror: 0.014913}
+    - {label: sys error, symerror: 0.098268}
+    value: 0.60542
+  - errors:
+    - {label: stat error, symerror: 0.02123}
+    - {label: sys error, symerror: 0.11584}
+    value: 0.52937
+  - {value: empty}
+  - {value: empty}
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: d}
+  - {name: Centrality, value: 30 - 40 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.030214}
+    - {label: sys error, symerror: 0.20763}
+    value: 0.23622
+  - errors:
+    - {label: stat error, symerror: 0.01816}
+    - {label: sys error, symerror: 0.14197}
+    value: 0.49585
+  - errors:
+    - {label: stat error, symerror: 0.014015}
+    - {label: sys error, symerror: 0.094907}
+    value: 0.59116
+  - errors:
+    - {label: stat error, symerror: 0.012679}
+    - {label: sys error, symerror: 0.072605}
+    value: 0.60249
+  - errors:
+    - {label: stat error, symerror: 0.013734}
+    - {label: sys error, symerror: 0.055094}
+    value: 0.57182
+  - errors:
+    - {label: stat error, symerror: 0.017664}
+    - {label: sys error, symerror: 0.063482}
+    value: 0.5003
+  - errors:
+    - {label: stat error, symerror: 0.027865}
+    - {label: sys error, symerror: 0.089003}
+    value: 0.22434
+  - {value: empty}
+independent_variables:
+- header: {name: '$y_{cm}$'}
+  values:
+  - {value: -0.4}
+  - {value: -0.3}
+  - {value: -0.2}
+  - {value: -0.1}
+  - {value: 0.0}
+  - {value: 0.1}
+  - {value: 0.2}
+  - {value: 0.3}
+  - {value: 0.4}

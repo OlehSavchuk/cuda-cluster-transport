@@ -1,0 +1,118 @@
+dependent_variables:
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: p}
+  - {name: Centrality, value: 10 - 20 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.05491}
+    - {label: sys error, symerror: 0.1936}
+    value: 0.065855
+  - errors:
+    - {label: stat error, symerror: 0.035376}
+    - {label: sys error, symerror: 0.14921}
+    value: 0.26928
+  - errors:
+    - {label: stat error, symerror: 0.027948}
+    - {label: sys error, symerror: 0.1172}
+    value: 0.46509
+  - errors:
+    - {label: stat error, symerror: 0.024934}
+    - {label: sys error, symerror: 0.12478}
+    value: 0.43377
+  - errors:
+    - {label: stat error, symerror: 0.027679}
+    - {label: sys error, symerror: 0.14018}
+    value: 0.47418
+  - errors:
+    - {label: stat error, symerror: 0.035535}
+    - {label: sys error, symerror: 0.15192}
+    value: 0.38592
+  - {value: empty}
+  - {value: empty}
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: p}
+  - {name: Centrality, value: 20 - 30 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.021611}
+    - {label: sys error, symerror: 0.10145}
+    value: 0.14132
+  - errors:
+    - {label: stat error, symerror: 0.01546}
+    - {label: sys error, symerror: 0.079052}
+    value: 0.33894
+  - errors:
+    - {label: stat error, symerror: 0.012868}
+    - {label: sys error, symerror: 0.061139}
+    value: 0.40244
+  - errors:
+    - {label: stat error, symerror: 0.011877}
+    - {label: sys error, symerror: 0.056785}
+    value: 0.44425
+  - errors:
+    - {label: stat error, symerror: 0.013087}
+    - {label: sys error, symerror: 0.066403}
+    value: 0.40109
+  - errors:
+    - {label: stat error, symerror: 0.016079}
+    - {label: sys error, symerror: 0.080662}
+    value: 0.34124
+  - errors:
+    - {label: stat error, symerror: 0.0232}
+    - {label: sys error, symerror: 0.086826}
+    value: 0.13003
+  - {value: empty}
+- header: {name: '$v_{4}/v_{2}^{2}$'}
+  qualifiers:
+  - {name: Particle, value: p}
+  - {name: Centrality, value: 30 - 40 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - {value: empty}
+  - errors:
+    - {label: stat error, symerror: 0.017746}
+    - {label: sys error, symerror: 0.080493}
+    value: 0.23735
+  - errors:
+    - {label: stat error, symerror: 0.013883}
+    - {label: sys error, symerror: 0.061158}
+    value: 0.36307
+  - errors:
+    - {label: stat error, symerror: 0.011878}
+    - {label: sys error, symerror: 0.045589}
+    value: 0.42664
+  - errors:
+    - {label: stat error, symerror: 0.011321}
+    - {label: sys error, symerror: 0.039599}
+    value: 0.45163
+  - errors:
+    - {label: stat error, symerror: 0.012237}
+    - {label: sys error, symerror: 0.044691}
+    value: 0.44033
+  - errors:
+    - {label: stat error, symerror: 0.014356}
+    - {label: sys error, symerror: 0.057098}
+    value: 0.38467
+  - errors:
+    - {label: stat error, symerror: 0.01882}
+    - {label: sys error, symerror: 0.070502}
+    value: 0.2481
+  - {value: empty}
+independent_variables:
+- header: {name: '$y_{cm}$'}
+  values:
+  - {value: -0.4}
+  - {value: -0.3}
+  - {value: -0.2}
+  - {value: -0.1}
+  - {value: 0.0}
+  - {value: 0.1}
+  - {value: 0.2}
+  - {value: 0.3}
+  - {value: 0.4}

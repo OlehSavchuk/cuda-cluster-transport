@@ -136,7 +136,7 @@ inline void decay_single_particle_into(const HostParticle& root,
             if (br_sum <= 0.0) {
                 for (int b = 0; b < dspec.n_branches; ++b) { br_w[b] = dspec.branches[b].br_pole; br_sum += br_w[b]; }
             }
-            const bool full_oct = (pass == 0 && std::fabs(w_parent) >= 1.0e-3);
+            const bool full_oct = (pass == 0 && std::fabs(w_parent) >= 0.05);
             const int d_start = full_oct ? 0 : (2 * static_cast<int>((root_idx + pass + i) % 3ULL));
             const int d_end   = full_oct ? 6 : (d_start + 2);
             const double inv_nd = 1.0 / static_cast<double>(d_end - d_start);
@@ -230,12 +230,23 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
     const double dy_phys = dy0 * y0_norm;
     const double dut0 = (UT0_MAX - UT0_MIN) / N_UBINS;
 
+    // Exact one-pass Horvitz-Thompson ratio estimator for signed Cooper-Frye & heteroscedastic halo weights:
+    //   hat_mu = (sum_i w_i c_i) / (sum_i w_i),
+    //   SE(hat_mu)^2 = [ sum_i w_i^2 (c_i - hat_mu)^2 ] / (sum_i w_i)^2
+    //                = [ sum_i w_i^2 c_i^2 - 2 hat_mu sum_i w_i^2 c_i + hat_mu^2 sum_i w_i^2 ] / w^2 >= 0.
     struct RapAcc {
-        double v1 = 0.0, v1_sq = 0.0, v2 = 0.0, v2_sq = 0.0, w = 0.0, w2 = 0.0;
+        double v1 = 0.0, v2 = 0.0, w = 0.0, w2 = 0.0;
+        double w2_c1 = 0.0, w2_c1_sq = 0.0, w2_c2 = 0.0, w2_c2_sq = 0.0;
         void add(double c1, double c2, double wf) {
-            v1 += wf * c1; v1_sq += wf * c1 * c1;
-            v2 += wf * c2; v2_sq += wf * c2 * c2;
-            w += wf; w2 += wf * wf;
+            const double wf2 = wf * wf;
+            v1 += wf * c1;
+            v2 += wf * c2;
+            w  += wf;
+            w2 += wf2;
+            w2_c1    += wf2 * c1;
+            w2_c1_sq += wf2 * c1 * c1;
+            w2_c2    += wf2 * c2;
+            w2_c2_sq += wf2 * c2 * c2;
         }
     };
 
@@ -294,7 +305,7 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
     for (int c = 0; c < N_CAT; ++c) {
         const double w_mid = mid_v2_cnt[c];
         const double n_eff = (mid_v2_w2[c] > 0.0) ? ((w_mid * w_mid) / mid_v2_w2[c]) : 0.0;
-        const double mv2 = (w_mid > 0.0) ? (mid_v2_sum[c] / w_mid) : 0.0;
+        const double mv2 = (std::fabs(w_mid) > 1.0e-6) ? (mid_v2_sum[c] / w_mid) : 0.0;
         const double ev2 = (n_eff > 1.0) ? std::sqrt(0.5 / n_eff) : 0.0;
         std::printf("  %-4s : Yield/ev = %7.2f | v2(|y0|<0.4, ut0>0.8) = %+7.4f +- %.4f (N_eff = %.0f)\n",
                     cat_names[c], tot_yield[c], mv2, ev2, n_eff);
@@ -302,15 +313,19 @@ inline void compute_and_write_fopi_flow(const std::vector<HostParticle>& raw_par
 
     if (flow_csv_path.empty()) return;
     auto eval_stat = [](const RapAcc& a, double& m1, double& e1, double& m2, double& e2, double& neff) {
-        if (a.w <= 1.0e-3 || a.w2 <= 0.0) {
+        if (std::fabs(a.w) <= 1.0e-3 || a.w2 <= 0.0) {
             m1 = e1 = m2 = e2 = neff = 0.0;
             return;
         }
         neff = (a.w * a.w) / a.w2;
-        m1 = std::clamp(a.v1 / a.w, -1.0, 1.0);
-        m2 = std::clamp(a.v2 / a.w, -1.0, 1.0);
-        e1 = (neff > 1.0) ? std::sqrt(std::max(0.0, std::fabs(a.v1_sq / a.w) - m1 * m1) / neff) : 0.0;
-        e2 = (neff > 1.0) ? std::sqrt(std::max(0.0, std::fabs(a.v2_sq / a.w) - m2 * m2) / neff) : 0.0;
+        const double mu1_raw = a.v1 / a.w;
+        const double mu2_raw = a.v2 / a.w;
+        m1 = std::clamp(mu1_raw, -1.0, 1.0);
+        m2 = std::clamp(mu2_raw, -1.0, 1.0);
+        const double num1 = std::max(0.0, a.w2_c1_sq - 2.0 * mu1_raw * a.w2_c1 + mu1_raw * mu1_raw * a.w2);
+        const double num2 = std::max(0.0, a.w2_c2_sq - 2.0 * mu2_raw * a.w2_c2 + mu2_raw * mu2_raw * a.w2);
+        e1 = (neff > 1.0) ? (std::sqrt(num1) / std::fabs(a.w)) : 0.0;
+        e2 = (neff > 1.0) ? (std::sqrt(num2) / std::fabs(a.w)) : 0.0;
     };
 
     std::ofstream f(flow_csv_path);

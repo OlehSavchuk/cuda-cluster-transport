@@ -1,0 +1,21 @@
+dependent_variables:
+- header: {name: 'd$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$'}
+  qualifiers:
+  - {name: Particle, value: Protons}
+  - {name: Centrality, value: 10 - 30 %}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.022}
+    value: 0.459
+- header: {name: '$v_{2}$'}
+  qualifiers:
+  - {name: Particle, value: Protons}
+  - {name: Centrality, value: 10 - 30 %}
+  values:
+  - errors:
+    - {label: syst, symerror: 0.001}
+    value: -0.06
+independent_variables:
+- header: {name: Energy, units: GeV}
+  values:
+  - {value: 2.4}

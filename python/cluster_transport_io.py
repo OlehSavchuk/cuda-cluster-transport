@@ -27,6 +27,7 @@ import numpy as np
 CTRP_MAGIC = 0x50525443  # b"CTRP"
 HCGF_MAGIC = 0x46474348  # b"HCGF"
 CHYD_MAGIC = 0x44594843  # b"CHYD"
+CFSF_MAGIC = 0x46534643  # b"CFSF"
 MASS_NUCLEON_AVG = 0.93891875434
 
 SPECIES_NAMES: Tuple[str, ...] = (
@@ -205,8 +206,7 @@ def load_particles(
         y_beam = hdr["y_cm_beam"]
         if y_beam > 1.0e-6:
             cols["y0"] = (y_cm / y_beam).astype(np.float32)
-            a_eff = np.maximum(1.0, cols["A"].astype(np.float64))
-            cols["ut0"] = (pt / (a_eff * MASS_NUCLEON_AVG * math.sinh(y_beam))).astype(np.float32)
+            cols["ut0"] = (pt / (np.maximum(1.0e-6, m) * math.sinh(y_beam))).astype(np.float32)
         safe_pt = np.where(pt > 1.0e-6, pt, 1.0)
         cols["v1"] = np.where(pt > 1.0e-6, px / safe_pt, 0.0).astype(np.float32)
         cols["v2"] = np.where(pt > 1.0e-6, (px * px - py * py) / (safe_pt * safe_pt), 0.0).astype(np.float32)
@@ -500,6 +500,14 @@ class TransportRun:
         return load_particles(os.path.join(self.run_dir, fname), backend=self.backend,
                               kinematics=kinematics, memmap=memmap)
 
+    def particles_iso(self, kinematics: bool = True, memmap: bool = True) -> Any:
+        """Load paired Anisotropy=OFF (`--out-particles-iso`) CTRP table when present."""
+        fname = self.manifest.get("files", {}).get("particles_final_iso", "particles_final_iso.ctrp")
+        p = os.path.join(self.run_dir, fname)
+        if not os.path.isfile(p):
+            raise FileNotFoundError(f"No paired isotropic CTRP file found in {self.run_dir}")
+        return load_particles(p, backend=self.backend, kinematics=kinematics, memmap=memmap)
+
     def timeseries(self) -> Any:
         fname = self.manifest.get("files", {}).get("timeseries_csv", "timeseries.csv")
         p = os.path.join(self.run_dir, fname)
@@ -562,18 +570,18 @@ class TransportRun:
         rows = []
         for sid, g in df.groupby("species_id", observed=True):
             w = g["weight"].to_numpy(dtype=np.float64)
-            w_sum = max(1.0e-15, float(w.sum()))
+            w_raw = float(w.sum())
             mid = np.abs(g["y_cm"].to_numpy()) < 0.25
-            w_mid = w[mid].sum()
+            w_mid = float(w[mid].sum())
             rows.append({
                 "species_id": int(sid),
                 "species": SPECIES_NAMES[int(sid)],
                 "A": int(g["A"].iloc[0]),
                 "Z": int(g["Z"].iloc[0]),
-                "mult_per_event": float(w.sum()) / n_ev,
-                "mean_pt_gev": float((g["pt"].to_numpy() * w).sum() / w_sum),
-                "mean_ek_gev": float((g["ek_gev"].to_numpy() * w).sum() / w_sum),
-                "v2_mid": float((g["v2"].to_numpy()[mid] * w[mid]).sum() / w_mid) if w_mid > 0 else 0.0,
+                "mult_per_event": w_raw / n_ev,
+                "mean_pt_gev": float((g["pt"].to_numpy() * w).sum() / w_raw) if abs(w_raw) > 1.0e-12 else 0.0,
+                "mean_ek_gev": float((g["ek_gev"].to_numpy() * w).sum() / w_raw) if abs(w_raw) > 1.0e-12 else 0.0,
+                "v2_mid": float((g["v2"].to_numpy()[mid] * w[mid]).sum() / w_mid) if abs(w_mid) > 1.0e-12 else 0.0,
             })
         return pd.DataFrame(rows).sort_values("species_id").reset_index(drop=True)
 
@@ -686,6 +694,78 @@ def eval_periodic_slater_occupation(
         "f_hartree": (w @ f_ht_m) / w_sum,
         "trace_per_sector": float(np.sum(f_as_m)),
     }
+
+
+CFSF_HEADER_FMT = "<IIQ4i8d"
+CFSF_HEADER_SIZE = 96
+CFSF_RECORD_DTYPE = np.dtype([
+    ("step", "<i4"), ("cell_id", "<i4"), ("flags", "<i4"),
+    ("t_fm", "<f4"), ("x_fm", "<f4"), ("y_fm", "<f4"), ("z_fm", "<f4"),
+    ("dSigma0", "<f4"), ("dSigmax", "<f4"), ("dSigmay", "<f4"), ("dSigmaz", "<f4"),
+    ("dSigma0_star", "<f4"),
+    ("vx_e", "<f4"), ("vy_e", "<f4"), ("vz_e", "<f4"),
+    ("nB_fm3", "<f4"), ("Yp", "<f4"), ("e_th_mev", "<f4"),
+    ("T_mev", "<f4"), ("muB_mev", "<f4"), ("muQ_mev", "<f4"),
+    ("mu_pi_mev", "<f4"), ("mu_qpi_mev", "<f4"),
+    ("dB_hydro", "<f4"), ("dQ_hydro", "<f4"), ("dE_hydro_gev", "<f4"),
+    ("Pxx_star", "<f4"), ("Pxy_star", "<f4"), ("Pxz_star", "<f4"),
+    ("Pyy_star", "<f4"), ("Pyz_star", "<f4"), ("Pzz_star", "<f4"),
+])
+
+
+def read_cfsf_header(path: str) -> Dict[str, Any]:
+    with open(path, "rb") as f:
+        raw = f.read(CFSF_HEADER_SIZE)
+    if len(raw) < CFSF_HEADER_SIZE:
+        raise ValueError(f"{path}: truncated CFSF header ({len(raw)} < {CFSF_HEADER_SIZE} bytes)")
+    (
+        magic, version, n_elements, n_events, nx, ny, nz,
+        box_L_fm, n_fr_fm3, elab_amev, impact_b_fm, mean_T_mev, total_B_flux, total_Q_flux, neg_flux_frac,
+    ) = struct.unpack(CFSF_HEADER_FMT, raw)
+    if magic != CFSF_MAGIC:
+        raise ValueError(f"{path}: invalid CFSF magic 0x{magic:08X} (expected 0x{CFSF_MAGIC:08X})")
+    if version != 1:
+        raise ValueError(f"{path}: unsupported CFSF version {version}")
+    return {
+        "n_elements": int(n_elements),
+        "n_events": int(n_events),
+        "grid_shape": (int(nx), int(ny), int(nz)),
+        "box_L_fm": float(box_L_fm),
+        "n_fr_fm3": float(n_fr_fm3),
+        "elab_amev": float(elab_amev),
+        "impact_b_fm": float(impact_b_fm),
+        "mean_T_mev": float(mean_T_mev),
+        "total_B_flux": float(total_B_flux),
+        "total_Q_flux": float(total_Q_flux),
+        "neg_flux_frac": float(neg_flux_frac),
+    }
+
+
+def load_freezeout_surface(path: str, backend: str = "auto", memmap: bool = True) -> Any:
+    hdr = read_cfsf_header(path)
+    n_el = hdr["n_elements"]
+    mode_be = resolve_backend(backend)
+    if n_el == 0:
+        arr = np.empty(0, dtype=CFSF_RECORD_DTYPE)
+    elif memmap:
+        arr = np.memmap(path, dtype=CFSF_RECORD_DTYPE, mode="r", offset=CFSF_HEADER_SIZE, shape=(n_el,))
+    else:
+        with open(path, "rb") as f:
+            f.seek(CFSF_HEADER_SIZE)
+            arr = np.frombuffer(f.read(n_el * CFSF_RECORD_DTYPE.itemsize), dtype=CFSF_RECORD_DTYPE).copy()
+    cols: Dict[str, Any] = {name: arr[name] for name in CFSF_RECORD_DTYPE.names}
+    cols["is_cap"] = (arr["flags"] & 1).astype(bool)
+    cols["is_box_wall"] = ((arr["flags"] >> 1) & 1).astype(bool)
+    if mode_be == "polars":
+        import polars as pl
+        return pl.DataFrame({k: np.asarray(v) for k, v in cols.items()})
+    if mode_be == "pandas":
+        import pandas as pd
+        df = pd.DataFrame({k: np.asarray(v) for k, v in cols.items()}, copy=False)
+        df.attrs.update(hdr)
+        return df
+    cols["_header"] = hdr
+    return cols
 
 
 def _cli() -> int:

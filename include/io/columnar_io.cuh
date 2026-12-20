@@ -255,8 +255,18 @@ inline bool read_ctrp_particles(const std::string& path,
         hp.E = std::sqrt(hp.mass * hp.mass + hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz);
         hp.collided = c_orig[i];
         hp.weight = static_cast<double>(c_w[i]);
-        hp.freezeout_tag = (c_w[i] > 0.0f && c_w[i] < 0.999f) ? static_cast<int>(std::llround(1.0f / c_w[i]))
-                         : ((c_w[i] < 0.0f && c_w[i] > -0.999f) ? static_cast<int>(std::llround(1.0f / c_w[i])) : 0);
+        // Reconstruct signed freezeout_tag (+M / -M) from CTRP weight column, including m_over == 1 (w == +-1.0)
+        if (c_w[i] > 0.0f && c_w[i] < 0.999f) {
+            hp.freezeout_tag = static_cast<int>(std::llround(1.0f / c_w[i]));
+        } else if (c_w[i] < 0.0f && c_w[i] > -0.999f) {
+            hp.freezeout_tag = static_cast<int>(std::llround(1.0f / c_w[i]));
+        } else if (c_w[i] <= -0.999f && c_w[i] >= -1.001f) {
+            hp.freezeout_tag = -1;
+        } else if (c_orig[i] == 5 && c_w[i] >= 0.999f && c_w[i] <= 1.001f) {
+            hp.freezeout_tag = 1;
+        } else {
+            hp.freezeout_tag = 0;
+        }
         hp.event_id = c_ev[i];
         out_particles[i] = hp;
     }

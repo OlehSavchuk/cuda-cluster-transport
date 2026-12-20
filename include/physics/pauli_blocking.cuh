@@ -94,9 +94,8 @@ PAULI_NOINLINE Real eval_pauli_f_slow(const PauliPhaseSpaceView& pv, const float
         const float* p_blk = tbl + ((kz * nr + jy) * nr + ix) * np3;
         for (int cp = 0; cp < 8; ++cp) {
             const int dpx = cp & 1, dpy = (cp >> 1) & 1, dpz = (cp >> 2) & 1;
-            const int ip = std::clamp(ip0 + dpx, 0, np - 1);
-            const int jp = std::clamp(jp0 + dpy, 0, np - 1);
-            const int kp = std::clamp(kp0 + dpz, 0, np - 1);
+            const int ip = ip0 + dpx, jp = jp0 + dpy, kp = kp0 + dpz;
+            if (ip < 0 || ip >= np || jp < 0 || jp >= np || kp < 0 || kp >= np) continue;
             const float wp = (dpx ? gx1 : (1.0f - gx1)) * (dpy ? gy1 : (1.0f - gy1)) * (dpz ? gz1 : (1.0f - gz1));
             f_acc += wr * wp * p_blk[(kp * np + jp) * np + ip];
         }

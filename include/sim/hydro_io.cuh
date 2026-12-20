@@ -63,6 +63,7 @@ inline void write_hydro_grid_binary(const std::string& hydro_dir, int hydro_idx,
         double wp = 0.0, wn = 0.0;
         get_effective_pn_weights(hp.species, wp, wn);
         const double inv_E = 1.0 / hp.E;
+        const double w_hp = host_particle_weight(hp) * inv_n_dV;
 
         for (int dz = 0; dz <= 1; ++dz) {
             const int iz = mf_detail::wrap_or_clamp_idx(k0 + dz, gcfg.nz, gcfg.boundary);
@@ -72,7 +73,7 @@ inline void write_hydro_grid_binary(const std::string& hydro_dir, int hydro_idx,
                 const double wy = (dy == 0) ? (1.0 - fy) : fy;
                 for (int dx = 0; dx <= 1; ++dx) {
                     const int ix = mf_detail::wrap_or_clamp_idx(i0 + dx, gcfg.nx, gcfg.boundary);
-                    const double w = (((dx == 0) ? (1.0 - fx) : fx) * wy * wz) * inv_n_dV;
+                    const double w = (((dx == 0) ? (1.0 - fx) : fx) * wy * wz) * w_hp;
                     const int c = mf_detail::cell_flat(ix, iy, iz, gcfg);
                     f[0][c] += w * wp;            f[1][c] += w * wn;            f[2][c] += w * Q;
                     f[3][c] += w * A * hp.px * inv_E;
@@ -92,14 +93,21 @@ inline void write_hydro_grid_binary(const std::string& hydro_dir, int hydro_idx,
     for (int c = 0; c < nc; ++c) {
         const double rb = f[0][c] + f[1][c];
         const double jb2 = f[3][c] * f[3][c] + f[4][c] * f[4][c] + f[5][c] * f[5][c];
+        const double rb_lrf = (rb * rb > jb2) ? std::sqrt(rb * rb - jb2) : 0.0;
         double epot = 0.0;
-        if (mf_cfg.enabled && rb > 1.0e-12) {
-            const double u = rb / mf_cfg.rho0_fm3;
-            const double delta = (f[1][c] - f[0][c]) / rb;
+        if (mf_cfg.enabled && rb_lrf > 1.0e-12) {
+            const double u = rb_lrf / mf_cfg.rho0_fm3;
+            const double delta = (rb > 1.0e-12) ? ((f[1][c] - f[0][c]) / rb) : 0.0;
+            double alpha_md = 0.80, da = 0.0, d2a = 0.0;
+            if (std::fabs(mf_cfg.C_md_gev) > 1.0e-12) {
+                cold_fermi_md_factors(u, mf_cfg.rho0_fm3, mf_cfg.Lambda_md_gev, alpha_md, da, d2a);
+            }
             epot = 0.5 * mf_cfg.A_sk_gev * mf_cfg.rho0_fm3 * u * u +
                    (mf_cfg.B_sk_gev / (mf_cfg.sigma_exp + 1.0)) * mf_cfg.rho0_fm3 * std::pow(u, mf_cfg.sigma_exp + 1.0) +
-                   mf_cfg.S_pot_gev * mf_cfg.rho0_fm3 * std::pow(u, mf_cfg.gamma_sym + 1.0) * delta * delta +
-                   0.5 * mf_cfg.C_md_gev * mf_cfg.rho0_fm3 * u * u * 0.80;
+                   (mf_cfg.C_sk_gev / 3.0) * mf_cfg.rho0_fm3 * (u * u * u) +
+                   0.25 * mf_cfg.D_sk_gev * mf_cfg.rho0_fm3 * (u * u * u * u) +
+                   mf_cfg.rho0_fm3 * u * eval_mf_sym_pot_per_baryon(u, mf_cfg) * delta * delta +
+                   0.5 * mf_cfg.C_md_gev * mf_cfg.rho0_fm3 * u * u * alpha_md;
         }
         const double e_kin = f[6][c];
         const double p_fl2 = f[7][c] * f[7][c] + f[8][c] * f[8][c] + f[9][c] * f[9][c];

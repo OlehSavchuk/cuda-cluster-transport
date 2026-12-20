@@ -13,10 +13,12 @@
 #include <cuda_runtime.h>
 #define HD_INLINE __host__ __device__ __forceinline__
 #define HD_FUNC __host__ __device__ inline
+#define HD_NOINLINE __host__ __device__ __noinline__ inline
 #else
 #define TRANSPORT_HAS_CUDA 0
 #define HD_INLINE inline
 #define HD_FUNC inline
+#define HD_NOINLINE inline
 #endif
 
 namespace transport {

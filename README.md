@@ -3,6 +3,7 @@
 [![Build & Physics Verification Suite](https://img.shields.io/badge/tests-35%2F35%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
 [![Technical & Physics Guide](https://img.shields.io/badge/docs-TECHNICAL__AND__PHYSICS__GUIDE-0969da)](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)
+[![8D EoS & Neutron Stars](https://img.shields.io/badge/paper-8D%20EoS%20%26%20Neutron%20Stars-991b1b)](paper/fopi_8d_eos_and_neutron_stars.pdf)
 [![CPC Manuscript](https://img.shields.io/badge/paper-CPC%20Manuscript-b31b1b)](paper/cpc_manuscript.tex)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -61,6 +62,16 @@
 GPU-native relativistic Vlasov–Boltzmann (BUU) heavy-ion transport and Eckart-frame hadron/cluster gas freeze-out (`HCGF`) in **CUDA C++17**, covering **58 species ($A \le 6$)**: nucleons ($p, n$), pions ($\pi^{\pm,0}$), $\Delta(1232)$ resonances, bound light nuclei ($d, t, {}^3\text{He}, {}^4\text{He}, {}^6\text{He}, {}^6\text{Li}$), and 43 discrete TUNL nuclear resonances across $A = 2, 4, 5, 6$.
 
 When `nvcc` is available, Cloud-in-Cell (CIC) Vlasov propagation, 3D separable spectral Poisson Coulomb solves, 6D phase-space Pauli blocking, cell sorting, counter-based Philox RNG, and stochastic reactions run natively on the GPU (`FP64` and `FP32` targets). Without `nvcc`, CMake compiles the same kernels through a zero-dependency C++17 host backend.
+
+### 8D Bayesian FOPI (`0.4–1.5 A GeV`) Nuclear EoS, Saturating MDI & Neutron-Star Structure
+
+- **Preprint Draft ([`paper/fopi_8d_eos_and_neutron_stars.pdf`](paper/fopi_8d_eos_and_neutron_stars.pdf), [`paper/fopi_8d_eos_and_neutron_stars.tex`](paper/fopi_8d_eos_and_neutron_stars.tex)):** Joint 8D Bayesian inference over $(K_0, Q_0, m^*_0/m_N, \Lambda_0, \kappa_{\mathrm{md}}, \beta_\Lambda, L, K_{\mathrm{sym}})$ across $67{,}200$ GPU QMD + signed 4D Cornelius Cooper–Frye events (`28` design points $\times$ `6` FOPI $\mathrm{Au}+\mathrm{Au}$ beam energies, $187$ midrapidity directed- and elliptic-flow targets for $p, d, t, A=3, {}^4\mathrm{He}$).
+- **Key Findings:** $>99\%$ posterior evidence for sub-linear suprasaturation saturation of the momentum-dependent exchange potential ($\kappa_{\mathrm{md}} = 0.50^{+0.04}_{-0.08}$, stabilizing $m^*(n_B, p_F)/m_N \approx 0.79$ up to $3\,n_0$), proton-omission-invariant symmetric pressure $P_{\mathrm{SNM}}(2\,n_0) = 13.5^{+1.8}_{-1.6}\;\mathrm{MeV\,fm^{-3}}$ ($13.6^{+1.8}_{-1.6}$ clusters-only; $14.3^{+2.2}_{-1.9}$ with $13\text{--}16\%$ correlated $v_1$ systematics), conformal sound-speed crossing $c_s^2/c^2 = 1/3$ at $n_B \approx 2.54\,n_0$, and out-of-sample neutron-star predictions $R_{1.4} = 12.11^{+0.46}_{-0.61}\;\mathrm{km}$ and $\Lambda_{1.4} = 355^{+92}_{-101}$ (with high-density conformal softening $c_s^2/c^2 \to 1/3$ above $2.5\,n_0$ favoring a crossover-like peak $c_{s,\max}^2/c^2 \approx 0.53$ near $3.8\,n_0$ yielding $M_{\mathrm{TOV}} \approx 2.06\,M_\odot$).
+
+<p align="center">
+  <img src="assets/aps_fig4_eos_and_mdi.png" alt="8D Bayesian Extracted Nuclear EoS, Symmetry Energy, Optical Potential, and Effective Mass" width="76%">
+  <img src="assets/aps_conformal_softening_cs2_and_mr.png" alt="High-Density Conformal Softening Speed of Sound and Canonical Neutron-Star Mass-Radius Diagram" width="88%">
+</p>
 
 ---
 

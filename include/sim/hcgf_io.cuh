@@ -110,7 +110,7 @@ HD_INLINE void eval_eckart_frame(T JB0, T JBx, T JBy, T JBz,
 }
 
 // Pratt-Torrieri symmetric transformation p*_i = Lambda_ij q_j with det(Lambda) == 1
-inline void compute_pratt_torrieri_lambda(const double Pstar[6], double Lambda[9], double alpha_out[3]) {
+HD_INLINE void compute_pratt_torrieri_lambda(const double Pstar[6], double Lambda[9], double alpha_out[3]) {
     Lambda[0] = Lambda[4] = Lambda[8] = 1.0;
     Lambda[1] = Lambda[2] = Lambda[3] = Lambda[5] = Lambda[6] = Lambda[7] = 0.0;
     alpha_out[0] = alpha_out[1] = alpha_out[2] = 1.0;
@@ -144,9 +144,15 @@ inline void compute_pratt_torrieri_lambda(const double Pstar[6], double Lambda[9
         }
     }
     double a[3];
-    for (int m = 0; m < 3; ++m) a[m] = std::sqrt(std::max(A[m][m], 0.09 * p_mean));
+    for (int m = 0; m < 3; ++m) {
+        const double v = (A[m][m] > 0.09 * p_mean) ? A[m][m] : (0.09 * p_mean);
+        a[m] = std::sqrt(v);
+    }
     const double g1 = std::cbrt(a[0] * a[1] * a[2]);
-    for (int m = 0; m < 3; ++m) a[m] = std::clamp(a[m] / g1, 0.50, 2.00);
+    for (int m = 0; m < 3; ++m) {
+        const double r = a[m] / g1;
+        a[m] = (r < 0.50) ? 0.50 : ((r > 2.00) ? 2.00 : r);
+    }
     const double g2 = std::cbrt(a[0] * a[1] * a[2]);
     for (int m = 0; m < 3; ++m) alpha_out[m] = a[m] / g2;
     for (int i = 0; i < 3; ++i)
@@ -156,23 +162,6 @@ inline void compute_pratt_torrieri_lambda(const double Pstar[6], double Lambda[9
                                 alpha_out[2] * R[i][2] * R[j][2];
 }
 
-// Landau Fermi-liquid degeneracy filter on kinetic shear tensor: suppresses cold zero-point Fermi-pressure
-// anisotropy at T_fr << E_F(n_B) while preserving full viscous squeeze-out shear at relativistic T_fr >> E_F(n_B).
-inline void filter_pkin_fermi_degeneracy(const double Pkin_in[6], double T_gev, double min_T_gev,
-                                         double nB_fm3, double Pkin_out[6]) {
-    const double p_iso = (Pkin_in[0] + Pkin_in[3] + Pkin_in[5]) / 3.0;
-    const double nb_use = std::clamp(nB_fm3, 0.005, 0.32);
-    const double pF = phys::HBARC * std::cbrt(1.5 * phys::PI * phys::PI * nb_use);
-    const double eF_gev = std::max(0.008, (pF * pF) / (2.0 * phys::MASS_NUCLEON_AVG));
-    const double dT = std::max(0.0, T_gev - min_T_gev);
-    const double chi = (dT * dT) / (dT * dT + eF_gev * eF_gev);
-    Pkin_out[0] = (1.0 - chi) * p_iso + chi * Pkin_in[0];
-    Pkin_out[1] = chi * Pkin_in[1];
-    Pkin_out[2] = chi * Pkin_in[2];
-    Pkin_out[3] = (1.0 - chi) * p_iso + chi * Pkin_in[3];
-    Pkin_out[4] = chi * Pkin_in[4];
-    Pkin_out[5] = (1.0 - chi) * p_iso + chi * Pkin_in[5];
-}
 
 // Exact 2nd-order CIC tent (sigma_CIC^2 = dx^2 / 6) sub-cell velocity-gradient dispersion deconvolution:
 // removes artificial O(dx^2) Hubble/shear grid-broadening heat & stress while guarding vacuum boundaries.
@@ -292,11 +281,13 @@ HD_INLINE T eval_skyrme_md_t00_pot_density(T rho_b_lab, T delta, T psi_md_val, c
     if (!mf_cfg.enabled || rho_b_lab <= T(1.0e-12)) return T(0);
     const T rho0 = static_cast<T>(mf_cfg.rho0_fm3);
     const T u = rho_b_lab / rho0;
+    const T u2 = u * u, u3 = u2 * u;
     const T sig_p1 = static_cast<T>(mf_cfg.sigma_exp + 1.0);
-    const T gam_p1 = static_cast<T>(mf_cfg.gamma_sym + 1.0);
-    return T(0.5) * static_cast<T>(mf_cfg.A_sk_gev) * rho0 * u * u +
+    return T(0.5) * static_cast<T>(mf_cfg.A_sk_gev) * rho0 * u2 +
            (static_cast<T>(mf_cfg.B_sk_gev) / sig_p1) * rho0 * std::pow(u, sig_p1) +
-           static_cast<T>(mf_cfg.S_pot_gev) * rho0 * std::pow(u, gam_p1) * delta * delta +
+           (static_cast<T>(mf_cfg.C_sk_gev) / T(3)) * rho0 * u3 +
+           T(0.25) * static_cast<T>(mf_cfg.D_sk_gev) * rho0 * (u3 * u) +
+           rho0 * u * eval_mf_sym_pot_per_baryon(u, mf_cfg) * delta * delta +
            T(0.5) * static_cast<T>(mf_cfg.C_md_gev) * rho_b_lab * psi_md_val;
 }
 
@@ -463,7 +454,7 @@ inline HcgfGridSnapshot compute_hcgf_tmunu_snapshot(int n_test, const GridConfig
         int c8[8]; double w8[8];
         if (!mf_detail::cic_stencil_8(hp.x, hp.y, hp.z, gcfg, c8, w8)) continue;
 
-        const double inv_fo = (hp.freezeout_tag > 1) ? (1.0 / static_cast<double>(hp.freezeout_tag)) : 1.0;
+        const double inv_fo = host_particle_weight(hp);
         const double w_scale = inv_n_dV * inv_fo;
         const double B = static_cast<double>(sp.baryon_num), Q = static_cast<double>(sp.charge);
         double wp = 0.0, wn = 0.0;
@@ -503,7 +494,7 @@ inline HcgfGridSnapshot compute_hcgf_tmunu_snapshot(int n_test, const GridConfig
                 pfx += w * raw[1][c]; pfy += w * raw[2][c]; pfz += w * raw[3][c];
             }
             if (r_tot > 1.0e-10) { pfx /= r_tot; pfy /= r_tot; pfz /= r_tot; }
-            const double inv_fo = (hp.freezeout_tag > 1) ? (1.0 / static_cast<double>(hp.freezeout_tag)) : 1.0;
+            const double inv_fo = host_particle_weight(hp);
             const double inv_A = 1.0 / static_cast<double>(sp.baryon_num);
             const double qx = hp.px * inv_A - pfx, qy = hp.py * inv_A - pfy, qz = hp.pz * inv_A - pfz;
             const double contrib = (sp.baryon_num * inv_n_dV_rho0 * inv_fo) /

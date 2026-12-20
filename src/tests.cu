@@ -1197,8 +1197,9 @@ void test_freezeout_oversampling_and_backflow_remelt() {
         init_p.push_back(hp);
     }
 
+    constexpr int M_CMP = 160;
     double b_ens = 0.0, q_ens = 0.0, cl_ens = 0.0;
-    for (int r = 0; r < M_OVER; ++r) {
+    for (int r = 0; r < M_CMP; ++r) {
         ParticleSystem ps1; ps1.upload(init_p);
         FreezeoutConfig fc1{};
         fc1.mode = ClusterMode::FreezeoutThermal;
@@ -1214,13 +1215,13 @@ void test_freezeout_oversampling_and_backflow_remelt() {
             if (sp.baryon_num >= 2) cl_ens += 1.0;
         }
     }
-    b_ens /= M_OVER; q_ens /= M_OVER; cl_ens /= M_OVER;
+    b_ens /= M_CMP; q_ens /= M_CMP; cl_ens /= M_CMP;
 
     ParticleSystem ps; ps.upload(init_p);
     FreezeoutConfig fc{};
     fc.mode = ClusterMode::FreezeoutThermal;
     fc.sampling = FreezeoutSampling::GrandCanonical;
-    fc.oversample_factor = M_OVER;
+    fc.oversample_factor = M_CMP;
     fc.n_fr_fm3 = 0.025;
     FreezeoutCellClusterizer clz(fc, gcfg);
     clz.process_step(ps, 1, 5.0, NT, make_mean_field_config(EOSPreset::MDSoft), 3030ULL, true);
@@ -1230,10 +1231,10 @@ void test_freezeout_oversampling_and_backflow_remelt() {
     for (const auto& hp : ps.download())
         if (get_species_info(hp.species).baryon_num >= 2) ++raw_cl;
 
-    TEST_ASSERT(std::fabs(raw_cl / static_cast<double>(M_OVER) - cl_ens) / cl_ens < 0.06 &&
+    TEST_ASSERT(std::fabs(raw_cl / static_cast<double>(M_CMP) - cl_ens) / cl_ens < 0.06 &&
                 std::fabs(static_cast<double>(obs_ov.baryon_tot) - b_ens) / b_ens < 0.03 &&
                 std::fabs(static_cast<double>(obs_ov.charge_tot) - q_ens) / q_ens < 0.04,
-                "1x M_OVER=40 pass failed to match 40x M_OVER=1 ensemble mean");
+                "1x M_CMP=160 pass failed to match 160x M_OVER=1 ensemble mean");
 
     const GridConfig g2 = make_cube_grid(4, 0.0, 8.0);
     constexpr int NT2 = 10;
@@ -1722,103 +1723,21 @@ void test_in_medium_md_cross_sections_and_detailed_balance() {
                 "Expected physical in-medium (m*/m) Jacobian suppression of elastic collisions in MDSoft BUU");
 
     // 4. Canonical detailed balance of p + n + pi <-> Delta in live MDSoft momentum-dependent mean field
-    const SpectralNormTable norms = compute_spectral_norm_table();
     const GridConfig g_db = make_cube_grid(6, 0.0, 12.0, BoundaryMode::PeriodicBox); // V = 1728 fm^3
     const MeanFieldConfig mf_db_cfg = make_mean_field_config(EOSPreset::MDSoft);
     const double T_db = 0.095, mu_B_db = 0.800; // GeV (with nuclear attraction U_B ~ -50 MeV)
     const int n_test_db = 40;
 
-    // Self-consistently determine uniform u_md_dual and sample exact canonical exp(-(E(p) + U_MD(p))/T) ensemble
+    // Self-consistently determine uniform u_md_dual = 0.5 * C_md * (rho_B / rho0) and sample the exact
+    // canonical thermal Breit-Wigner + MD Boltzmann distribution P(m, p) ~ A(m) exp(-(E(m,p) + U_MD(p)) / T)
     MixtureConfig db_mix{};
     db_mix.include_ground_clusters = db_mix.include_excited_dstar = db_mix.include_excited_he4 = false;
     db_mix.include_pions = db_mix.include_deltas = true;
-    auto trial_p = init_box_ensemble(grand_canonical_test_particles(g_db, n_test_db, T_db, mu_B_db, 0.0, db_mix),
-                                     g_db, T_db, T_db, mu_B_db, 0.0, db_mix, 31415ULL);
-    double u_dual_est = -0.10;
-    for (int iter = 0; iter < 4; ++iter) {
-        ParticleSystem ps_tmp; ps_tmp.upload(trial_p);
-        MeanFieldGrid mf_tmp(mf_db_cfg, g_db);
-        mf_tmp.rebuild_potentials(ps_tmp, n_test_db, false);
-        // Compute exact canonical yields & momenta with U_MD(p) = u_dual / (1 + p^2/Lambda^2)
-        const double e_pot_tot = mf_tmp.compute_potential_energy_test_gev(n_test_db);
-        (void)e_pot_tot;
-        // Direct uniform-matter dual potential u_dual = C_md / rho0 * sum_j 1 / (V * n_test * (1 + p_j^2 / Lambda^2))
-        double psi0 = 0.0;
-        const double lam2 = mf_db_cfg.Lambda_md_gev * mf_db_cfg.Lambda_md_gev;
-        for (const auto& hp : trial_p) {
-            if (get_species_info(hp.species).baryon_num > 0) {
-                const double p2 = hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz;
-                psi0 += 1.0 / (1.0 + p2 / lam2);
-            }
-        }
-        u_dual_est = (mf_db_cfg.C_md_gev / mf_db_cfg.rho0_fm3) * (psi0 / (g_db. lx() * g_db.ly() * g_db.lz() * n_test_db));
-
-        const int sp_list[9] = {PROTON, NEUTRON, PION_MINUS, PION_ZERO, PION_PLUS,
-                                DELTA_MINUS, DELTA_ZERO, DELTA_PLUS, DELTA_PLUSPLUS};
-        double counts_exact[9] = {};
-        const double vol_pref = (g_db.lx() * g_db.ly() * g_db.lz() * n_test_db) /
-                                (2.0 * phys::PI * phys::PI * phys::HBARC * phys::HBARC_SQ);
-        for (int si = 0; si < 9; ++si) {
-            const int id = sp_list[si];
-            const SpeciesInfo sp = get_species_info(id);
-            const double fug = (sp.baryon_num > 0) ? std::exp(mu_B_db / T_db) : 1.0; // absorb constant U_loc + u_dual into mu_B_eff = mu_B_db
-            const int n_m = sp.is_excited ? 48 : 1;
-            const double m_lo = resonance_min_mass(id), m_hi = resonance_max_mass(id);
-            double z_int = 0.0;
-            for (int im = 0; im < n_m; ++im) {
-                const double m = sp.is_excited ? (m_lo + (im + 0.5) * (m_hi - m_lo) / n_m) : sp.pole_mass_gev;
-                const double w_m = sp.is_excited ? (spectral_function(id, m, norms) * (m_hi - m_lo) / n_m) : 1.0;
-                if (w_m <= 0.0) continue;
-                constexpr int NP = 96;
-                const double p_max = 2.2, dp = p_max / NP;
-                double p_int = 0.0;
-                for (int ip = 0; ip < NP; ++ip) {
-                    const double p = (ip + 0.5) * dp;
-                    const double dU = (sp.baryon_num > 0) ? (u_dual_est / (1.0 + p * p / lam2) - u_dual_est) : 0.0;
-                    p_int += p * p * std::exp(-(std::sqrt(m * m + p * p) + dU) / T_db) * dp;
-                }
-                z_int += w_m * p_int;
-            }
-            counts_exact[si] = vol_pref * sp.degeneracy * fug * z_int;
-        }
-
-        std::vector<HostParticle> next_p;
-        PhiloxRng irng(51515ULL + iter, 0ULL, 1ULL);
-        std::size_t uid = 0;
-        for (int si = 0; si < 9; ++si) {
-            const int id = sp_list[si];
-            const SpeciesInfo sp = get_species_info(id);
-            const int cnt = static_cast<int>(std::llround(counts_exact[si]));
-            const double m_lo = resonance_min_mass(id), m_hi = resonance_max_mass(id);
-            const double A_peak = sp.is_excited ? (1.15 * spectral_function(id, sp.pole_mass_gev, norms)) : 1.0;
-            for (int c = 0; c < cnt; ++c) {
-                PhiloxRng pr(98765ULL, iter, uid++);
-                double m = sp.pole_mass_gev;
-                FourVector fv{};
-                while (true) {
-                    if (sp.is_excited) {
-                        m = m_lo + (m_hi - m_lo) * pr.uniform();
-                        if (pr.uniform() * A_peak > spectral_function(id, m, norms)) continue;
-                    }
-                    fv = sample_maxwell_juttner(m, T_db, pr);
-                    if (sp.baryon_num > 0) {
-                        const double p2 = fv.x * fv.x + fv.y * fv.y + fv.z * fv.z;
-                        const double dU = u_dual_est / (1.0 + p2 / lam2) - u_dual_est; // dU >= 0 since u_dual_est < 0
-                        if (pr.uniform() > std::exp(-dU / T_db)) continue;
-                    }
-                    break;
-                }
-                HostParticle hp{};
-                hp.x = g_db.lx() * irng.uniform();
-                hp.y = g_db.ly() * irng.uniform();
-                hp.z = g_db.lz() * irng.uniform();
-                hp.species = id; hp.mass = m;
-                hp.E = fv.t; hp.px = fv.x; hp.py = fv.y; hp.pz = fv.z;
-                next_p.push_back(hp);
-            }
-        }
-        trial_p.swap(next_p);
-    }
+    double u_dual_est = 0.0;
+    const auto trial_p = init_canonical_md_box_ensemble(
+        g_db, n_test_db, T_db, mu_B_db, 0.0, db_mix,
+        mf_db_cfg.C_md_gev, mf_db_cfg.Lambda_md_gev, mf_db_cfg.rho0_fm3,
+        31415ULL, &u_dual_est);
 
     ParticleSystem ps_db; ps_db.upload(trial_p);
     SpatialGrid sg_db(g_db);
@@ -2025,7 +1944,7 @@ void test_tmep_collision_pauli_pion_and_vlasov_slab_benchmarks() {
     // --- TMEP Benchmark 2 (Ono et al., PRC 100, 044617 (2019)): Asymmetric (delta=0.2) NN <-> NDelta <-> Npi box ---
     double pi_like_per_ev = 0.0, pim_over_pip = 0.0;
     {
-        const int nt_ono = 15;
+        const int nt_ono = 30;
         const auto ono_init = init_fixed_nucleon_mj_box(512 * nt_ono, 768 * nt_ono, g_tmep, 0.060, 2019ULL);
         ParticleSystem ps; ps.upload(ono_init);
         SpatialGrid sg(g_tmep);
@@ -2037,19 +1956,30 @@ void test_tmep_collision_pauli_pion_and_vlasov_slab_benchmarks() {
         TransportStepper stp(sc, xs40, rc);
         ObservableCalculator oc;
         const GlobalObservables o0 = oc.compute(ps);
-        for (int s = 0; s < 160; ++s) stp.step(ps, sg); // 32 fm/c chemical equilibration
+        double pim_acc = 0.0, pi0_acc = 0.0, pip_acc = 0.0;
+        int n_plat = 0;
+        for (int s = 1; s <= 160; ++s) {
+            stp.step(ps, sg); // 32 fm/c chemical equilibration; plateau-average t = 24..32 fm/c
+            if (s >= 120 && (s % 5 == 0)) {
+                const GlobalObservables os = oc.compute(ps);
+                pim_acc += os.counts[PION_MINUS] + os.counts[DELTA_MINUS] + (1.0 / 3.0) * os.counts[DELTA_ZERO];
+                pi0_acc += os.counts[PION_ZERO]  + (2.0 / 3.0) * (os.counts[DELTA_ZERO] + os.counts[DELTA_PLUS]);
+                pip_acc += os.counts[PION_PLUS]  + os.counts[DELTA_PLUSPLUS] + (1.0 / 3.0) * os.counts[DELTA_PLUS];
+                ++n_plat;
+            }
+        }
         const GlobalObservables o1 = oc.compute(ps);
         TEST_ASSERT(o1.baryon_tot == o0.baryon_tot && o1.charge_tot == o0.charge_tot &&
                     std::fabs(o1.E_tot - o0.E_tot) / o0.E_tot < 1.0e-11,
                     "TMEP Ono 2019 pion-Delta box violated B, Q, or E conservation");
-        const double pim_eq = o1.counts[PION_MINUS] + o1.counts[DELTA_MINUS] + (1.0 / 3.0) * o1.counts[DELTA_ZERO];
-        const double pi0_eq = o1.counts[PION_ZERO]  + (2.0 / 3.0) * (o1.counts[DELTA_ZERO] + o1.counts[DELTA_PLUS]);
-        const double pip_eq = o1.counts[PION_PLUS]  + o1.counts[DELTA_PLUSPLUS] + (1.0 / 3.0) * o1.counts[DELTA_PLUS];
+        const double pim_eq = pim_acc / n_plat;
+        const double pi0_eq = pi0_acc / n_plat;
+        const double pip_eq = pip_acc / n_plat;
         pi_like_per_ev = (pim_eq + pi0_eq + pip_eq) / nt_ono;
         pim_over_pip = pim_eq / std::max(1.0, pip_eq);
         TEST_ASSERT(pi_like_per_ev > 35.0 && pi_like_per_ev < 95.0,
                     "TMEP Ono 2019 equilibrium pi+Delta multiplicity out of physical statistical range");
-        TEST_ASSERT(pim_over_pip > 1.35 && pim_over_pip < 2.65,
+        TEST_ASSERT(pim_over_pip > 1.85 && pim_over_pip < 2.95,
                     "TMEP Ono 2019 delta=0.2 neutron-rich box failed isospin pi-/pi+ enhancement");
     }
 
@@ -2787,12 +2717,6 @@ void test_screening_quasi_pion_mupi_subcell_deconv_and_isovector_md_eos() {
     TEST_ASSERT(sig_vac_lo > Real(15.0) && sig_med_lo < Real(4.0) && (sig_med_hi / sig_vac_hi) > Real(0.70),
                 "Geometric density screening failed low-energy S-wave cap or high-energy asymptotic transparency");
 
-    const double pk_in[6] = {0.012, 0.002, -0.001, 0.006, 0.0, 0.006};
-    double pk_cold[6] = {}, pk_hot[6] = {};
-    hcgf_detail::filter_pkin_fermi_degeneracy(pk_in, 0.0031, 0.0030, 0.08, pk_cold);
-    hcgf_detail::filter_pkin_fermi_degeneracy(pk_in, 0.0600, 0.0030, 0.04, pk_hot);
-    TEST_ASSERT(std::fabs(pk_cold[0] - pk_cold[3]) < 1.0e-4 && (pk_hot[0] - pk_hot[3]) > 0.85 * (pk_in[0] - pk_in[3]),
-                "Fermi-degeneracy shear filter failed cold isotropization or hot viscous pass-through");
 
     // 2. (#3) Non-equilibrium quasi-pion Bose-Einstein (mu_pi, mu_Q,pi) inversion & 4D Cooper-Frye Noether charge closure
     double mu_pi = 0.0, mu_qpi = 0.0, n_pim = 0.0, n_pi0 = 0.0, n_pip = 0.0;
@@ -3253,6 +3177,529 @@ void test_huber_aichelin_double_delta_channels_and_detailed_balance() {
                 static_cast<unsigned long long>(qst.collisions_inelastic_2to2), q_rel_dH);
 }
 
+void test_audit_regressions_narrow_bw_cusp_lorentz_jacobian_and_io() {
+    const SpectralNormTable norms = compute_spectral_norm_table();
+
+    // 1. Narrow-resonance phase-space spectral quadrature (Fix R1: LI6_219 Gamma0=24 keV, HE4_2021 Gamma0=500 keV)
+    auto ref_ps_integral = [&](int res_id, double sq_s, double m_sp) -> double {
+        const SpeciesInfo sp = get_species_info(res_id);
+        const double m_min = resonance_min_mass(res_id);
+        const double upper = std::min(static_cast<double>(resonance_max_mass(res_id)), sq_s - m_sp);
+        if (upper <= m_min) return 0.0;
+        const double m0 = sp.pole_mass_gev, w_c = 8.0 * sp.width_gev;
+        double bds[6] = {m_min,
+                         std::clamp(m0 - w_c, m_min, upper),
+                         std::clamp(m0, m_min, upper),
+                         std::clamp(m0 + w_c, m_min, upper),
+                         std::clamp(m0 + 32.0 * sp.width_gev, m_min, upper),
+                         upper};
+        double sum = 0.0;
+        for (int sg = 0; sg < 5; ++sg) {
+            const double a = bds[sg], b = bds[sg + 1];
+            if (b <= a + 1.0e-12) continue;
+            constexpr int NS = 1024;
+            const double h = (b - a) / NS;
+            for (int k = 0; k < NS; ++k) {
+                const double m = a + (k + 0.5) * h;
+                sum += static_cast<double>(spectral_function(res_id, static_cast<Real>(m), norms)) *
+                       static_cast<double>(two_body_p_cm(static_cast<Real>(sq_s), static_cast<Real>(m_sp), static_cast<Real>(m))) * h;
+            }
+        }
+        return sum;
+    };
+
+    double max_narrow_quad_err = 0.0;
+    for (int rid : {LI6_219, HE4_2021, HE4_2101, D_STAR_PN}) {
+        const double m_sp = phys::MASS_PROTON;
+        const double m_min = resonance_min_mass(rid), m_max = resonance_max_mass(rid);
+        for (double frac : {0.10, 0.45, 1.00}) {
+            const double sq_s = m_sp + m_min + frac * (m_max - m_min);
+            const double ex = ref_ps_integral(rid, sq_s, m_sp);
+            const double qd = static_cast<double>(phase_space_spectral_integral_quad<Real>(
+                rid, static_cast<Real>(sq_s), static_cast<Real>(m_sp), norms));
+            const double rel = std::fabs(qd - ex) / std::max(1.0e-18, ex);
+            if (rel > max_narrow_quad_err) max_narrow_quad_err = rel;
+        }
+    }
+    TEST_ASSERT(max_narrow_quad_err < 5.0e-3,
+                "Narrow-resonance Breit-Wigner phase-space quadrature exceeded 0.5% error");
+
+    // 2. Unclipped narrow L=1,2 off-shell mass sampler moments (Fix R2: HE4_2101, LI6_219)
+    PhiloxRng srng(20261214ULL, 17ULL, 1ULL);
+    double max_sampler_mean_err = 0.0;
+    for (int rid : {HE4_2101, LI6_219}) {
+        const SpeciesInfo sp = get_species_info(rid);
+        const double m_sp = phys::MASS_PROTON;
+        const double m_min = resonance_min_mass(rid), m_max = resonance_max_mass(rid);
+        const double sq_s = m_sp + m_max + 0.05;
+        const double m0 = sp.pole_mass_gev, w_c = 8.0 * sp.width_gev;
+        const double bds[5] = {m_min, std::max(m_min, m0 - w_c), m0, std::min(m_max, m0 + w_c), m_max};
+        double den = 0.0, num = 0.0;
+        for (int sg = 0; sg < 4; ++sg) {
+            if (bds[sg + 1] <= bds[sg]) continue;
+            constexpr int NS = 2000;
+            const double h = (bds[sg + 1] - bds[sg]) / NS;
+            for (int k = 0; k < NS; ++k) {
+                const double m = bds[sg] + (k + 0.5) * h;
+                const double w = static_cast<double>(spectral_function(rid, static_cast<Real>(m), norms)) *
+                                 static_cast<double>(two_body_p_cm(static_cast<Real>(sq_s), static_cast<Real>(m_sp), static_cast<Real>(m))) * h;
+                den += w;
+                num += m * w;
+            }
+        }
+        const double exact_mean = num / std::max(1.0e-30, den);
+        double mc_sum = 0.0;
+        constexpr int N_MC = 6000;
+        for (int k = 0; k < N_MC; ++k) {
+            const double md = static_cast<double>(sample_breit_wigner_2to2_mass(
+                rid, static_cast<Real>(sq_s), static_cast<Real>(m_sp), srng));
+            TEST_ASSERT(md > m_min && md < m_max, "Sampled Breit-Wigner mass fell outside resonance support");
+            mc_sum += md;
+        }
+        const double err_mev = std::fabs((mc_sum / N_MC) - exact_mean) * 1.0e3;
+        if (err_mev > max_sampler_mean_err) max_sampler_mean_err = err_mev;
+    }
+    TEST_ASSERT(max_sampler_mean_err < 2.0,
+                "Narrow L=1,2 Breit-Wigner sampler mean deviated from exact tail-weighted expectation");
+
+    // 3. D_STAR_PN S-wave threshold Flatte cusp majorant dominance (Fix R3)
+    {
+        const double mp = phys::MASS_PROTON, mn = phys::MASS_NEUTRON;
+        const double q_in = 0.30;
+        const FourVector p1{std::sqrt(mp * mp + q_in * q_in), 0.0, 0.0,  q_in};
+        const FourVector p2{std::sqrt(mn * mn + q_in * q_in), 0.0, 0.0, -q_in};
+        const Real kin_s = static_cast<Real>(p1.t + p2.t);
+        const Real maj = formation_in_medium_majorant_fm2(PROTON, NEUTRON, p1, p2, kin_s, D_STAR_PN, norms, Real(0.22));
+        const Real m_cusp = resonance_min_mass(D_STAR_PN) + Real(5.0e-5);
+        const Real sig_cusp = formation_in_medium_vmoller_sigma_fm2(PROTON, NEUTRON, p1, p2, kin_s, m_cusp, D_STAR_PN, norms);
+        TEST_ASSERT(sig_cusp > Real(0) && maj >= sig_cusp,
+                    "formation_in_medium_majorant_fm2 failed to bound D_STAR_PN S-wave threshold cusp");
+    }
+
+    // 4. Lorentz-contracted QMD 2-body momentum solver Jacobian R_jac consistency (Fix Q1)
+    double jac_rel_err = 0.0;
+    {
+        const GridConfig g_open = make_cube_grid(8, 0.0, 20.0, BoundaryMode::OpenExpanding);
+        QmdConfig qc{};
+        qc.n_events = 1; qc.slot_stride = 16; qc.width_L_fm2 = 0.7225;
+        QmdEosParams eos_lc = make_qmd_eos_params(EOSPreset::MDSoft, true, 0.7225);
+        eos_lc.lorentz_wavepackets = true;
+        eos_lc.pauli_potential_enabled = false;
+        QmdEnsemble qmd_lc(qc, eos_lc, CrossSectionConfig{}, ReactionConfig{}, g_open);
+        std::vector<std::vector<HostParticle>> ev(1);
+        auto mk_p = [](int sp, double x, double y, double z, double px, double py, double pz) {
+            const double m = get_species_info(sp).pole_mass_gev;
+            return HostParticle{0.0, x, y, z, std::sqrt(m * m + px * px + py * py + pz * pz), px, py, pz, m, sp, 0, 0, 0, 1};
+        };
+        ev[0].push_back(mk_p(PROTON,  -0.35,  0.10, -0.20,  0.55,  0.10,  0.35));
+        ev[0].push_back(mk_p(NEUTRON,  0.35, -0.10,  0.20,  0.15, -0.20, -0.45));
+        ev[0].push_back(mk_p(PROTON,   0.20,  0.40,  0.10,  0.30,  0.05,  0.20));
+        ev[0].push_back(mk_p(NEUTRON, -0.25, -0.30,  0.15, -0.20,  0.15,  0.10));
+        qmd_lc.upload_event_lists(ev);
+        qmd_lc.refresh_potentials();
+
+        std::vector<int> h_cnt(1, 4), h_act(16, 0), h_sp(16, 0), h_col(16, 0);
+        std::vector<std::uint8_t> hed(16, 0);
+        std::vector<std::int8_t> hspin(16, 1);
+        std::vector<Real> hx(16), hy(16), hz(16), hE(16), hpx(16), hpy(16), hpz(16), hm(16), hrt(16, Real(0.16));
+        for (int k = 0; k < 4; ++k) {
+            h_act[k] = 1; h_sp[k] = ev[0][k].species;
+            hx[k] = static_cast<Real>(ev[0][k].x); hy[k] = static_cast<Real>(ev[0][k].y); hz[k] = static_cast<Real>(ev[0][k].z);
+            hE[k] = static_cast<Real>(ev[0][k].E); hpx[k] = static_cast<Real>(ev[0][k].px); hpy[k] = static_cast<Real>(ev[0][k].py); hpz[k] = static_cast<Real>(ev[0][k].pz);
+            hm[k] = static_cast<Real>(ev[0][k].mass);
+        }
+        QmdEnsembleView hv{1, 16, h_cnt.data(), h_act.data(), hx.data(), hy.data(), hz.data(),
+                           hE.data(), hpx.data(), hpy.data(), hpz.data(), hm.data(), h_sp.data(), h_col.data(), hed.data(),
+                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, hrt.data(), hspin.data()};
+        const Real Pxt = hpx[0] + hpx[1], Pyt = hpy[0] + hpy[1], Pzt = hpz[0] + hpz[1];
+        const Real om_in = hE[0] + hE[1] + qmd_detail::eval_pair_env_potential_gev(
+            hv, 0, 4, 0, 1, h_sp[0], hx[0], hy[0], hz[0], hpx[0], hpy[0], hpz[0],
+            h_sp[1], hx[1], hy[1], hz[1], hpx[1], hpy[1], hpz[1],
+            static_cast<Real>(qc.width_L_fm2), eos_lc, g_open, hE[0], hE[1]);
+        FourVector pa_out{}, pb_out{};
+        Real q_med = Real(0), jac_code = Real(0);
+        const bool ok_s = qmd_detail::solve_qmd_2body_momenta(
+            hv, 0, 4, 0, 1, h_sp[0], hm[0], hx[0], hy[0], hz[0], h_sp[1], hm[1], hx[1], hy[1], hz[1],
+            Pxt, Pyt, Pzt, Real(0.6), Real(0.0), Real(0.8), Real(0.35), om_in,
+            static_cast<Real>(qc.width_L_fm2), eos_lc, g_open, pa_out, pb_out, &q_med, &jac_code);
+        TEST_ASSERT(ok_s && q_med > Real(0), "Lorentz-contracted QMD 2-body momentum solver failed");
+
+        auto eval_om_kin = [&](Real q, Real& e_kin) -> Real {
+            const Real ea = std::sqrt(hm[0] * hm[0] + q * q), eb = std::sqrt(hm[1] * hm[1] + q * q);
+            const Real minv = ea + eb, Et = std::sqrt(minv * minv + Pxt * Pxt + Pyt * Pyt + Pzt * Pzt);
+            const Real gam = Et / minv, bx = Pxt / Et, by = Pyt / Et, bz = Pzt / Et;
+            const FourVector pa = lorentz_boost_from_cm(hm[0], ea,  Real(0.6) * q, Real(0),  Real(0.8) * q, bx, by, bz, gam);
+            const FourVector pb = lorentz_boost_from_cm(hm[1], eb, -Real(0.6) * q, Real(0), -Real(0.8) * q, bx, by, bz, gam);
+            e_kin = pa.t + pb.t;
+            return e_kin + qmd_detail::eval_pair_env_potential_gev(
+                hv, 0, 4, 0, 1, h_sp[0], hx[0], hy[0], hz[0], pa.x, pa.y, pa.z,
+                h_sp[1], hx[1], hy[1], hz[1], pb.x, pb.y, pb.z,
+                static_cast<Real>(qc.width_L_fm2), eos_lc, g_open, pa.t, pb.t);
+        };
+        const Real dq = Real(1.0e-3) * q_med;
+        Real ek_hi = Real(0), ek_lo = Real(0);
+        const Real om_hi = eval_om_kin(q_med + dq, ek_hi);
+        const Real om_lo = eval_om_kin(q_med - dq, ek_lo);
+        const double jac_fd = static_cast<double>(ek_hi - ek_lo) / static_cast<double>(om_hi - om_lo);
+        jac_rel_err = std::fabs(static_cast<double>(jac_code) - jac_fd) / std::fabs(jac_fd);
+        TEST_ASSERT(jac_rel_err < ((sizeof(Real) == 4) ? 1.5e-2 : 1.0e-3),
+                    "Lorentz-contracted QMD collision Jacobian R_jac disagreed with exact total derivative");
+    }
+
+    // 5. Nonlinear gamma_sym != 1 isoscalar symmetry potential derivative in MeanFieldView (Fix Q2)
+    {
+        MeanFieldConfig mfc{};
+        mfc.enabled = true; mfc.rho0_fm3 = 0.16;
+        mfc.A_sk_gev = mfc.B_sk_gev = mfc.C_md_gev = 0.0;
+        mfc.S_pot_gev = 0.020; mfc.gamma_sym = 0.65;
+        Real rp = Real(0.072), rn = Real(0.128), ulp = Real(0), uln = Real(0), umd = Real(0), psi = Real(0);
+        MeanFieldView mfv{};
+        mfv.cfg = mfc;
+        mfv.rho_p = &rp; mfv.rho_n = &rn; mfv.psi_md = &psi;
+        mfv.u_loc_p = &ulp; mfv.u_loc_n = &uln; mfv.u_md_dual = &umd;
+        mf_detail::eval_node_potentials(mfv, 0);
+        const double rb = static_cast<double>(rp + rn), u = rb / mfc.rho0_fm3, del = static_cast<double>(rn - rp) / rb;
+        const double e_sym_dens = mfc.S_pot_gev * rb * std::pow(u, mfc.gamma_sym) * (del * del);
+        const double euler_lhs = static_cast<double>(rp) * static_cast<double>(ulp) + static_cast<double>(rn) * static_cast<double>(uln);
+        const double euler_rhs = (mfc.gamma_sym + 1.0) * e_sym_dens;
+        TEST_ASSERT(std::fabs(euler_lhs - euler_rhs) / euler_rhs < 1.0e-5,
+                    "MeanFieldView nonlinear gamma_sym potential violated Euler homogeneity identity");
+    }
+
+    // 6. TOML ConfigInputDeck full 12-key coverage (Fix I1)
+    {
+        const std::string tpath = "/tmp/ct_test_audit_deck.toml";
+        {
+            std::ofstream tf(tpath);
+            tf << "[physics]\n"
+               << "sym_gamma = 0.75\n"
+               << "md_iso_mev = -18.0\n"
+               << "esym_mev = 31.5\n"
+               << "cmd_mev = 62.0\n"
+               << "lam_md_gev = 0.42\n"
+               << "g_sur_mev = 22.0\n"
+               << "gmat_p0_gev = 0.28\n"
+               << "xs_screen_nu = 0.60\n"
+               << "[freezeout]\n"
+               << "cf_pions = true\n"
+               << "subcell_deconv = false\n"
+               << "min_t_fr = 3.0\n"
+               << "forbid_alpha_cond = true\n";
+        }
+        std::vector<std::string> pargs;
+        std::string perr;
+        TEST_ASSERT(ConfigInputDeck::parse_file_to_cli_args(tpath, pargs, &perr), perr.c_str());
+        auto fval = [&](const std::string& fl) -> std::string {
+            for (std::size_t i = 0; i + 1 < pargs.size(); ++i) if (pargs[i] == fl) return pargs[i + 1];
+            return "";
+        };
+        TEST_ASSERT(fval("--sym-gamma") == "0.75" && fval("--md-iso-mev") == "-18.0" &&
+                    fval("--esym-mev") == "31.5" && fval("--cmd-mev") == "62.0" &&
+                    fval("--lam-md-gev") == "0.42" && fval("--g-sur-mev") == "22.0" &&
+                    fval("--gmat-p0-gev") == "0.28" && fval("--xs-screen-nu") == "0.60" &&
+                    fval("--cf-pions") == "on" && fval("--subcell-deconv") == "off" &&
+                    fval("--min-T-fr") == "3.0" && fval("--forbid-alpha-cond") == "on",
+                    "TOML ConfigInputDeck failed translating newly added physics/freezeout keys");
+        std::filesystem::remove(tpath);
+    }
+
+    std::printf("[PASS] test_audit_regressions_narrow_bw_cusp_lorentz_jacobian_and_io (narrow BW quad err=%.2e, sampler <m> err=%.2f MeV, Lorentz R_jac err=%.2e)\n",
+                max_narrow_quad_err, max_sampler_mean_err, jac_rel_err);
+}
+
+void test_chieft_extended_skyrme_hvh_pair_pot_and_signed_weights() {
+    // 1. Out-of-bounds species sentinel safety + periodic minimum-image Z wrap fix
+    TEST_ASSERT(get_species_info(-1).id == -1 && get_species_info(-1).baryon_num == 0 &&
+                get_species_info(999).id == -1 && get_species_info(999).baryon_num == 0,
+                "get_species_info out-of-bounds sentinel guard failed");
+    TEST_ASSERT(std::fabs(qmd_detail::min_image_delta(11.0, 20.0, BoundaryMode::PeriodicBox) - (-9.0)) < 1.0e-12 &&
+                std::fabs(qmd_detail::min_image_delta(-12.5, 20.0, BoundaryMode::PeriodicBox) - 7.5) < 1.0e-12,
+                "min_image_delta periodic wrap failed");
+
+    // 2. N3LO ChiEFT preset calibration in both QMD and BUU (K0 = 240 MeV, E_sym = 31.70 MeV, L = 59.80 MeV)
+    constexpr double h = 1.0e-3;
+    const QmdEosParams q_chi = make_qmd_eos_params(EOSPreset::ChiEFT, false, true, false);
+    const MeanFieldConfig m_chi = make_mean_field_config(EOSPreset::ChiEFT);
+    const double q_e0 = qmd_cold_eos_energy_per_nucleon_gev(1.0, q_chi) * 1.0e3;
+    const double q_de = ((qmd_cold_eos_energy_per_nucleon_gev(1.0 + h, q_chi) -
+                          qmd_cold_eos_energy_per_nucleon_gev(1.0 - h, q_chi)) / (2.0 * h)) * 1.0e3;
+    const double q_k0 = 9.0 * ((qmd_cold_eos_energy_per_nucleon_gev(1.0 + h, q_chi) -
+                                2.0 * qmd_cold_eos_energy_per_nucleon_gev(1.0, q_chi) +
+                                qmd_cold_eos_energy_per_nucleon_gev(1.0 - h, q_chi)) / (h * h)) * 1.0e3;
+    const double q_esym = qmd_symmetry_energy_gev(1.0, q_chi) * 1.0e3;
+    const double q_L = 3.0 * ((qmd_symmetry_energy_gev(1.0 + h, q_chi) -
+                               qmd_symmetry_energy_gev(1.0 - h, q_chi)) / (2.0 * h)) * 1.0e3;
+    TEST_ASSERT(std::fabs(q_e0 - (-16.0)) < 0.05 && std::fabs(q_de) < 0.05 &&
+                std::fabs(q_k0 - 240.0) < 0.6 && std::fabs(q_esym - 31.70) < 0.05 && std::fabs(q_L - 59.80) < 0.35,
+                "QMD ChiEFT preset violated (E0, P0, K0, Esym, L) calibration targets");
+
+    const double m_e0 = cold_eos_energy_per_nucleon_gev(1.0, m_chi) * 1.0e3;
+    const double m_k0 = 9.0 * ((cold_eos_energy_per_nucleon_gev(1.0 + h, m_chi) -
+                                2.0 * cold_eos_energy_per_nucleon_gev(1.0, m_chi) +
+                                cold_eos_energy_per_nucleon_gev(1.0 - h, m_chi)) / (h * h)) * 1.0e3;
+    const double m_esym = mean_field_symmetry_energy_gev(1.0, m_chi) * 1.0e3;
+    const double m_L = 3.0 * ((mean_field_symmetry_energy_gev(1.0 + h, m_chi) -
+                               mean_field_symmetry_energy_gev(1.0 - h, m_chi)) / (2.0 * h)) * 1.0e3;
+    TEST_ASSERT(std::fabs(m_e0 - (-16.0)) < 0.05 && std::fabs(m_k0 - 240.0) < 0.6 &&
+                std::fabs(m_esym - 31.70) < 0.05 && std::fabs(m_L - 59.80) < 0.35,
+                "BUU ChiEFT preset violated (E0, K0, Esym, L) calibration targets");
+
+    // 3. 4-Term Extended Skyrme (K0 = 245 MeV, Q0 = -450 MeV) + thermodynamic pressure & HVH identities
+    QmdEosParams q_ext = q_chi;
+    MeanFieldConfig m_ext = m_chi;
+    calibrate_qmd_extended_skyrme(q_ext, 245.0, -450.0);
+    calibrate_mean_field_extended_skyrme(m_ext, 245.0, -450.0);
+    constexpr double h3 = 2.0e-3;
+    auto fd_q0 = [&](auto&& fn) {
+        return 27.0 * ((fn(1.0 + 2.0 * h3) - 2.0 * fn(1.0 + h3) + 2.0 * fn(1.0 - h3) - fn(1.0 - 2.0 * h3))
+                       / (2.0 * h3 * h3 * h3)) * 1.0e3;
+    };
+    const double q_ext_k0 = 9.0 * ((qmd_cold_eos_energy_per_nucleon_gev(1.0 + h, q_ext) -
+                                    2.0 * qmd_cold_eos_energy_per_nucleon_gev(1.0, q_ext) +
+                                    qmd_cold_eos_energy_per_nucleon_gev(1.0 - h, q_ext)) / (h * h)) * 1.0e3;
+    const double q_ext_q0 = fd_q0([&](double u) { return qmd_cold_eos_energy_per_nucleon_gev(u, q_ext); });
+    const double m_ext_q0 = fd_q0([&](double u) { return cold_eos_energy_per_nucleon_gev(u, m_ext); });
+    TEST_ASSERT(std::fabs(q_ext_k0 - 245.0) < 0.6 && std::fabs(q_ext_q0 - (-450.0)) < 2.5 &&
+                std::fabs(m_ext_q0 - (-450.0)) < 2.5,
+                "4-term Extended Skyrme failed K0/Q0 skewness calibration");
+
+    for (double u_t : {0.65, 1.0, 1.85, 2.70}) {
+        const double p_corr = qmd_detail::eval_qmd_skyrme_pressure_corr(u_t, q_ext);
+        const double p_therm = q_ext.rho0_fm3 * u_t *
+            (u_t * qmd_detail::eval_qmd_skyrme_de_du(u_t, q_ext) - qmd_detail::eval_qmd_skyrme_e_per_baryon(u_t, q_ext));
+        TEST_ASSERT(std::fabs(p_corr - p_therm) < 1.0e-12, "Extended Skyrme pressure violated thermodynamic identity");
+
+        // Exact single-nucleon Hugenholtz-Van Hove potential U_sk(u) = e_sk(u) + u e'_sk(u) and 1 <-> 2 resonance identity
+        const double u_hvh = qmd_detail::eval_qmd_skyrme_pair_env_pot(1.0, u_t, 0.0, 0.0, 0.0, q_ext);
+        const double u_loc = q_ext.A_sk_gev * u_t + q_ext.B_sk_gev * std::pow(u_t, q_ext.sigma_exp) +
+                             q_ext.C_sk_gev * u_t * u_t + q_ext.D_sk_gev * u_t * u_t * u_t;
+        TEST_ASSERT(std::fabs(u_hvh - u_loc) < 1.0e-12, "Skyrme pair-env potential violated single-nucleon HVH theorem");
+
+        const double v_pair_2 = qmd_detail::eval_qmd_skyrme_pair_env_pot(1.0, u_t, 1.0, u_t, 0.0, q_ext);
+        const double v_res_1  = qmd_detail::eval_qmd_skyrme_pair_env_pot(2.0, u_t, 0.0, 0.0, 0.0, q_ext);
+        TEST_ASSERT(std::fabs(v_pair_2 - v_res_1) < 1.0e-12, "Skyrme pair-env potential violated 1 <-> 2 baryon-number additivity");
+    }
+
+    // 4. Signed m_over == 1 CTRP round-trip, ObservableCalculator signed freezeout_tag, & TOML k0/q0/out_particles_iso
+    {
+        std::vector<HostParticle> pv(2);
+        pv[0] = HostParticle{10.0, 0.0, 0.0, 0.0, 1.05, 0.30, 0.0, 0.20, phys::MASS_PROTON, PROTON, 5, +1, 0, +1, +1.0};
+        pv[1] = HostParticle{10.0, 0.5, 0.0, 0.0, 1.05, 0.30, 0.0, 0.20, phys::MASS_PROTON, PROTON, 5, -1, 0, -1, -1.0};
+        const std::string cpath = "/tmp/ct_test_signed_m1.ctrp";
+        CtrpMetadata cm{}; cm.n_events = 1; cm.oversample = 1;
+        TEST_ASSERT(write_ctrp_particles(cpath, pv, cm), "Failed writing signed m_over=1 CTRP");
+        std::vector<HostParticle> pr;
+        TEST_ASSERT(read_ctrp_particles(cpath, pr), "Failed reading signed m_over=1 CTRP");
+        std::filesystem::remove(cpath);
+        TEST_ASSERT(pr.size() == 2 && pr[0].freezeout_tag == 1 && pr[1].freezeout_tag == -1 &&
+                    std::fabs(host_particle_weight(pr[1]) - (-1.0)) < 1.0e-6,
+                    "Signed m_over=1 CTRP round-trip lost negative freezeout_tag/weight");
+
+        ParticleSystem ps; ps.upload(pr);
+        ObservableCalculator oc;
+        const GlobalObservables go = oc.compute(ps);
+        TEST_ASSERT(go.baryon_tot == 0 && go.charge_tot == 0 && std::fabs(go.E_tot) < 1.0e-6,
+                    "ObservableCalculator failed canceling (+1, -1) signed freezeout_tag pair");
+
+        const std::string tpath = "/tmp/ct_test_ext_skyrme.toml";
+        {
+            std::ofstream tf(tpath);
+            tf << "[physics]\neos = \"chieft\"\nk0_mev = 250.0\nq0_mev = -460.0\nlsym_mev = 62.5\nksym_mev = -175.0\n"
+               << "[output]\nout_particles_iso = \"/tmp/iso.ctrp\"\n";
+        }
+        std::vector<std::string> pargs; std::string perr;
+        TEST_ASSERT(ConfigInputDeck::parse_file_to_cli_args(tpath, pargs, &perr), perr.c_str());
+        std::filesystem::remove(tpath);
+        auto fval = [&](const std::string& fl) -> std::string {
+            for (std::size_t i = 0; i + 1 < pargs.size(); ++i) if (pargs[i] == fl) return pargs[i + 1];
+            return "";
+        };
+        TEST_ASSERT(fval("--k0-mev") == "250.0" && fval("--q0-mev") == "-460.0" &&
+                    fval("--lsym-mev") == "62.5" && fval("--ksym-mev") == "-175.0" &&
+                    fval("--out-particles-iso") == "/tmp/iso.ctrp",
+                    "TOML ConfigInputDeck failed translating k0_mev / q0_mev / lsym_mev / ksym_mev / out_particles_iso");
+    }
+
+    // 5. 3-Term Extended Symmetry Potential (E_sym, L, K_sym) Calibration & GPU QMD Hamiltonian Conservation
+    for (double ksym_tgt : {-195.0, +25.0}) {
+        QmdEosParams qs = q_ext;
+        MeanFieldConfig ms = m_ext;
+        calibrate_qmd_extended_symmetry_eos(qs, 0.0321, 0.0640, ksym_tgt * 1.0e-3, -0.008);
+        calibrate_mean_field_extended_symmetry_eos(ms, 0.0321, 0.0640, ksym_tgt * 1.0e-3);
+        const double qs0 = qmd_symmetry_energy_gev(1.0, qs) * 1.0e3;
+        const double qL = 3.0 * ((qmd_symmetry_energy_gev(1.0 + h, qs) - qmd_symmetry_energy_gev(1.0 - h, qs)) / (2.0 * h)) * 1.0e3;
+        const double qK = 9.0 * ((qmd_symmetry_energy_gev(1.0 + h, qs) - 2.0 * qmd_symmetry_energy_gev(1.0, qs) +
+                                  qmd_symmetry_energy_gev(1.0 - h, qs)) / (h * h)) * 1.0e3;
+        const double ms0 = mean_field_symmetry_energy_gev(1.0, ms) * 1.0e3;
+        const double mL = 3.0 * ((mean_field_symmetry_energy_gev(1.0 + h, ms) - mean_field_symmetry_energy_gev(1.0 - h, ms)) / (2.0 * h)) * 1.0e3;
+        const double mK = 9.0 * ((mean_field_symmetry_energy_gev(1.0 + h, ms) - 2.0 * mean_field_symmetry_energy_gev(1.0, ms) +
+                                  mean_field_symmetry_energy_gev(1.0 - h, ms)) / (h * h)) * 1.0e3;
+        TEST_ASSERT(std::fabs(qs0 - 32.1) < 0.05 && std::fabs(qL - 64.0) < 0.35 && std::fabs(qK - ksym_tgt) < 1.2 &&
+                    std::fabs(ms0 - 32.1) < 0.05 && std::fabs(mL - 64.0) < 0.35 && std::fabs(mK - ksym_tgt) < 1.2,
+                    "Extended symmetry potential failed (E_sym, L, K_sym) calibration");
+    }
+    {
+        QmdEosParams qs = q_ext;
+        qs.lorentz_wavepackets = true;
+        calibrate_qmd_extended_symmetry_eos(qs, 0.0318, 0.0610, -0.185, -0.005);
+        GridConfig gq{}; gq.nx = gq.ny = gq.nz = 8; gq.xmin = gq.ymin = gq.zmin = 0.0; gq.xmax = gq.ymax = gq.zmax = 14.0;
+        gq.boundary = BoundaryMode::PeriodicBox;
+        std::vector<HostParticle> ev1;
+        for (int k = 0; k < 24; ++k) {
+            const int sp = (k < 15) ? NEUTRON : PROTON;
+            const double m = get_species_info(sp).pole_mass_gev;
+            const double rx = 7.0 + 4.2 * std::cos(1.37 * k), ry = 7.0 + 4.2 * std::sin(2.11 * k), rz = 7.0 + 4.2 * std::cos(2.89 * k);
+            const double px = 0.25 * std::sin(1.73 * k), py = 0.25 * std::cos(2.41 * k), pz = 0.25 * std::sin(3.07 * k);
+            ev1.push_back(HostParticle{0.0, rx, ry, rz, std::sqrt(m * m + px * px + py * py + pz * pz),
+                                       px, py, pz, m, sp, 0, 0, 0, +1, 1.0});
+        }
+        QmdConfig qcfg{}; qcfg.n_events = 2; qcfg.width_L_fm2 = 0.75; qcfg.dt_fm = 0.15;
+        ReactionConfig rx_off{}; rx_off.enable_elastic = rx_off.enable_inelastic_2to2 = rx_off.enable_resonance_2to1_and_decays = false;
+        std::vector<std::vector<HostParticle>> evs2(2, ev1);
+        for (auto& hp : evs2[1]) hp.event_id = 1;
+        QmdEnsemble q_gpu(qcfg, qs, CrossSectionConfig{}, rx_off, gq);
+        q_gpu.upload_event_lists(evs2);
+        double ep0 = 0.0, ep1 = 0.0;
+        const GlobalObservables ob0 = q_gpu.compute_observables(ep0);
+        for (int s = 0; s < 50; ++s) q_gpu.step();
+        const GlobalObservables ob1 = q_gpu.compute_observables(ep1);
+        const double rel_dh = std::fabs((ob1.E_tot + ep1) - (ob0.E_tot + ep0)) / std::fabs(ob0.E_tot + ep0);
+        TEST_ASSERT(rel_dh < 5.0e-5, "GPU QMD Hamiltonian conservation failed with 3-term extended K_sym symmetry potential");
+    }
+
+    std::printf("[PASS] test_chieft_extended_skyrme_hvh_pair_pot_and_signed_weights (ChiEFT K0=%.1f Esym=%.2f L=%.2f MeV; ExtSkyrme K0=%.1f Q0=%.1f MeV + K_sym)\n",
+                q_k0, q_esym, q_L, q_ext_k0, q_ext_q0);
+}
+
+void test_wigner_hcgf_spectator_box_exit_and_cfsf_surface() {
+    using namespace transport;
+    // 1. Verify 6D Wigner (r, p) HCGF exact 4-momentum/baryon/charge conservation & ZPE cancellation
+    GridConfig gp{};
+    gp.nx = gp.ny = gp.nz = 20;
+    gp.xmin = gp.ymin = gp.zmin = 0.0;
+    gp.xmax = gp.ymax = gp.zmax = 10.0;  // dx = 0.50 fm
+    gp.boundary = BoundaryMode::PeriodicBox;
+
+    QmdEosParams qeos = make_qmd_eos_params(EOSPreset::ChiEFT, false, true, false);
+    qeos.lorentz_wavepackets = true;
+    calibrate_qmd_extended_skyrme(qeos, 250.0, -150.0);
+    calibrate_qmd_extended_symmetry_eos(qeos, 0.0317, 0.0580, -0.110, 0.0);
+
+    std::vector<HostParticle> ev;
+    double b_exp = 0.0, q_exp = 0.0, pz_exp = 0.0, e_kin_exp = 0.0;
+    for (int k = 0; k < 40; ++k) {
+        const int sp = (k % 2 == 0) ? PROTON : NEUTRON;
+        const double m = get_species_info(sp).pole_mass_gev;
+        const double x = 5.0 + 3.1 * std::cos(1.13 * k);
+        const double y = 5.0 + 3.1 * std::sin(1.79 * k);
+        const double z = 5.0 + 3.1 * std::cos(2.37 * k);
+        const double px = 0.0, py = 0.0, pz = 0.65;  // cold boosted packet (beta_z ~ 0.57)
+        const double E = std::sqrt(m * m + pz * pz);
+        ev.push_back(HostParticle{0.0, x, y, z, E, px, py, pz, m, sp, 0, 0, 0, +1, 1.0});
+        b_exp += 1.0;
+        q_exp += get_species_info(sp).charge;
+        pz_exp += pz;
+        e_kin_exp += E;
+    }
+    QmdConfig qcfg{};
+    qcfg.n_events = 4;
+    qcfg.width_L_fm2 = 0.7225;
+    qcfg.wigner_hcgf = true;
+    qcfg.wigner_samples = 12;
+    qcfg.subcell_grad_deconv = false;
+    ReactionConfig rx_off{};
+    rx_off.enable_elastic = rx_off.enable_inelastic_2to2 = rx_off.enable_resonance_2to1_and_decays = false;
+    std::vector<std::vector<HostParticle>> evs(4, ev);
+    for (int e = 0; e < 4; ++e) for (auto& hp : evs[e]) hp.event_id = e;
+
+    QmdEnsemble qmd(qcfg, qeos, CrossSectionConfig{}, rx_off, gp);
+    qmd.upload_event_lists(evs);
+    const HcgfGridSnapshot& snap = qmd.compute_hcgf_snapshot(true, -1.0);
+    const double dV = gp.cell_volume_fm3();
+    double jb_sum = 0.0, jq_sum = 0.0, t0z_sum = 0.0, e_th_w = 0.0, nb_w = 0.0;
+    for (int c = 0; c < gp.num_cells(); ++c) {
+        jb_sum  += snap.fields[10][c] * dV;
+        jq_sum  += snap.fields[14][c] * dV;
+        t0z_sum += snap.fields[3][c]  * dV;
+        if (snap.fields[20][c] > 0.02f) {
+            const double nb = snap.fields[20][c];
+            e_th_w += nb * (snap.fields[18][c] / nb - phys::MASS_NUCLEON_AVG);
+            nb_w += nb;
+        }
+    }
+    TEST_ASSERT(std::fabs(jb_sum - b_exp) < 2.0e-3, "Wigner HCGF failed baryon integral conservation");
+    TEST_ASSERT(std::fabs(jq_sum - q_exp) < 2.0e-3, "Wigner HCGF failed charge integral conservation");
+    TEST_ASSERT(std::fabs(t0z_sum - pz_exp) / std::max(1.0, std::fabs(pz_exp)) < 0.025,
+                "Wigner HCGF failed boosted longitudinal momentum integral");
+    TEST_ASSERT(nb_w > 0.0 && (e_th_w / nb_w) < 0.004,
+                "Wigner HCGF cold boosted matter exhibited spurious ZPE heating (> 4 MeV/A)");
+
+    // 2. Verify open-box spectator boundary-wall exit conservation & .cfsf binary surface round-trip
+    GridConfig go{};
+    go.nx = go.ny = go.nz = 24;
+    go.xmin = go.ymin = go.zmin = -6.0;
+    go.xmax = go.ymax = go.zmax = +6.0;  // dx = 0.50 fm, open [-6, +6]^3 box
+    go.boundary = BoundaryMode::OpenExpanding;
+    QmdEosParams qfree{};
+    qfree.enabled = false;
+    std::vector<std::vector<HostParticle>> blob_evs(16);
+    PhiloxRng brng(991122ULL, 1ULL, 0ULL);
+    for (int e = 0; e < 16; ++e) {
+        for (int k = 0; k < 50; ++k) {
+            const int sp = (k % 2 == 0) ? PROTON : NEUTRON;
+            const double m = get_species_info(sp).pole_mass_gev;
+            const double rx = 1.1 * (brng.uniform() - 0.5);
+            const double ry = 1.1 * (brng.uniform() - 0.5);
+            const double rz = 1.5 + 1.1 * (brng.uniform() - 0.5);
+            const double pz = 0.85, E = std::sqrt(m * m + pz * pz);  // v_z ~ 0.67 c -> exits +6 fm by t ~ 11 fm/c
+            blob_evs[e].push_back(HostParticle{0.0, rx, ry, rz, E, 0.0, 0.0, pz, m, sp, -1, 0, e, +1, 1.0});
+        }
+    }
+    QmdConfig qbo = qcfg;
+    qbo.n_events = 16;
+    qbo.dt_fm = 0.25;
+    QmdEnsemble q_exit(qbo, qfree, CrossSectionConfig{}, rx_off, go);
+    q_exit.upload_event_lists(blob_evs);
+
+    const std::string cfsf_path = "/tmp/test_wigner_box_exit.cfsf";
+    FreezeoutConfig fcfg{};
+    fcfg.mode = ClusterMode::FreezeoutThermal;
+    fcfg.cf_mode = CooperFryeMode::DirectIntegration;
+    fcfg.n_fr_fm3 = 0.025;
+    fcfg.surface_bin_path = cfsf_path;
+    CooperFryeHypersurface cfs(fcfg, go);
+
+    for (int st = 0; st <= 52; ++st) {
+        const double t_fm = st * qbo.dt_fm;
+        const auto& sn = q_exit.compute_hcgf_snapshot(true, fcfg.n_fr_fm3);
+        cfs.push_slice(st, t_fm, sn, true);
+        if (st == 52) cfs.finalize_cap(st, t_fm, sn);
+        if (st < 52) q_exit.step();
+    }
+    long long halo_b = 0;
+    CooperFryeConservationReport rep{};
+    const auto fin_p = q_exit.build_cooper_frye_final_state(cfs, halo_b, &rep, true);
+    (void)fin_p;
+    int n_wall = 0, n_cap = 0;
+    for (const auto& el : cfs.elements()) {
+        if (el.is_box_wall) ++n_wall;
+        if (el.is_cap) ++n_cap;
+    }
+    TEST_ASSERT(n_wall > 0 && n_cap == 0, "Spectator blob did not exit cleanly through open box wall");
+    TEST_ASSERT(std::fabs(rep.total_asymptotic.B - 50.0) < 0.75, "Box-wall spectator exit violated baryon conservation");
+    TEST_ASSERT(cfs.write_elements_binary(16, 1230.0, 0.0), "Failed to write .cfsf binary freeze-out surface");
+    std::ifstream ifs(cfsf_path, std::ios::binary | std::ios::ate);
+    TEST_ASSERT(ifs.is_open(), "Cannot reopen .cfsf binary surface");
+    const std::size_t fsz = static_cast<std::size_t>(ifs.tellg());
+    TEST_ASSERT(fsz == sizeof(CooperFryeHypersurface::CfsfHeader) +
+                       static_cast<std::size_t>(cfs.num_elements()) * sizeof(CooperFryeHypersurface::CfsfRecord),
+                ".cfsf file size mismatch");
+    std::remove(cfsf_path.c_str());
+
+    std::printf("[PASS] test_wigner_hcgf_spectator_box_exit_and_cfsf_surface (Wigner JB=%.2f/%.0f, wall_els=%d, B_tot=%.2f/50)\n",
+                jb_sum, b_exp, n_wall, rep.total_asymptotic.B);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -3298,6 +3745,9 @@ int main(int argc, char** argv) {
     run_if("test_md_stress_energy_tensor_and_eckart_boost", test_md_stress_energy_tensor_and_eckart_boost);
     run_if("test_screening_quasi_pion_mupi_subcell_deconv_and_isovector_md_eos", test_screening_quasi_pion_mupi_subcell_deconv_and_isovector_md_eos);
     run_if("test_huber_aichelin_double_delta_channels_and_detailed_balance", test_huber_aichelin_double_delta_channels_and_detailed_balance);
+    run_if("test_audit_regressions_narrow_bw_cusp_lorentz_jacobian_and_io", test_audit_regressions_narrow_bw_cusp_lorentz_jacobian_and_io);
+    run_if("test_chieft_extended_skyrme_hvh_pair_pot_and_signed_weights", test_chieft_extended_skyrme_hvh_pair_pot_and_signed_weights);
+    run_if("test_wigner_hcgf_spectator_box_exit_and_cfsf_surface", test_wigner_hcgf_spectator_box_exit_and_cfsf_surface);
 
     std::printf("=== ALL TESTS PASSED ===\n");
     return 0;

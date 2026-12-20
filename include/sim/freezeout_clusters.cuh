@@ -1,3 +1,17 @@
+// =================================================================================================
+// freezeout_clusters.cuh — Quantum 58-Species Cluster-HRG EoS Solver & Thermal Decay Engine
+//
+// Physics Overview:
+//   - Solves local grand-canonical equilibrium (T, mu_B, mu_Q) from (n_B, Y_p, e_th) across 54
+//     nuclear species (p, n, d, t, 3He, 4He, A=5..9 ground + excited resonances up to 9B; Deltas
+//     excluded on the freeze-out surface) with exact quantum Fermi-Dirac / Bose-Einstein 10-point
+//     Gauss-Laguerre quadrature and Pauli-Ropke-Mott medium binding-energy shifts Delta B_c(n_B, T).
+//   - Prevents unphysical Bose-Einstein alpha condensation when forbid_alpha_condensation = true
+//     and enforces a floor temperature T >= min_T_mev in ultra-cold spectator cells.
+//   - Solves chemical-nonequilibrium pion fugacities (mu_pi, mu_{Q,pi}) from conserved quasi-pion
+//     fluxes (n_{pi+Delta}, q_{pi+Delta}) and performs sequential multi-stage strong/EM cluster
+//     resonance decays down to asymptotic FOPI/HADES observables.
+// =================================================================================================
 #pragma once
 
 #include <algorithm>
@@ -45,6 +59,41 @@ enum class CooperFryeMode : int {
     DirectOutwardIntegration = 3 // Deterministic outward-only (p^mu dSigma_mu > 0) quadrature normalized to net Gauss (B_surf, Q_surf)
 };
 
+struct FreezeoutEosParams {
+    bool enabled = false;
+    double rho0_fm3 = 0.16;
+    double A_sk_gev = 0.0;
+    double B_sk_gev = 0.0;
+    double sigma_exp = 1.26;
+    double C_sk_gev = 0.0;
+    double D_sk_gev = 0.0;
+    double S_pot_gev = 0.0185;
+    double gamma_sym = 1.0;
+    bool extended_sym = false;
+    double a1_sym = 1.0;
+    double a32_sym = 0.0;
+    double a2_sym = 0.0;
+    double C_md_gev = 0.0;
+    double C_md_iso_gev = 0.0;
+    double Lambda_md_gev = 0.560;
+    double md_sat_kappa = 0.0;
+    double md_lam_beta = 0.0;
+};
+
+inline FreezeoutEosParams make_freezeout_eos_from_mf(const MeanFieldConfig& m) {
+    FreezeoutEosParams f{};
+    f.enabled = m.enabled;
+    f.rho0_fm3 = m.rho0_fm3;
+    f.A_sk_gev = m.A_sk_gev; f.B_sk_gev = m.B_sk_gev; f.sigma_exp = m.sigma_exp;
+    f.C_sk_gev = m.C_sk_gev; f.D_sk_gev = m.D_sk_gev;
+    f.S_pot_gev = m.S_pot_gev; f.gamma_sym = m.gamma_sym;
+    f.extended_sym = m.extended_sym;
+    f.a1_sym = m.a1_sym; f.a32_sym = m.a32_sym; f.a2_sym = m.a2_sym;
+    f.C_md_gev = m.C_md_gev; f.C_md_iso_gev = m.C_md_iso_gev; f.Lambda_md_gev = m.Lambda_md_gev;
+    f.md_sat_kappa = m.md_sat_kappa; f.md_lam_beta = m.md_lam_beta;
+    return f;
+}
+
 struct FreezeoutConfig {
     ClusterMode mode = ClusterMode::Microscopic;
     BackflowMode backflow = BackflowMode::GhostFreeStream;
@@ -60,10 +109,12 @@ struct FreezeoutConfig {
     int max_cluster_A = 6;
     bool include_excited_clusters = true;
     bool local_anisotropy = true;
+    bool include_freezeout_potential = true; // Active EoS U_s(rho_fr, delta, p*) + exact per-element (B, Q, E) conservation
     double min_T_mev = 3.0;                  // Minimal freeze-out temperature floor [MeV]
     bool forbid_alpha_condensation = true;   // Forbid composite boson BEC condensation (non-condensing statistics)
     bool freezeout_pions_mu_pi = false;      // Solve non-equilibrium pion chemical potential mu_pi from J_{pi+Delta}^mu on 4D CF surface
     std::string cells_csv_path;
+    std::string surface_bin_path;            // Binary 4D Cooper-Frye hypersurface output (.cfsf, 96B header + 128B/element)
 };
 
 struct FreezeoutCellRecord {
@@ -87,18 +138,116 @@ HD_INLINE int open_grid_cell(T x, T y, T z, const GridConfig& g) {
     return ix + g.nx * (iy + g.ny * iz);
 }
 
-inline void nucleon_fermi_dirac_moments(double m, int g, double T_gev, double u_chem,
-                                        double& n_fm3, double& dn_du, double& e_kin_gev_fm3) {
+HD_INLINE double fo_dclamp(double v, double lo, double hi) { return (v < lo) ? lo : ((v > hi) ? hi : v); }
+HD_INLINE double fo_dmax(double a, double b) { return (a > b) ? a : b; }
+HD_INLINE double fo_dmin(double a, double b) { return (a < b) ? a : b; }
+
+// Single-nucleon freeze-out mean-field potential U_N(u, delta, t3, p_N^2, T) [GeV], MD dispersion shift
+// dU_md(p_N^2) = U_md(p_N^2) - U_md(0) [GeV], and momentum derivative dU_md/d(p_N^2) [GeV^-1] (t3 = (N-Z)/A in [-1,+1]).
+HD_INLINE void eval_freezeout_nucleon_potential(const FreezeoutEosParams& eos,
+                                                double nB_fm3, double Yp, double t3_per_A,
+                                                double pN2_gev2, double T_gev,
+                                                double& out_U_tot_gev,
+                                                double& out_dU_md_gev,
+                                                double& out_dU_dpN2) {
+    out_U_tot_gev = out_dU_md_gev = out_dU_dpN2 = 0.0;
+    if (!eos.enabled || nB_fm3 <= 1.0e-12 || eos.rho0_fm3 <= 1.0e-12) return;
+    const double u = nB_fm3 / eos.rho0_fm3;
+    const double delta = 1.0 - 2.0 * Yp;
+    const double u_sk = eos.A_sk_gev * u + eos.B_sk_gev * std::pow(u, eos.sigma_exp) +
+                        eos.C_sk_gev * (u * u) + eos.D_sk_gev * (u * u * u);
+    double phi_s = 1.0, dphi_du = 0.0;
+    constexpr double eps2 = 2.5e-5;
+    if (eos.extended_sym) {
+        phi_s = eos.a1_sym + eos.a32_sym * std::pow(u * u + eps2, 0.25) + eos.a2_sym * u;
+        dphi_du = 0.5 * eos.a32_sym * u * std::pow(u * u + eps2, -0.75) + eos.a2_sym;
+    } else if (std::fabs(eos.gamma_sym - 1.0) > 1.0e-9) {
+        phi_s = std::pow(u * u + eps2, 0.5 * (eos.gamma_sym - 1.0));
+        dphi_du = (eos.gamma_sym - 1.0) * u * std::pow(u * u + eps2, 0.5 * (eos.gamma_sym - 3.0));
+    }
+    const double u_sym = eos.S_pot_gev * (u * u) * dphi_du * (delta * delta) +
+                         2.0 * t3_per_A * eos.S_pot_gev * u * phi_s * delta;
+    double u_md = 0.0, u_md0 = 0.0;
+    if (eos.Lambda_md_gev > 1.0e-6 && (std::fabs(eos.C_md_gev) > 1.0e-12 || std::fabs(eos.C_md_iso_gev) > 1.0e-12)) {
+        const double kap = eos.md_sat_kappa, bet = eos.md_lam_beta;
+        const double den_k = 1.0 + kap * u;
+        const double psi_u = (1.0 + kap) / den_k;
+        const double dpsi_du = -(kap * psi_u) / den_k;
+        const double r2_l = u * u + 1.0e-3;
+        const double r16 = std::cbrt(std::sqrt(r2_l));
+        const double chi_raw = 1.0 + bet * (r16 - 1.00016659727);
+        const double chi_l = (chi_raw > 0.25) ? chi_raw : 0.25;
+        const double dchi_du = (chi_raw > 0.25) ? (bet * (u * r16 / (3.0 * r2_l))) : 0.0;
+        const double inv_lam2 = 1.0 / (eos.Lambda_md_gev * eos.Lambda_md_gev * chi_l * chi_l);
+        const double dinv_lam2_du = -2.0 * inv_lam2 * (dchi_du / chi_l);
+        const double c_base = (eos.C_md_gev + t3_per_A * delta * eos.C_md_iso_gev);
+        const double c_eff = c_base * u * psi_u;
+        const double q2_th = 3.0 * phys::MASS_NUCLEON_AVG * fo_dmax(0.0, T_gev);
+        const double D0 = 1.0 + q2_th * inv_lam2;
+        const double D  = D0 + fo_dmax(0.0, pN2_gev2) * inv_lam2;
+        const double u_rearr = 0.5 * (eos.C_md_gev + eos.C_md_iso_gev * (delta * delta)) * (u * u) *
+                               (dpsi_du / D0 - psi_u * q2_th * dinv_lam2_du / (D0 * D0));
+        u_md0 = c_eff / D0 + u_rearr;
+        u_md  = c_eff / D  + u_rearr;
+        out_dU_dpN2 = -(c_eff * inv_lam2) / (D * D);
+    }
+    out_U_tot_gev = u_sk + u_sym + u_md;
+    out_dU_md_gev = u_md - u_md0;
+}
+
+// Coarse-grained local interaction energy per baryon v_mf [GeV] and interaction pressure P_int* [GeV/fm^3]
+// matching finalize_qmd_hcgf_kernel for exact PdV spatial flux work subtraction in T_tot^{0 mu} dSigma_mu.
+HD_INLINE void eval_freezeout_int_pressure(const FreezeoutEosParams& eos, double nB_fm3, double Yp,
+                                           double e_kin_hint_gev, double& out_v_mf_gev, double& out_P_int_gev_fm3) {
+    out_v_mf_gev = out_P_int_gev_fm3 = 0.0;
+    if (!eos.enabled || nB_fm3 <= 1.0e-12 || eos.rho0_fm3 <= 1.0e-12) return;
+    const double rho0 = eos.rho0_fm3, u = nB_fm3 / rho0, sig = eos.sigma_exp, delta = 1.0 - 2.0 * Yp;
+    const double e_sk = 0.5 * eos.A_sk_gev * u + (eos.B_sk_gev / (sig + 1.0)) * std::pow(u, sig) +
+                        (eos.C_sk_gev / 3.0) * (u * u) + 0.25 * eos.D_sk_gev * (u * u * u);
+    const double p_sk_corr = (((sig - 1.0) / (sig + 1.0)) * eos.B_sk_gev * std::pow(u, sig + 1.0) +
+                              (eos.C_sk_gev / 3.0) * (u * u * u) + 0.5 * eos.D_sk_gev * (u * u * u * u)) * rho0;
+    double phi_s = 1.0, dphi_du = 0.0;
+    constexpr double eps2 = 2.5e-5;
+    if (eos.extended_sym) {
+        phi_s = eos.a1_sym + eos.a32_sym * std::pow(u * u + eps2, 0.25) + eos.a2_sym * u;
+        dphi_du = 0.5 * eos.a32_sym * u * std::pow(u * u + eps2, -0.75) + eos.a2_sym;
+    } else if (std::fabs(eos.gamma_sym - 1.0) > 1.0e-9) {
+        phi_s = std::pow(u * u + eps2, 0.5 * (eos.gamma_sym - 1.0));
+        dphi_du = (eos.gamma_sym - 1.0) * u * std::pow(u * u + eps2, 0.5 * (eos.gamma_sym - 3.0));
+    }
+    const double p_sym_corr = eos.S_pot_gev * rho0 * (u * u * u) * dphi_du * (delta * delta);
+    const double kap = eos.md_sat_kappa, bet = eos.md_lam_beta;
+    const double den_k = 1.0 + kap * u;
+    const double psi_u = (1.0 + kap) / den_k;
+    const double dpsi_du = -(kap * psi_u) / den_k;
+    const double r2_l = u * u + 1.0e-3;
+    const double r16 = std::cbrt(std::sqrt(r2_l));
+    const double chi_raw = 1.0 + bet * (r16 - 1.00016659727);
+    const double chi_l = (chi_raw > 0.25) ? chi_raw : 0.25;
+    const double dchi_du = (chi_raw > 0.25) ? (bet * (u * r16 / (3.0 * r2_l))) : 0.0;
+    const double inv_lam2 = (eos.Lambda_md_gev > 1.0e-6) ? (1.0 / (eos.Lambda_md_gev * eos.Lambda_md_gev * chi_l * chi_l)) : 0.0;
+    const double dinv_lam2_du = -2.0 * inv_lam2 * (dchi_du / chi_l);
+    const double q2_mf = 4.0 * phys::MASS_NUCLEON_AVG * fo_dmax(0.0, e_kin_hint_gev);
+    const double D_mf = 1.0 + q2_mf * inv_lam2;
+    const double c_mf = 0.5 * (eos.C_md_gev + eos.C_md_iso_gev * (delta * delta));
+    const double e_md = (c_mf * u * psi_u) / D_mf;
+    const double p_md_corr = rho0 * (u * u * u) * c_mf * (dpsi_du / D_mf - psi_u * q2_mf * dinv_lam2_du / (D_mf * D_mf));
+    out_v_mf_gev = e_sk + eos.S_pot_gev * u * phi_s * (delta * delta) + e_md;
+    out_P_int_gev_fm3 = nB_fm3 * out_v_mf_gev + p_sk_corr + p_sym_corr + p_md_corr;
+}
+
+HD_INLINE void nucleon_fermi_dirac_moments(double m, int g, double T_gev, double u_chem,
+                                           double& n_fm3, double& dn_du, double& e_kin_gev_fm3) {
     using namespace phys;
     constexpr int N_Q = 28;
-    const double s_max = std::sqrt(std::max(18.0, u_chem + 16.0));
+    const double s_max = std::sqrt(fo_dmax(18.0, u_chem + 16.0));
     const double ds = s_max / N_Q;
     const double pref = (static_cast<double>(g) * T_gev) / (2.0 * PI * PI * HBARC * HBARC * HBARC);
     n_fm3 = dn_du = e_kin_gev_fm3 = 0.0;
     for (int j = 0; j < N_Q; ++j) {
         const double s = (j + 0.5) * ds, u = s * s, K = T_gev * u;
         const double p = std::sqrt(K * (K + 2.0 * m));
-        const double f = 1.0 / (std::exp(std::clamp(u - u_chem, -80.0, 80.0)) + 1.0);
+        const double f = 1.0 / (std::exp(fo_dclamp(u - u_chem, -80.0, 80.0)) + 1.0);
         const double w = pref * (2.0 * s * ds) * p * (m + K);
         n_fm3 += w * f;
         dn_du += w * f * (1.0 - f);
@@ -106,7 +255,7 @@ inline void nucleon_fermi_dirac_moments(double m, int g, double T_gev, double u_
     }
 }
 
-inline void species_thermal_base(int sp_id, double T_gev, double& phi0_fm3, double& k_mean_gev, double& bind_shift_gev) {
+HD_INLINE void species_thermal_base(int sp_id, double T_gev, double& phi0_fm3, double& k_mean_gev, double& bind_shift_gev) {
     using namespace phys;
     const SpeciesInfo sp = get_species_info(sp_id);
     const double m = sp.pole_mass_gev;
@@ -141,14 +290,16 @@ struct ThermalBaseLut {
         }
     }
 
-    inline void eval(int id, double T_gev, double& out_phi0, double& out_kmean, double& out_bshift) const {
+    HD_INLINE void eval(int id, double T_gev, double& out_phi0, double& out_kmean, double& out_bshift) const {
         out_bshift = bshift[id];
         if (T_gev <= T_MIN || T_gev >= T_MAX) {
             species_thermal_base(id, T_gev, out_phi0, out_kmean, out_bshift);
             return;
         }
         const double x = (T_gev - T_MIN) * ((N_T - 1) / (T_MAX - T_MIN));
-        const int idx = std::min(N_T - 2, std::max(0, static_cast<int>(x)));
+        int idx = static_cast<int>(x);
+        if (idx < 0) idx = 0;
+        if (idx > N_T - 2) idx = N_T - 2;
         const double f = x - idx;
         out_phi0  = phi0[id][idx]  + f * (phi0[id][idx + 1]  - phi0[id][idx]);
         out_kmean = kmean[id][idx] + f * (kmean[id][idx + 1] - kmean[id][idx]);
@@ -160,14 +311,56 @@ inline const ThermalBaseLut& get_thermal_base_lut() {
     return lut;
 }
 
-inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool inc_exc, int max_A,
-                                   double n_out[NUM_SPECIES], double& out_up, double& out_un,
-                                   bool quantum_stats = true, bool warm_start = false, bool bec_pole = false,
-                                   bool forbid_alpha_cond = false) {
+HD_INLINE void eval_hrg_species_moments(int id, double T_gev, double inv_T, double phi0_id, double kmean_id, double b_val,
+                                        double u_p, double u_n, bool quantum_stats, int n_qterms,
+                                        bool bec_pole, bool forbid_alpha_cond,
+                                        double& na, double& dna_deta, double& e_tot_a) {
+    static constexpr double INV_Q15[7] = {0.0, 1.0, 0.35355339059327379, 0.19245008972987526, 0.125, 0.089442719099991588, 0.068041381743977170};
+    static constexpr double INV_Q05[7] = {0.0, 1.0, 0.70710678118654752, 0.57735026918962576, 0.5, 0.44721359549995794, 0.40824829046386302};
+    static constexpr double INV_Q25[7] = {0.0, 1.0, 0.17677669529663689, 0.064150029909958421, 0.03125, 0.017888543819998318, 0.011340230290662862};
+    const SpeciesInfo sp = get_species_info(id);
+    const double Z = sp.charge, N = sp.baryon_num - sp.charge;
+    const bool is_boson = (sp.baryon_num % 2 == 0);
+    const double eta_raw = Z * u_p + N * u_n - b_val * inv_T;
+    if (quantum_stats && !is_boson && (id == PROTON || id == NEUTRON || (bec_pole && eta_raw > -0.25))) {
+        double e_kin = 0.0;
+        nucleon_fermi_dirac_moments(sp.pole_mass_gev, sp.degeneracy, T_gev, eta_raw, na, dna_deta, e_kin);
+        e_tot_a = na * b_val + e_kin;
+        return;
+    }
+    const double max_eta = is_boson ? (bec_pole ? -1.0e-6 : (forbid_alpha_cond ? 50.0 : -0.012)) : 60.0;
+    const double eta = fo_dclamp(eta_raw, -200.0, max_eta);
+    const double z1 = std::exp(eta);
+    if (n_qterms == 1 || z1 < 1.0e-5 || (forbid_alpha_cond && is_boson)) {
+        na = dna_deta = phi0_id * z1;
+        e_tot_a = na * (b_val + kmean_id);
+        return;
+    }
+    double s_n = 0.0, s_dn = 0.0, s_k = 0.0, zq = z1;
+    for (int q = 1; q <= n_qterms; ++q) {
+        const double ez = ((!is_boson && (q % 2 == 0)) ? -1.0 : 1.0) * zq;
+        s_n += ez * INV_Q15[q]; s_dn += ez * INV_Q05[q]; s_k += ez * INV_Q25[q];
+        zq *= z1;
+    }
+    double n0_bec = 0.0, dn0_bec = 0.0;
+    if (bec_pole && quantum_stats && is_boson && eta > -1.0) {
+        const double denom = std::expm1(-eta);
+        n0_bec = (sp.degeneracy * 2.0e-5) / denom;
+        dn0_bec = n0_bec * std::exp(-eta) / denom;
+    }
+    na = fo_dmax(0.0, phi0_id * s_n + n0_bec);
+    dna_deta = fo_dmax(0.0, phi0_id * s_dn + dn0_bec);
+    e_tot_a = na * b_val + phi0_id * kmean_id * s_k;
+}
+
+HD_INLINE double solve_hrg_fugacities_lut(const ThermalBaseLut& lut,
+                                          double T_gev, double nB_fm3, double Yp, bool inc_exc, int max_A,
+                                          double n_out[NUM_SPECIES], double& out_up, double& out_un,
+                                          bool quantum_stats = true, bool warm_start = false, bool bec_pole = false,
+                                          bool forbid_alpha_cond = false) {
     if (forbid_alpha_cond) bec_pole = false;
-    const double np_tgt = std::max(1.0e-9, Yp * nB_fm3);
-    const double nn_tgt = std::max(1.0e-9, (1.0 - Yp) * nB_fm3);
-    const ThermalBaseLut& lut = get_thermal_base_lut();
+    const double np_tgt = fo_dmax(1.0e-9, Yp * nB_fm3);
+    const double nn_tgt = fo_dmax(1.0e-9, (1.0 - Yp) * nB_fm3);
 
     double phi0[NUM_SPECIES] = {}, kmean[NUM_SPECIES] = {}, bshift[NUM_SPECIES] = {};
     int active_ids[NUM_SPECIES], n_act_sp = 0;
@@ -179,12 +372,9 @@ inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool 
         if (phi0[id] > 0.0) active_ids[n_act_sp++] = id;
     }
 
-    double up = warm_start ? std::clamp(out_up, -150.0, 50.0) : std::log(np_tgt / std::max(phi0[PROTON], 1.0e-30));
-    double un = warm_start ? std::clamp(out_un, -150.0, 50.0) : std::log(nn_tgt / std::max(phi0[NEUTRON], 1.0e-30));
+    double up = warm_start ? fo_dclamp(out_up, -150.0, 50.0) : std::log(np_tgt / fo_dmax(phi0[PROTON], 1.0e-30));
+    double un = warm_start ? fo_dclamp(out_un, -150.0, 50.0) : std::log(nn_tgt / fo_dmax(phi0[NEUTRON], 1.0e-30));
     const int n_qterms = quantum_stats ? 6 : 1;
-    static constexpr double INV_Q15[7] = {0.0, 1.0, 0.35355339059327379, 0.19245008972987526, 0.125, 0.089442719099991588, 0.068041381743977170};
-    static constexpr double INV_Q05[7] = {0.0, 1.0, 0.70710678118654752, 0.57735026918962576, 0.5, 0.44721359549995794, 0.40824829046386302};
-    static constexpr double INV_Q25[7] = {0.0, 1.0, 0.17677669529663689, 0.064150029909958421, 0.03125, 0.017888543819998318, 0.011340230290662862};
     const double inv_T = 1.0 / T_gev;
 
     if (bec_pole && quantum_stats && !warm_start) {
@@ -201,43 +391,6 @@ inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool 
         }
     }
 
-    auto eval_species = [&](int id, double u_p, double u_n, double& na, double& dna_deta, double& e_tot_a) {
-        const SpeciesInfo sp = get_species_info(id);
-        const double Z = sp.charge, N = sp.baryon_num - sp.charge;
-        const bool is_boson = (sp.baryon_num % 2 == 0);
-        const double b_val = bshift[id];
-        const double eta_raw = Z * u_p + N * u_n - b_val * inv_T;
-        if (quantum_stats && !is_boson && (id == PROTON || id == NEUTRON || (bec_pole && eta_raw > -0.25))) {
-            double e_kin = 0.0;
-            nucleon_fermi_dirac_moments(sp.pole_mass_gev, sp.degeneracy, T_gev, eta_raw, na, dna_deta, e_kin);
-            e_tot_a = na * b_val + e_kin;
-            return;
-        }
-        const double max_eta = is_boson ? (bec_pole ? -1.0e-6 : (forbid_alpha_cond ? 50.0 : -0.012)) : 60.0;
-        const double eta = std::clamp(eta_raw, -200.0, max_eta);
-        const double z1 = std::exp(eta);
-        if (n_qterms == 1 || z1 < 1.0e-5 || (forbid_alpha_cond && is_boson)) {
-            na = dna_deta = phi0[id] * z1;
-            e_tot_a = na * (b_val + kmean[id]);
-            return;
-        }
-        double s_n = 0.0, s_dn = 0.0, s_k = 0.0, zq = z1;
-        for (int q = 1; q <= n_qterms; ++q) {
-            const double ez = ((!is_boson && (q % 2 == 0)) ? -1.0 : 1.0) * zq;
-            s_n += ez * INV_Q15[q]; s_dn += ez * INV_Q05[q]; s_k += ez * INV_Q25[q];
-            zq *= z1;
-        }
-        double n0_bec = 0.0, dn0_bec = 0.0;
-        if (bec_pole && quantum_stats && is_boson && eta > -1.0) {
-            const double denom = std::expm1(-eta);
-            n0_bec = (sp.degeneracy * 2.0e-5) / denom;
-            dn0_bec = n0_bec * std::exp(-eta) / denom;
-        }
-        na = std::max(0.0, phi0[id] * s_n + n0_bec);
-        dna_deta = std::max(0.0, phi0[id] * s_dn + dn0_bec);
-        e_tot_a = na * b_val + phi0[id] * kmean[id] * s_k;
-    };
-
     const int max_it = bec_pole ? 40 : 20;
     const double step_cap = bec_pole ? 2.5 : 1.8;
     for (int it = 0; it < max_it; ++it) {
@@ -247,15 +400,16 @@ inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool 
             const SpeciesInfo sp = get_species_info(id);
             const double Z = sp.charge, N = sp.baryon_num - sp.charge;
             double na = 0.0, dnd = 0.0, ea = 0.0;
-            eval_species(id, up, un, na, dnd, ea);
+            eval_hrg_species_moments(id, T_gev, inv_T, phi0[id], kmean[id], bshift[id],
+                                     up, un, quantum_stats, n_qterms, bec_pole, forbid_alpha_cond, na, dnd, ea);
             fp += Z * na; fn += N * na;
             jpp += Z * Z * dnd; jpn += Z * N * dnd; jnn += N * N * dnd;
         }
         if (std::fabs(fp) + std::fabs(fn) < 1.0e-11 * nB_fm3) break;
         const double det = jpp * jnn - jpn * jpn;
         if (det <= 1.0e-60) break;
-        double dup = std::clamp(( jnn * fp - jpn * fn) / det, -step_cap, step_cap);
-        double dun = std::clamp((-jpn * fp + jpp * fn) / det, -step_cap, step_cap);
+        double dup = fo_dclamp(( jnn * fp - jpn * fn) / det, -step_cap, step_cap);
+        double dun = fo_dclamp((-jpn * fp + jpp * fn) / det, -step_cap, step_cap);
         if (bec_pole && quantum_stats) {
             double alpha = 1.0;
             for (int k = 0; k < n_act_sp; ++k) {
@@ -266,7 +420,7 @@ inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool 
                 const double eta_cur = Z * up + N * un - bshift[id] * inv_T;
                 const double d_eta = -(Z * dup + N * dun);
                 if (d_eta > 0.0 && eta_cur + alpha * d_eta >= -2.0e-6) {
-                    alpha = std::min(alpha, 0.85 * std::max(0.0, (-2.0e-6 - eta_cur) / d_eta));
+                    alpha = fo_dmin(alpha, 0.85 * fo_dmax(0.0, (-2.0e-6 - eta_cur) / d_eta));
                 }
             }
             dup *= alpha; dun *= alpha;
@@ -277,32 +431,43 @@ inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool 
     for (int id = 0; id < NUM_SPECIES; ++id) n_out[id] = 0.0;
     double e_sum = 0.0;
     for (int k = 0; k < n_act_sp; ++k) {
+        const int id = active_ids[k];
         double dnd = 0.0, ea = 0.0;
-        eval_species(active_ids[k], up, un, n_out[active_ids[k]], dnd, ea);
+        eval_hrg_species_moments(id, T_gev, inv_T, phi0[id], kmean[id], bshift[id],
+                                 up, un, quantum_stats, n_qterms, bec_pole, forbid_alpha_cond, n_out[id], dnd, ea);
         e_sum += ea;
     }
-    return e_sum / std::max(nB_fm3, 1.0e-12);
+    return e_sum / fo_dmax(nB_fm3, 1.0e-12);
 }
 
-inline void invert_local_cluster_eos(double nB_fm3, double Yp, double e_th_gev, bool inc_exc, int max_A,
-                                     double& T_gev, double& muB_gev, double& muQ_gev,
-                                     double n_eq[NUM_SPECIES], bool quantum_stats = true, bool bec_pole = false,
-                                     double min_T_gev = 0.0015, bool forbid_alpha_cond = false) {
+inline double solve_hrg_fugacities(double T_gev, double nB_fm3, double Yp, bool inc_exc, int max_A,
+                                   double n_out[NUM_SPECIES], double& out_up, double& out_un,
+                                   bool quantum_stats = true, bool warm_start = false, bool bec_pole = false,
+                                   bool forbid_alpha_cond = false) {
+    return solve_hrg_fugacities_lut(get_thermal_base_lut(), T_gev, nB_fm3, Yp, inc_exc, max_A,
+                                    n_out, out_up, out_un, quantum_stats, warm_start, bec_pole, forbid_alpha_cond);
+}
+
+HD_INLINE void invert_local_cluster_eos_lut(const ThermalBaseLut& lut,
+                                            double nB_fm3, double Yp, double e_th_gev, bool inc_exc, int max_A,
+                                            double& T_gev, double& muB_gev, double& muQ_gev,
+                                            double n_eq[NUM_SPECIES], bool quantum_stats = true, bool bec_pole = false,
+                                            double min_T_gev = 0.0015, bool forbid_alpha_cond = false) {
     if (forbid_alpha_cond) bec_pole = false;
-    double T_lo = std::clamp(min_T_gev, 0.0015, 0.150), T_hi = 0.165, up = 0.0, un = 0.0;
-    double f_lo = solve_hrg_fugacities(T_lo, nB_fm3, Yp, inc_exc, max_A, n_eq, up, un, quantum_stats, false, bec_pole, forbid_alpha_cond) - e_th_gev;
+    double T_lo = fo_dclamp(min_T_gev, 0.0015, 0.150), T_hi = 0.165, up = 0.0, un = 0.0;
+    double f_lo = solve_hrg_fugacities_lut(lut, T_lo, nB_fm3, Yp, inc_exc, max_A, n_eq, up, un, quantum_stats, false, bec_pole, forbid_alpha_cond) - e_th_gev;
     if (f_lo >= 0.0) {
         T_gev = T_lo;
     } else {
         double up_hi = up, un_hi = un;
-        double f_hi = solve_hrg_fugacities(T_hi, nB_fm3, Yp, inc_exc, max_A, n_eq, up_hi, un_hi, quantum_stats, false, bec_pole, forbid_alpha_cond) - e_th_gev;
+        double f_hi = solve_hrg_fugacities_lut(lut, T_hi, nB_fm3, Yp, inc_exc, max_A, n_eq, up_hi, un_hi, quantum_stats, false, bec_pole, forbid_alpha_cond) - e_th_gev;
         if (f_hi <= 0.0) {
             T_gev = T_hi; up = up_hi; un = un_hi;
         } else {
-            double T_cur = std::clamp(0.67 * std::max(0.003, e_th_gev + 0.012), T_lo + 1.0e-4, T_hi - 1.0e-4);
+            double T_cur = fo_dclamp(0.67 * fo_dmax(0.003, e_th_gev + 0.012), T_lo + 1.0e-4, T_hi - 1.0e-4);
             int prev_side = 0;
             for (int b = 0; b < 24 && (T_hi - T_lo >= 5.0e-7); ++b) {
-                const double f_cur = solve_hrg_fugacities(T_cur, nB_fm3, Yp, inc_exc, max_A, n_eq, up, un, quantum_stats, false, bec_pole, forbid_alpha_cond) - e_th_gev;
+                const double f_cur = solve_hrg_fugacities_lut(lut, T_cur, nB_fm3, Yp, inc_exc, max_A, n_eq, up, un, quantum_stats, false, bec_pole, forbid_alpha_cond) - e_th_gev;
                 if (std::fabs(f_cur) < 5.0e-8) { T_lo = T_hi = T_cur; break; }
                 if (f_cur < 0.0) {
                     T_lo = T_cur; f_lo = f_cur;
@@ -322,11 +487,19 @@ inline void invert_local_cluster_eos(double nB_fm3, double Yp, double e_th_gev, 
                 }
             }
             T_gev = 0.5 * (T_lo + T_hi);
-            solve_hrg_fugacities(T_gev, nB_fm3, Yp, inc_exc, max_A, n_eq, up, un, quantum_stats, false, bec_pole, forbid_alpha_cond);
+            solve_hrg_fugacities_lut(lut, T_gev, nB_fm3, Yp, inc_exc, max_A, n_eq, up, un, quantum_stats, false, bec_pole, forbid_alpha_cond);
         }
     }
     muB_gev = phys::MASS_NEUTRON + T_gev * un;
     muQ_gev = (phys::MASS_PROTON + T_gev * up) - muB_gev;
+}
+
+inline void invert_local_cluster_eos(double nB_fm3, double Yp, double e_th_gev, bool inc_exc, int max_A,
+                                     double& T_gev, double& muB_gev, double& muQ_gev,
+                                     double n_eq[NUM_SPECIES], bool quantum_stats = true, bool bec_pole = false,
+                                     double min_T_gev = 0.0015, bool forbid_alpha_cond = false) {
+    invert_local_cluster_eos_lut(get_thermal_base_lut(), nB_fm3, Yp, e_th_gev, inc_exc, max_A,
+                                 T_gev, muB_gev, muQ_gev, n_eq, quantum_stats, bec_pole, min_T_gev, forbid_alpha_cond);
 }
 
 // Solve non-equilibrium pion chemical potential mu_pi and isovector pion potential mu_{Q,pi} from local

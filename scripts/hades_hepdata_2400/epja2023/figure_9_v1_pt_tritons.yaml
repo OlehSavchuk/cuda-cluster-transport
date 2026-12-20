@@ -1,0 +1,692 @@
+dependent_variables:
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.05 - 0.05}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.00064367}
+    - {label: syst, symerror: 0.049384}
+    value: -0.017958
+  - errors:
+    - {label: stat, symerror: 0.00047981}
+    - {label: syst, symerror: 0.051865}
+    value: 0.0099253
+  - errors:
+    - {label: stat, symerror: 0.00044036}
+    - {label: syst, symerror: 0.055156}
+    value: 0.022053
+  - errors:
+    - {label: stat, symerror: 0.00043291}
+    - {label: syst, symerror: 0.05533}
+    value: 0.025217
+  - errors:
+    - {label: stat, symerror: 0.00043303}
+    - {label: syst, symerror: 0.055114}
+    value: 0.026093
+  - errors:
+    - {label: stat, symerror: 0.00043796}
+    - {label: syst, symerror: 0.054867}
+    value: 0.025301
+  - errors:
+    - {label: stat, symerror: 0.00044601}
+    - {label: syst, symerror: 0.053574}
+    value: 0.023243
+  - errors:
+    - {label: stat, symerror: 0.00045599}
+    - {label: syst, symerror: 0.051552}
+    value: 0.020812
+  - errors:
+    - {label: stat, symerror: 0.00046771}
+    - {label: syst, symerror: 0.049766}
+    value: 0.018409
+  - errors:
+    - {label: stat, symerror: 0.0004826}
+    - {label: syst, symerror: 0.048059}
+    value: 0.015077
+  - errors:
+    - {label: stat, symerror: 0.00050045}
+    - {label: syst, symerror: 0.046567}
+    value: 0.013627
+  - errors:
+    - {label: stat, symerror: 0.00052078}
+    - {label: syst, symerror: 0.045335}
+    value: 0.012687
+  - errors:
+    - {label: stat, symerror: 0.00054464}
+    - {label: syst, symerror: 0.044439}
+    value: 0.0075216
+  - errors:
+    - {label: stat, symerror: 0.00056999}
+    - {label: syst, symerror: 0.043733}
+    value: 0.0064473
+  - errors:
+    - {label: stat, symerror: 0.00059686}
+    - {label: syst, symerror: 0.043019}
+    value: 0.0012109
+  - errors:
+    - {label: stat, symerror: 0.00062748}
+    - {label: syst, symerror: 0.042386}
+    value: -0.00055722
+  - errors:
+    - {label: stat, symerror: 0.00065899}
+    - {label: syst, symerror: 0.041601}
+    value: -0.0040949
+  - errors:
+    - {label: stat, symerror: 0.00069531}
+    - {label: syst, symerror: 0.04071}
+    value: -0.007176
+  - errors:
+    - {label: stat, symerror: 0.00073472}
+    - {label: syst, symerror: 0.039819}
+    value: -0.0079932
+  - errors:
+    - {label: stat, symerror: 0.00077948}
+    - {label: syst, symerror: 0.039028}
+    value: -0.014543
+  - errors:
+    - {label: stat, symerror: 0.00082921}
+    - {label: syst, symerror: 0.037153}
+    value: -0.016627
+  - errors:
+    - {label: stat, symerror: 0.00088304}
+    - {label: syst, symerror: 0.036363}
+    value: -0.01899
+  - errors:
+    - {label: stat, symerror: 0.00094235}
+    - {label: syst, symerror: 0.035654}
+    value: -0.020286
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.25 - -0.15}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.00042693}
+    - {label: syst, symerror: 0.024624}
+    value: -0.19692
+  - errors:
+    - {label: stat, symerror: 0.00039493}
+    - {label: syst, symerror: 0.025764}
+    value: -0.20644
+  - errors:
+    - {label: stat, symerror: 0.00038071}
+    - {label: syst, symerror: 0.025249}
+    value: -0.22155
+  - errors:
+    - {label: stat, symerror: 0.00037212}
+    - {label: syst, symerror: 0.02467}
+    value: -0.23513
+  - errors:
+    - {label: stat, symerror: 0.00036689}
+    - {label: syst, symerror: 0.023301}
+    value: -0.24897
+  - errors:
+    - {label: stat, symerror: 0.00036563}
+    - {label: syst, symerror: 0.021558}
+    value: -0.26172
+  - errors:
+    - {label: stat, symerror: 0.0003666}
+    - {label: syst, symerror: 0.020029}
+    value: -0.27222
+  - errors:
+    - {label: stat, symerror: 0.00036925}
+    - {label: syst, symerror: 0.018778}
+    value: -0.2832
+  - errors:
+    - {label: stat, symerror: 0.0003734}
+    - {label: syst, symerror: 0.017822}
+    value: -0.29305
+  - errors:
+    - {label: stat, symerror: 0.00037884}
+    - {label: syst, symerror: 0.017008}
+    value: -0.3019
+  - errors:
+    - {label: stat, symerror: 0.00038617}
+    - {label: syst, symerror: 0.016445}
+    value: -0.30941
+  - errors:
+    - {label: stat, symerror: 0.00039547}
+    - {label: syst, symerror: 0.016081}
+    value: -0.31596
+  - errors:
+    - {label: stat, symerror: 0.00040656}
+    - {label: syst, symerror: 0.015901}
+    value: -0.32269
+  - errors:
+    - {label: stat, symerror: 0.00042044}
+    - {label: syst, symerror: 0.015875}
+    value: -0.32784
+  - errors:
+    - {label: stat, symerror: 0.00043581}
+    - {label: syst, symerror: 0.015931}
+    value: -0.33301
+  - errors:
+    - {label: stat, symerror: 0.00045446}
+    - {label: syst, symerror: 0.016108}
+    value: -0.33703
+  - errors:
+    - {label: stat, symerror: 0.00047544}
+    - {label: syst, symerror: 0.01629}
+    value: -0.34073
+  - errors:
+    - {label: stat, symerror: 0.00049897}
+    - {label: syst, symerror: 0.016596}
+    value: -0.34396
+  - errors:
+    - {label: stat, symerror: 0.00052611}
+    - {label: syst, symerror: 0.016942}
+    value: -0.34665
+  - errors:
+    - {label: stat, symerror: 0.00055549}
+    - {label: syst, symerror: 0.017434}
+    value: -0.34871
+  - errors:
+    - {label: stat, symerror: 0.00058791}
+    - {label: syst, symerror: 0.018175}
+    value: -0.35122
+  - errors:
+    - {label: stat, symerror: 0.00062427}
+    - {label: syst, symerror: 0.019078}
+    value: -0.35324
+  - errors:
+    - {label: stat, symerror: 0.00066305}
+    - {label: syst, symerror: 0.020214}
+    value: -0.35563
+  - errors:
+    - {label: stat, symerror: 0.00070625}
+    - {label: syst, symerror: 0.021403}
+    value: -0.35667
+  - errors:
+    - {label: stat, symerror: 0.00075656}
+    - {label: syst, symerror: 0.022912}
+    value: -0.35566
+  - errors:
+    - {label: stat, symerror: 0.00080963}
+    - {label: syst, symerror: 0.02421}
+    value: -0.35557
+  - errors:
+    - {label: stat, symerror: 0.00086934}
+    - {label: syst, symerror: 0.025436}
+    value: -0.35723
+  - errors:
+    - {label: stat, symerror: 0.00094266}
+    - {label: syst, symerror: 0.026644}
+    value: -0.35535
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: 0.15 - 0.25}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.00059532}
+    - {label: syst, symerror: 0.089314}
+    value: 0.28098
+  - errors:
+    - {label: stat, symerror: 0.00046717}
+    - {label: syst, symerror: 0.08771}
+    value: 0.31158
+  - errors:
+    - {label: stat, symerror: 0.00043053}
+    - {label: syst, symerror: 0.084495}
+    value: 0.32964
+  - errors:
+    - {label: stat, symerror: 0.00042548}
+    - {label: syst, symerror: 0.080315}
+    value: 0.33968
+  - errors:
+    - {label: stat, symerror: 0.00043319}
+    - {label: syst, symerror: 0.075624}
+    value: 0.34598
+  - errors:
+    - {label: stat, symerror: 0.00044571}
+    - {label: syst, symerror: 0.071223}
+    value: 0.349
+  - errors:
+    - {label: stat, symerror: 0.00046298}
+    - {label: syst, symerror: 0.066836}
+    value: 0.35178
+  - errors:
+    - {label: stat, symerror: 0.00048601}
+    - {label: syst, symerror: 0.062769}
+    value: 0.35134
+  - errors:
+    - {label: stat, symerror: 0.00051051}
+    - {label: syst, symerror: 0.058964}
+    value: 0.35232
+  - errors:
+    - {label: stat, symerror: 0.00053976}
+    - {label: syst, symerror: 0.055349}
+    value: 0.34951
+  - errors:
+    - {label: stat, symerror: 0.00057155}
+    - {label: syst, symerror: 0.052636}
+    value: 0.34795
+  - errors:
+    - {label: stat, symerror: 0.00060635}
+    - {label: syst, symerror: 0.050615}
+    value: 0.34531
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.45 - -0.35}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.00045841}
+    - {label: syst, symerror: 0.014909}
+    value: -0.27812
+  - errors:
+    - {label: stat, symerror: 0.00037621}
+    - {label: syst, symerror: 0.013144}
+    value: -0.30843
+  - errors:
+    - {label: stat, symerror: 0.00034364}
+    - {label: syst, symerror: 0.012153}
+    value: -0.34163
+  - errors:
+    - {label: stat, symerror: 0.00032301}
+    - {label: syst, symerror: 0.010783}
+    value: -0.37069
+  - errors:
+    - {label: stat, symerror: 0.00030809}
+    - {label: syst, symerror: 0.010023}
+    value: -0.39685
+  - errors:
+    - {label: stat, symerror: 0.00029707}
+    - {label: syst, symerror: 0.0092463}
+    value: -0.41913
+  - errors:
+    - {label: stat, symerror: 0.00028877}
+    - {label: syst, symerror: 0.0083218}
+    value: -0.43935
+  - errors:
+    - {label: stat, symerror: 0.00028221}
+    - {label: syst, symerror: 0.0076492}
+    value: -0.45671
+  - errors:
+    - {label: stat, symerror: 0.00027746}
+    - {label: syst, symerror: 0.0071557}
+    value: -0.47241
+  - errors:
+    - {label: stat, symerror: 0.00027479}
+    - {label: syst, symerror: 0.0067431}
+    value: -0.48552
+  - errors:
+    - {label: stat, symerror: 0.00027306}
+    - {label: syst, symerror: 0.0063846}
+    value: -0.49841
+  - errors:
+    - {label: stat, symerror: 0.00027352}
+    - {label: syst, symerror: 0.0061316}
+    value: -0.5084
+  - errors:
+    - {label: stat, symerror: 0.00027709}
+    - {label: syst, symerror: 0.0059691}
+    value: -0.51763
+  - errors:
+    - {label: stat, symerror: 0.00028432}
+    - {label: syst, symerror: 0.0057984}
+    value: -0.52452
+  - errors:
+    - {label: stat, symerror: 0.00029325}
+    - {label: syst, symerror: 0.0057037}
+    value: -0.53094
+  - errors:
+    - {label: stat, symerror: 0.00030326}
+    - {label: syst, symerror: 0.0055993}
+    value: -0.53653
+  - errors:
+    - {label: stat, symerror: 0.0003148}
+    - {label: syst, symerror: 0.0055757}
+    value: -0.54179
+  - errors:
+    - {label: stat, symerror: 0.00032942}
+    - {label: syst, symerror: 0.0056665}
+    value: -0.54639
+  - errors:
+    - {label: stat, symerror: 0.00034582}
+    - {label: syst, symerror: 0.0058487}
+    value: -0.5514
+  - errors:
+    - {label: stat, symerror: 0.0003638}
+    - {label: syst, symerror: 0.0060695}
+    value: -0.5554
+  - errors:
+    - {label: stat, symerror: 0.00038322}
+    - {label: syst, symerror: 0.0063202}
+    value: -0.55743
+  - errors:
+    - {label: stat, symerror: 0.00040423}
+    - {label: syst, symerror: 0.0065939}
+    value: -0.55957
+  - errors:
+    - {label: stat, symerror: 0.00042759}
+    - {label: syst, symerror: 0.0069909}
+    value: -0.56185
+  - errors:
+    - {label: stat, symerror: 0.00045492}
+    - {label: syst, symerror: 0.0074727}
+    value: -0.56288
+  - errors:
+    - {label: stat, symerror: 0.0004852}
+    - {label: syst, symerror: 0.0081182}
+    value: -0.56476
+  - errors:
+    - {label: stat, symerror: 0.0005204}
+    - {label: syst, symerror: 0.0089274}
+    value: -0.56593
+  - errors:
+    - {label: stat, symerror: 0.00055803}
+    - {label: syst, symerror: 0.0097583}
+    value: -0.56673
+  - errors:
+    - {label: stat, symerror: 0.00060136}
+    - {label: syst, symerror: 0.010611}
+    value: -0.56704
+  - errors:
+    - {label: stat, symerror: 0.00065114}
+    - {label: syst, symerror: 0.01154}
+    value: -0.56619
+  - errors:
+    - {label: stat, symerror: 0.0007046}
+    - {label: syst, symerror: 0.012548}
+    value: -0.56609
+  - errors:
+    - {label: stat, symerror: 0.00076586}
+    - {label: syst, symerror: 0.013723}
+    value: -0.56643
+  - errors:
+    - {label: stat, symerror: 0.00083615}
+    - {label: syst, symerror: 0.015045}
+    value: -0.56428
+  - errors:
+    - {label: stat, symerror: 0.00091386}
+    - {label: syst, symerror: 0.016439}
+    value: -0.56472
+  - errors:
+    - {label: stat, symerror: 0.0010081}
+    - {label: syst, symerror: 0.019127}
+    value: -0.5649
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: 0.35 - 0.45}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.65 - -0.55}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.00032763}
+    - {label: syst, symerror: 0.0065574}
+    value: -0.53368
+  - errors:
+    - {label: stat, symerror: 0.00028947}
+    - {label: syst, symerror: 0.0065273}
+    value: -0.55129
+  - errors:
+    - {label: stat, symerror: 0.00026349}
+    - {label: syst, symerror: 0.0061882}
+    value: -0.56803
+  - errors:
+    - {label: stat, symerror: 0.00024571}
+    - {label: syst, symerror: 0.0058122}
+    value: -0.58342
+  - errors:
+    - {label: stat, symerror: 0.0002349}
+    - {label: syst, symerror: 0.0055222}
+    value: -0.59616
+  - errors:
+    - {label: stat, symerror: 0.00022802}
+    - {label: syst, symerror: 0.005197}
+    value: -0.60843
+  - errors:
+    - {label: stat, symerror: 0.00022476}
+    - {label: syst, symerror: 0.0048677}
+    value: -0.61947
+  - errors:
+    - {label: stat, symerror: 0.00022482}
+    - {label: syst, symerror: 0.0045725}
+    value: -0.62898
+  - errors:
+    - {label: stat, symerror: 0.00022764}
+    - {label: syst, symerror: 0.004385}
+    value: -0.63671
+  - errors:
+    - {label: stat, symerror: 0.00023353}
+    - {label: syst, symerror: 0.0042179}
+    value: -0.64339
+  - errors:
+    - {label: stat, symerror: 0.00024151}
+    - {label: syst, symerror: 0.0040786}
+    value: -0.64948
+  - errors:
+    - {label: stat, symerror: 0.00025245}
+    - {label: syst, symerror: 0.0039002}
+    value: -0.6549
+  - errors:
+    - {label: stat, symerror: 0.0002666}
+    - {label: syst, symerror: 0.0037793}
+    value: -0.65811
+  - errors:
+    - {label: stat, symerror: 0.0002825}
+    - {label: syst, symerror: 0.0036745}
+    value: -0.66342
+  - errors:
+    - {label: stat, symerror: 0.00030198}
+    - {label: syst, symerror: 0.0036587}
+    value: -0.66603
+  - errors:
+    - {label: stat, symerror: 0.00032481}
+    - {label: syst, symerror: 0.003675}
+    value: -0.66841
+  - errors:
+    - {label: stat, symerror: 0.00035101}
+    - {label: syst, symerror: 0.0036601}
+    value: -0.67082
+  - errors:
+    - {label: stat, symerror: 0.00038064}
+    - {label: syst, symerror: 0.0036063}
+    value: -0.67256
+  - errors:
+    - {label: stat, symerror: 0.00041463}
+    - {label: syst, symerror: 0.003575}
+    value: -0.67452
+  - errors:
+    - {label: stat, symerror: 0.00045271}
+    - {label: syst, symerror: 0.0036011}
+    value: -0.6769
+  - errors:
+    - {label: stat, symerror: 0.00049714}
+    - {label: syst, symerror: 0.0036978}
+    value: -0.67678
+  - errors:
+    - {label: stat, symerror: 0.00054668}
+    - {label: syst, symerror: 0.003924}
+    value: -0.67752
+  - errors:
+    - {label: stat, symerror: 0.00060351}
+    - {label: syst, symerror: 0.0042091}
+    value: -0.67789
+  - errors:
+    - {label: stat, symerror: 0.00066972}
+    - {label: syst, symerror: 0.004503}
+    value: -0.67824
+  - errors:
+    - {label: stat, symerror: 0.00074171}
+    - {label: syst, symerror: 0.0048882}
+    value: -0.67799
+  - errors:
+    - {label: stat, symerror: 0.00082121}
+    - {label: syst, symerror: 0.0054528}
+    value: -0.67861
+  - errors:
+    - {label: stat, symerror: 0.00091588}
+    - {label: syst, symerror: 0.0060528}
+    value: -0.6778
+  - errors:
+    - {label: stat, symerror: 0.0010181}
+    - {label: syst, symerror: 0.0066735}
+    value: -0.67945
+  - errors:
+    - {label: stat, symerror: 0.0011409}
+    - {label: syst, symerror: 0.007233}
+    value: -0.67555
+  - errors:
+    - {label: stat, symerror: 0.0012769}
+    - {label: syst, symerror: 0.0078163}
+    value: -0.67529
+- header: {name: $v_1$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: 0.55 - 0.65}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+independent_variables:
+- header: {name: '$p_{t}$'}
+  values:
+  - {high: 0.35, low: 0.3}
+  - {high: 0.4, low: 0.35}
+  - {high: 0.45, low: 0.4}
+  - {high: 0.5, low: 0.45}
+  - {high: 0.55, low: 0.5}
+  - {high: 0.6, low: 0.55}
+  - {high: 0.65, low: 0.6}
+  - {high: 0.7, low: 0.65}
+  - {high: 0.75, low: 0.7}
+  - {high: 0.8, low: 0.75}
+  - {high: 0.85, low: 0.8}
+  - {high: 0.9, low: 0.85}
+  - {high: 0.95, low: 0.9}
+  - {high: 1.0, low: 0.95}
+  - {high: 1.05, low: 1.0}
+  - {high: 1.1, low: 1.05}
+  - {high: 1.15, low: 1.1}
+  - {high: 1.2, low: 1.15}
+  - {high: 1.25, low: 1.2}
+  - {high: 1.3, low: 1.25}
+  - {high: 1.35, low: 1.3}
+  - {high: 1.4, low: 1.35}
+  - {high: 1.45, low: 1.4}
+  - {high: 1.5, low: 1.45}
+  - {high: 1.55, low: 1.5}
+  - {high: 1.6, low: 1.55}
+  - {high: 1.65, low: 1.6}
+  - {high: 1.7, low: 1.65}
+  - {high: 1.75, low: 1.7}
+  - {high: 1.8, low: 1.75}
+  - {high: 1.85, low: 1.8}
+  - {high: 1.9, low: 1.85}
+  - {high: 1.95, low: 1.9}
+  - {high: 2.0, low: 1.95}

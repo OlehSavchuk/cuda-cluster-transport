@@ -1,0 +1,367 @@
+dependent_variables:
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.05 - 0.05}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.0024844}
+    - {label: syst, symerror: 0.0030364}
+    value: 0.00093873
+  - errors:
+    - {label: stat, symerror: 0.0012565}
+    - {label: syst, symerror: 0.0032741}
+    value: 0.0045089
+  - errors:
+    - {label: stat, symerror: 0.0011928}
+    - {label: syst, symerror: 0.0030865}
+    value: 0.0025574
+  - errors:
+    - {label: stat, symerror: 0.0012252}
+    - {label: syst, symerror: 0.0032258}
+    value: 0.0072102
+  - errors:
+    - {label: stat, symerror: 0.0012872}
+    - {label: syst, symerror: 0.003467}
+    value: 0.0087152
+  - errors:
+    - {label: stat, symerror: 0.0013783}
+    - {label: syst, symerror: 0.0035499}
+    value: 0.013979
+  - errors:
+    - {label: stat, symerror: 0.0015019}
+    - {label: syst, symerror: 0.0037194}
+    value: 0.012182
+  - errors:
+    - {label: stat, symerror: 0.0016546}
+    - {label: syst, symerror: 0.0039027}
+    value: 0.019135
+  - errors:
+    - {label: stat, symerror: 0.0018339}
+    - {label: syst, symerror: 0.0041613}
+    value: 0.019094
+  - errors:
+    - {label: stat, symerror: 0.0020499}
+    - {label: syst, symerror: 0.0042798}
+    value: 0.026117
+  - errors:
+    - {label: stat, symerror: 0.0023191}
+    - {label: syst, symerror: 0.0043964}
+    value: 0.02951
+  - errors:
+    - {label: stat, symerror: 0.0026452}
+    - {label: syst, symerror: 0.0043254}
+    value: 0.032459
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.25 - -0.15}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.0011466}
+    - {label: syst, symerror: 0.0018782}
+    value: -0.00060443
+  - errors:
+    - {label: stat, symerror: 0.0010664}
+    - {label: syst, symerror: 0.00191}
+    value: 0.0044883
+  - errors:
+    - {label: stat, symerror: 0.0010519}
+    - {label: syst, symerror: 0.0018151}
+    value: 0.0014031
+  - errors:
+    - {label: stat, symerror: 0.0010709}
+    - {label: syst, symerror: 0.0017045}
+    value: 0.002132
+  - errors:
+    - {label: stat, symerror: 0.0011101}
+    - {label: syst, symerror: 0.0017065}
+    value: 0.0035517
+  - errors:
+    - {label: stat, symerror: 0.0011674}
+    - {label: syst, symerror: 0.001812}
+    value: 0.0025148
+  - errors:
+    - {label: stat, symerror: 0.0012487}
+    - {label: syst, symerror: 0.0020208}
+    value: 0.0037994
+  - errors:
+    - {label: stat, symerror: 0.0013581}
+    - {label: syst, symerror: 0.0020872}
+    value: 0.0045973
+  - errors:
+    - {label: stat, symerror: 0.0014999}
+    - {label: syst, symerror: 0.0022606}
+    value: 0.004624
+  - errors:
+    - {label: stat, symerror: 0.0016798}
+    - {label: syst, symerror: 0.0025166}
+    value: 0.0069366
+  - errors:
+    - {label: stat, symerror: 0.0018993}
+    - {label: syst, symerror: 0.0029185}
+    value: 0.010475
+  - errors:
+    - {label: stat, symerror: 0.0021623}
+    - {label: syst, symerror: 0.0033977}
+    value: 0.0087612
+  - errors:
+    - {label: stat, symerror: 0.0024857}
+    - {label: syst, symerror: 0.0041799}
+    value: 0.0075481
+  - errors:
+    - {label: stat, symerror: 0.002888}
+    - {label: syst, symerror: 0.0050756}
+    value: 0.006402
+  - {value: empty}
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: 0.15 - 0.25}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.0015331}
+    - {label: syst, symerror: 0.0087839}
+    value: -0.0018428
+  - errors:
+    - {label: stat, symerror: 0.0012912}
+    - {label: syst, symerror: 0.008578}
+    value: -0.0027059
+  - errors:
+    - {label: stat, symerror: 0.0013434}
+    - {label: syst, symerror: 0.0091997}
+    value: -0.0024106
+  - errors:
+    - {label: stat, symerror: 0.001464}
+    - {label: syst, symerror: 0.0095591}
+    value: -0.0012723
+  - errors:
+    - {label: stat, symerror: 0.0016309}
+    - {label: syst, symerror: 0.0098332}
+    value: 0.00065169
+  - errors:
+    - {label: stat, symerror: 0.0018358}
+    - {label: syst, symerror: 0.0092414}
+    value: 0.0023319
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.45 - -0.35}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.0011839}
+    - {label: syst, symerror: 0.0021583}
+    value: -0.0008861
+  - errors:
+    - {label: stat, symerror: 0.00099178}
+    - {label: syst, symerror: 0.0018716}
+    value: 0.0013738
+  - errors:
+    - {label: stat, symerror: 0.00093341}
+    - {label: syst, symerror: 0.0015824}
+    value: -0.00097329
+  - errors:
+    - {label: stat, symerror: 0.00090991}
+    - {label: syst, symerror: 0.0015409}
+    value: -0.0072297
+  - errors:
+    - {label: stat, symerror: 0.00090643}
+    - {label: syst, symerror: 0.0014921}
+    value: -0.0061964
+  - errors:
+    - {label: stat, symerror: 0.00092143}
+    - {label: syst, symerror: 0.0015027}
+    value: -0.0089922
+  - errors:
+    - {label: stat, symerror: 0.00096671}
+    - {label: syst, symerror: 0.0016088}
+    value: -0.010878
+  - errors:
+    - {label: stat, symerror: 0.0010454}
+    - {label: syst, symerror: 0.0017253}
+    value: -0.01397
+  - errors:
+    - {label: stat, symerror: 0.0011466}
+    - {label: syst, symerror: 0.0020059}
+    value: -0.01182
+  - errors:
+    - {label: stat, symerror: 0.0012806}
+    - {label: syst, symerror: 0.0020882}
+    value: -0.016597
+  - errors:
+    - {label: stat, symerror: 0.0014368}
+    - {label: syst, symerror: 0.0021994}
+    value: -0.019869
+  - errors:
+    - {label: stat, symerror: 0.0016253}
+    - {label: syst, symerror: 0.0024213}
+    value: -0.019082
+  - errors:
+    - {label: stat, symerror: 0.0018666}
+    - {label: syst, symerror: 0.0029918}
+    value: -0.027381
+  - errors:
+    - {label: stat, symerror: 0.0021689}
+    - {label: syst, symerror: 0.0035622}
+    value: -0.026927
+  - errors:
+    - {label: stat, symerror: 0.0025441}
+    - {label: syst, symerror: 0.0042548}
+    value: -0.030923
+  - errors:
+    - {label: stat, symerror: 0.0030181}
+    - {label: syst, symerror: 0.0050241}
+    value: -0.031084
+  - errors:
+    - {label: stat, symerror: 0.0036388}
+    - {label: syst, symerror: 0.0063289}
+    value: -0.038974
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: 0.35 - 0.45}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: -0.65 - -0.55}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.0010686}
+    - {label: syst, symerror: 0.0017058}
+    value: -0.0066029
+  - errors:
+    - {label: stat, symerror: 0.00092174}
+    - {label: syst, symerror: 0.0016559}
+    value: -0.010027
+  - errors:
+    - {label: stat, symerror: 0.0008698}
+    - {label: syst, symerror: 0.0015309}
+    value: -0.013644
+  - errors:
+    - {label: stat, symerror: 0.00087263}
+    - {label: syst, symerror: 0.0015098}
+    value: -0.01532
+  - errors:
+    - {label: stat, symerror: 0.00091798}
+    - {label: syst, symerror: 0.0014577}
+    value: -0.018982
+  - errors:
+    - {label: stat, symerror: 0.001003}
+    - {label: syst, symerror: 0.0014746}
+    value: -0.02263
+  - errors:
+    - {label: stat, symerror: 0.0011322}
+    - {label: syst, symerror: 0.001713}
+    value: -0.025285
+  - errors:
+    - {label: stat, symerror: 0.0013093}
+    - {label: syst, symerror: 0.0020116}
+    value: -0.028564
+  - errors:
+    - {label: stat, symerror: 0.0015434}
+    - {label: syst, symerror: 0.0021657}
+    value: -0.03382
+  - errors:
+    - {label: stat, symerror: 0.0018453}
+    - {label: syst, symerror: 0.0023763}
+    value: -0.036714
+  - errors:
+    - {label: stat, symerror: 0.0022331}
+    - {label: syst, symerror: 0.0029746}
+    value: -0.045139
+  - errors:
+    - {label: stat, symerror: 0.0027317}
+    - {label: syst, symerror: 0.0040034}
+    value: -0.046723
+  - errors:
+    - {label: stat, symerror: 0.0033676}
+    - {label: syst, symerror: 0.0048385}
+    value: -0.051709
+  - errors:
+    - {label: stat, symerror: 0.0041872}
+    - {label: syst, symerror: 0.0059414}
+    value: -0.062242
+  - errors:
+    - {label: stat, symerror: 0.0052153}
+    - {label: syst, symerror: 0.0070648}
+    value: -0.065619
+- header: {name: $v_4$}
+  qualifiers:
+  - {name: '$y_{cm}$', value: 0.55 - 0.65}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+independent_variables:
+- header: {name: '$p_{cm}$'}
+  values:
+  - {high: 0.4, low: 0.3}
+  - {high: 0.5, low: 0.4}
+  - {high: 0.6, low: 0.5}
+  - {high: 0.7, low: 0.6}
+  - {high: 0.8, low: 0.7}
+  - {high: 0.9, low: 0.8}
+  - {high: 1.0, low: 0.9}
+  - {high: 1.1, low: 1.0}
+  - {high: 1.2, low: 1.1}
+  - {high: 1.3, low: 1.2}
+  - {high: 1.4, low: 1.3}
+  - {high: 1.5, low: 1.4}
+  - {high: 1.6, low: 1.5}
+  - {high: 1.7, low: 1.6}
+  - {high: 1.8, low: 1.7}
+  - {high: 1.9, low: 1.8}
+  - {high: 2.0, low: 1.9}

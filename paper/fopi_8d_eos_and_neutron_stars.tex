@@ -1,0 +1,295 @@
+\documentclass[12pt,twocolumn]{article}
+
+\usepackage[letterpaper,top=0.68in,bottom=0.72in,left=0.62in,right=0.62in,columnsep=0.24in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,bm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[colorlinks=true,linkcolor=blue!65!black,citecolor=blue!65!black,urlcolor=blue!65!black]{hyperref}
+\usepackage{xcolor}
+
+\setlength{\emergencystretch}{2.5em}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\renewcommand{\dblfloatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{3}
+\setcounter{totalnumber}{4}
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{\z@}%
+  {-2.4ex \@plus -0.6ex \@minus -0.2ex}%
+  {1.1ex \@plus 0.2ex}%
+  {\normalfont\normalsize\bfseries\centering\MakeUppercase}}
+\makeatother
+
+\begin{document}
+\footnotesize
+
+\twocolumn[{%
+  \begin{center}
+    {\large\bfseries Dense Nuclear Equation of State, Saturating Momentum-Dependent Mean Field, and Neutron-Star Structure from Heavy-Ion Flow at $0.4\text{--}1.5\;A\,\mathrm{GeV}$\par}
+    \vspace{0.8em}
+    {\normalsize Oleh Savchuk$^{1}$, Pawel Danielewicz$^{2}$, William Lynch$^{2}$, and J\'er\^ome Margueron$^{1}$\par}
+    \vspace{0.35em}
+    {\footnotesize\itshape $^{1}$International Research Laboratory on Nuclear Physics and Astrophysics, Michigan State University and CNRS, East Lansing, MI 48824, USA\par}
+    {\footnotesize\itshape $^{2}$Department of Physics and Astronomy and the Facility for Rare Isotope Beams, Michigan State University, East Lansing, MI 48824, USA\par}
+    \vspace{0.2em}
+    {\footnotesize (\today)\par}
+  \end{center}
+  \vspace{0.3em}
+  \begin{quotation}
+  \noindent
+  \footnotesize
+  We extract the equation of state (EoS) and single-particle momentum-dependent mean field of compressed nuclear matter via an eight-dimensional (8D) Bayesian analysis of proton and light-cluster ($d$, $t$, ${}^3\mathrm{He}$, ${}^4\mathrm{He}$) directed and elliptic flow in semi-central $\mathrm{Au}+\mathrm{Au}$ collisions at $E_{\mathrm{lab}} = 0.4\text{--}1.5\;A\,\mathrm{GeV}$ measured by the FOPI Collaboration. Using GPU-accelerated relativistic quantum molecular dynamics (QMD) with 6D Wigner phase-space coarse-graining, Pratt--Torrieri momentum-anisotropic signed Cooper--Frye freeze-out, and sub-percent surface energy conservation, we simultaneously infer $(K_0, Q_0, m^*_0/m_N, \Lambda_0, \kappa_{\mathrm{md}}, \beta_\Lambda, L, K_{\mathrm{sym}})$ across $28$ design points ($67{,}200$ simulated heavy-ion events). We find strong evidence ($>99\%$ posterior probability) that the repulsive momentum-dependent exchange potential saturates sub-linearly above nuclear saturation density ($\kappa_{\mathrm{md}} = 0.50^{+0.04}_{-0.08}$, stabilizing the Landau effective mass near $m^*/m_N \approx 0.79$ up to $3\,n_0$). The cold symmetric-matter pressure at twice saturation density is constrained to $P_{\mathrm{SNM}}(2\,n_0) = 13.5^{+1.8}_{-1.6}\;\mathrm{MeV\,fm^{-3}}$ ($14.3^{+2.2}_{-1.9}\;\mathrm{MeV\,fm^{-3}}$ when accounting for $13\text{--}16\%$ correlated $v_1$ systematic uncertainties), remaining invariant to within $0.1\;\mathrm{MeV\,fm^{-3}}$ when free protons are excluded from the likelihood. Propagating the inferred EoS to $\beta$-equilibrated neutron-star matter matched to a Baym--Pethick--Sutherland and Douchin--Haensel SLy4 crust yields an adiabatic speed of sound crossing the conformal value $c_s^2/c^2 = 1/3$ at $n_B \approx 2.54\,n_0$, a canonical radius $R_{1.4} = 12.11^{+0.46}_{-0.61}\;\mathrm{km}$, dimensionless tidal deformability $\Lambda_{1.4} = 355^{+92}_{-101}$, and maximum mass $M_{\mathrm{TOV}} = 2.30^{+0.13}_{-0.34}\,M_\odot$ under stiff causal continuation. Enforcing high-density softening back to the conformal limit $c_s^2/c^2 \to 1/3$ above $2.5\,n_0$ leaves $R_{1.4}$ virtually unchanged ($\Delta R_{1.4} \le 0.05\;\mathrm{km}$), rules out direct conformal clamping at $2.5\,n_0$ ($M_{\mathrm{TOV}} = 1.82^{+0.10}_{-0.12}\,M_\odot$), and shows that a smooth supraconformal peak ($c_{s,\max}^2/c^2 \approx 0.53$ near $3.8\,n_0$ softening back to $1/3$ by $6\,n_0$) yields $M_{\mathrm{TOV}} \approx 2.06\,M_\odot$, in quantitative agreement with NICER and LIGO/Virgo GW170817 observations.
+  \end{quotation}
+  \vspace{0.9em}
+}]
+
+\section{Introduction}
+\label{sec:intro}
+
+Relativistic heavy-ion collisions at beam kinetic energies $E_{\mathrm{lab}} = 0.4\text{--}1.5\;A\,\mathrm{GeV}$ compress nuclear matter to transient baryon densities $n_B \approx 1.5\text{--}2.8\,n_0$ ($n_0 = 0.16\;\mathrm{fm^{-3}}$)~\cite{Danielewicz2002,Reisdorf2012}. This regime directly bridges sub- and near-saturation densities constrained by chiral effective field theory ($\chi\mathrm{EFT}$, $n_B \lesssim 1.5\text{--}2.0\,n_0$)~\cite{Drischler2020,Huth2022} and the suprasaturation interiors of canonical $1.4\,M_\odot$ neutron stars ($n_c \approx 2.5\text{--}3.0\,n_0$) probed by gravitational-wave interferometry and X-ray pulse-profile modeling~\cite{Abbott2018,Riley2019,Salmi2024,Choudhury2024}.
+
+Extracting the cold symmetric nuclear matter pressure $P_{\mathrm{SNM}}(n_B)$ and isospin symmetry energy $E_{\mathrm{sym}}(n_B)$ from collective flow observables---specifically the midrapidity directed-flow slope $dv_1/dy_0|_{y_0=0}$ and out-of-plane elliptic squeeze-out $v_2 < 0$---requires resolving two coupled challenges in microscopic transport theory. First, transverse squeeze-out responds jointly to the static density-dependent pressure gradient and to the momentum-dependent single-particle optical potential $U(n_B, p)$~\cite{Hama1990,Oliinychenko2023}. Standard Gale--Bertsch--Das Gupta (GBD) parameterizations assume strictly linear density scaling of the Fock exchange interaction, driving the Landau effective mass $m^*(n_B, p_F)/m_N$ monotonically downward at suprasaturation densities and inflating high-density transverse repulsion. Second, at SIS18 energies a substantial fraction of midrapidity baryons emerge bound in light clusters ($d$, $t$, ${}^3\mathrm{He}$, ${}^4\mathrm{He}$)~\cite{Reisdorf2012}. Proton-only flow observables are consequently distorted by dynamical cluster formation unless light nuclei and mean-field potential energy are conserved self-consistently across hadronization.
+
+In this paper, we perform a joint 8D Bayesian inference over both the dense nuclear EoS and high-density saturation of the Lorentzian momentum-dependent mean field against multi-species FOPI $\mathrm{Au}+\mathrm{Au}$ flow data across $E_{\mathrm{lab}} = 0.4\text{--}1.5\;A\,\mathrm{GeV}$, and propagate the resulting posterior directly to the speed of sound and general-relativistic Tolman--Oppenheimer--Volkoff (TOV) structure of cold neutron stars.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.74\textwidth]{../assets/aps_fig1_fopi_excitation.png}
+  \caption{\footnotesize Excitation functions of (a)~the midrapidity directed-flow slope $dv_1/dy_0|_{y_0=0}$ for $p$, $d$, $A=3$, and ${}^4\mathrm{He}$, and (b)~midrapidity elliptic flow $\langle v_2 \rangle$ ($|y_0| < 0.4$, $0.45 \le u_{t0} \le 0.85$) for $p$, $d$, and $t$ in semi-central ($0.25 < b_0 < 0.45$) $\mathrm{Au}+\mathrm{Au}$ collisions from $0.4$ to $1.5\;A\,\mathrm{GeV}$. Open markers denote FOPI measurements~\cite{Reisdorf2012}; solid curves and shaded bands show the 8D Bayesian posterior median and $68\%$ credible intervals; dashed curves show the clusters-only median.}
+  \label{fig:excitation}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.90\textwidth]{../assets/aps_fig2_fopi_v2_profiles.png}
+  \caption{\footnotesize Differential elliptic flow $v_2(u_{t0})$ ($|y_0| < 0.4$) as a function of scaled transverse four-velocity $u_{t0} = (\gamma_t \beta_t)/(\gamma_p \beta_p)$ for protons ($p$), deuterons ($d$), and tritons ($t$) across all six FOPI $\mathrm{Au}+\mathrm{Au}$ beam energies~\cite{Reisdorf2012}: (a)~$0.4$, (b)~$0.6$, (c)~$0.8$, (d)~$1.0$, (e)~$1.2$, and (f)~$1.5\;A\,\mathrm{GeV}$. Shaded bands and solid curves show the 8D full posterior $68\%$ credible intervals and medians; dashed curves show the clusters-only posterior median inferred after excluding free protons from the likelihood.}
+  \label{fig:v2profiles}
+\end{figure*}
+
+\section{Transport Framework and 8D Mean-Field Parameterization}
+\label{sec:model}
+
+Simulations are carried out with the GPU-accelerated \texttt{cuda-cluster-transport} relativistic QMD framework. Baryons and resonances evolve as Maruyama Lorentz-contracted Gaussian wavepackets ($L = 0.7225\;\mathrm{fm^2}$, $\sigma_r = 0.85\;\mathrm{fm}$)~\cite{Maruyama1996} on a $100^3$ spatial grid ($\Delta x = 0.50\;\mathrm{fm}$, domain length $50\;\mathrm{fm}$) integrated until full spectator exit from the computational volume ($t_{\max} = 61\text{--}91\;\mathrm{fm}/c$). Two-body reactions employ Danielewicz in-medium $NN$ elastic screening ($\sigma_{\mathrm{med}} = \sigma_0 \tanh(\sigma_{\mathrm{free}}/\sigma_0)$)~\cite{Danielewicz2002}, Huber--Aichelin inelastic $N\Delta$ and $\Delta\Delta$ channels with canonical in-medium detailed balance, and deconvolved spin--isospin Wigner Pauli blocking.
+
+Conserved baryon four-currents and the full stress--energy tensor $T^{\mu\nu} = T_{\mathrm{kin}}^{\mu\nu} + T_{\mathrm{int}}^{\mu\nu}$ are coarse-grained via persistent $12$-point 6D Wigner phase-space sampling per nucleon. Particlization into a $58$-species hadron and light-cluster ($A \le 6$) quantum-statistical ensemble takes place across the $4\mathrm{D}$ Cornelius $n_{B,E} = 0.020\;\mathrm{fm^{-3}}$ isodensity hypersurface via deterministic signed Cooper--Frye integration~\cite{Savchuk2026}. Including the full Skyrme and momentum-dependent mean-field potential energy in the rest-frame energy matching yields surface energy conservation to $|\Delta E_{\mathrm{CF}}|/E_{\mathrm{surf}} < 0.05\%$ at $1.0\text{--}1.5\;A\,\mathrm{GeV}$ and $< 0.9\%$ at $0.4\;A\,\mathrm{GeV}$. Non-equilibrium momentum anisotropy is retained cell-by-cell through the volume-preserving $3\times 3$ Pratt--Torrieri deformation matrix $\bm{\Lambda}$ ($\det\bm{\Lambda} = 1$)~\cite{Pratt2010}, capturing local longitudinal-to-transverse effective temperature splitting ($T_\parallel \neq T_\perp$, $T_x \neq T_y$) directly from the coarse-grained pressure tensor.
+
+To disentangle high-density static stiffness from exchange repulsion without disturbing empirical nuclear saturation ($n_0 = 0.16\;\mathrm{fm^{-3}}$, $E_{\mathrm{SNM}}/A(n_0) - m_N = -16.0\;\mathrm{MeV}$, $P_{\mathrm{SNM}}(n_0) = 0$), we parameterize the cold energy per baryon in symmetric nuclear matter ($u \equiv n_B / n_0$) as
+\begin{align}
+  \frac{E_{\mathrm{SNM}}}{A}(u) - m_N &= E_{\mathrm{kin}}(u) + c_1 u + c_2 u^{4/3} + c_3 u^2 + c_4 u^3 \nonumber \\
+  &\quad + \frac{1}{2}\,C_{\mathrm{md}}\,u\,\psi(u)\,F_{\mathrm{md}}\!\bigl(p_F(u); \Lambda(u)\bigr),
+  \label{eq:esnm}
+\end{align}
+where $F_{\mathrm{md}}(p_F; \Lambda)$ is the Fermi-sphere double integral of the Lorentzian exchange kernel $[1 + (\mathbf{p}_1 - \mathbf{p}_2)^2/\Lambda^2]^{-1}$, and high-density Fock-term saturation and range running are governed by
+\begin{equation}
+  \psi(u) = \frac{1 + \kappa_{\mathrm{md}}}{1 + \kappa_{\mathrm{md}}\,u},
+  \qquad
+  \Lambda(u) = \Lambda_0 \left[1 + \beta_\Lambda\bigl(u^{1/3} - 1\bigr)\right].
+  \label{eq:psi_lambda}
+\end{equation}
+Note that $\psi(1) = 1$ and $\Lambda(1) = \Lambda_0$ identically, whereas $\kappa_{\mathrm{md}} = 0$, $\beta_\Lambda = 0$ recovers linear GBD density scaling ($u\,\psi(u) \to u$). For any $\bm{\theta}_{8\mathrm{D}} = (K_0, Q_0, m^*_0/m_N, \Lambda_0, \kappa_{\mathrm{md}}, \beta_\Lambda, L, K_{\mathrm{sym}})$, $C_{\mathrm{md}}$ is fixed by the Landau effective mass $m^*_0/m_N$ at $(n_0, p_{F0})$, the four Skyrme coefficients $(c_1, c_2, c_3, c_4)$ are solved analytically from $(E_0, P_0 = 0, K_0, Q_0)$, and the two-term power-law isovector potential reproduces $E_{\mathrm{sym}}(n_0) = 32.0\;\mathrm{MeV}$ together with $(L, K_{\mathrm{sym}})$, subject to thermodynamic stability $dP_{\mathrm{SNM}}/dn_B > 0$ for $n_B \in [n_0, 3\,n_0]$.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{../assets/aps_fig3_8d_corner.png}
+  \caption{\footnotesize Marginal 1D and joint 2D ($68\%$ and $95\%$) Bayesian posterior distributions over the 8D EoS and saturating momentum-dependent mean-field parameter vector $\bm{\theta}_{8\mathrm{D}} = (K_0, Q_0, m^*_0/m_N, \Lambda_0, \kappa_{\mathrm{md}}, \beta_\Lambda, L, K_{\mathrm{sym}})$ constrained by FOPI $\mathrm{Au}+\mathrm{Au}$ collective flow across $0.4\text{--}1.5\;A\,\mathrm{GeV}$. Red contours denote the full multi-species fit ($p, d, t, A=3, {}^4\mathrm{He}$); blue dashed curves denote the clusters-only posterior omitting free protons.}
+  \label{fig:corner}
+\end{figure*}
+
+\begin{table*}[t]
+  \centering
+  \caption{\footnotesize Posterior medians and $68\%$ credible intervals inferred from FOPI $\mathrm{Au}+\mathrm{Au}$ ($0.4\text{--}1.5\;A\,\mathrm{GeV}$, $0.25 < b_0 < 0.45$) collective flow across $67{,}200$ QMD events, comparing the baseline full multi-species likelihood ($4\%$ $v_1$ systematic floor), the clusters-only likelihood excluding free protons, and the systematic reassessment incorporating $13\text{--}16\%$ correlated reaction-plane $v_1$ uncertainties.}
+  \label{tab:posterior}
+  \vspace{0.4em}
+  \footnotesize
+  \begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}
+    \toprule\toprule
+    Parameter / Derived Quantity & Baseline 8D Full ($4\%$ $v_1$ sys.) & Clusters-Only (No Protons) & Realistic $13\text{--}16\%$ $v_1$ Sys. \\
+    \midrule
+    $K_0\;[\mathrm{MeV}]$ & $228.8^{+18.2}_{-18.5}$ & $232.1^{+17.8}_{-18.1}$ & $219.5^{+16.2}_{-15.7}$ \\[2pt]
+    $Q_0\;[\mathrm{MeV}]$ & $-396^{+106}_{-81}$ & $-391^{+108}_{-84}$ & $-339^{+122}_{-101}$ \\[2pt]
+    $m^*_0 / m_N$ & $0.789^{+0.064}_{-0.038}$ & $0.779^{+0.056}_{-0.036}$ & $0.846^{+0.023}_{-0.057}$ \\[2pt]
+    $\Lambda_0\;[\mathrm{GeV}]$ & $0.578^{+0.193}_{-0.126}$ & $0.585^{+0.181}_{-0.128}$ & $0.745^{+0.059}_{-0.139}$ \\[2pt]
+    $\kappa_{\mathrm{md}}$ & $0.498^{+0.038}_{-0.084}$ & $0.491^{+0.043}_{-0.095}$ & $0.461^{+0.062}_{-0.116}$ \\[2pt]
+    $\beta_\Lambda$ & $+0.057^{+0.096}_{-0.070}$ & $+0.089^{+0.104}_{-0.082}$ & $+0.039^{+0.110}_{-0.063}$ \\[2pt]
+    $L\;[\mathrm{MeV}]$ & $53.8^{+9.2}_{-7.7}$ & $53.1^{+9.4}_{-7.6}$ & $54.0^{+7.9}_{-7.2}$ \\[2pt]
+    $K_{\mathrm{sym}}\;[\mathrm{MeV}]$ & $-131^{+61}_{-55}$ & $-116^{+64}_{-56}$ & $-128^{+61}_{-55}$ \\[2pt]
+    \midrule
+    $\mathbf{P_{\mathrm{SNM}}(2\,n_0)\;[\mathrm{MeV\,fm^{-3}}]}$ & $\mathbf{13.5^{+1.8}_{-1.6}}$ & $\mathbf{13.6^{+1.8}_{-1.6}}$ & $\mathbf{14.3^{+2.2}_{-1.9}}$ \\
+    \bottomrule\bottomrule
+  \end{tabular*}
+\end{table*}
+
+\section{8D Bayesian Inference from FOPI Flow ($0.4\text{--}1.5\;A\,\mathrm{GeV}$)}
+\label{sec:bayesian}
+
+We generate a $28$-point space-filling Latin-hypercube design across $\bm{\theta}_{8\mathrm{D}}$ and simulate $400$ semi-central ($0.25 < b_0 < 0.45$) $\mathrm{Au}+\mathrm{Au}$ events at each of the six FOPI beam energies $E_{\mathrm{lab}} \in \{0.4, 0.6, 0.8, 1.0, 1.2, 1.5\}\;A\,\mathrm{GeV}$ ($168$ runs, $67{,}200$ full 3D QMD + signed Cooper--Frye events). Heteroscedastic universal-kriging Gaussian Process (GP) emulators with anisotropic Mat\'ern-$5/2$ kernels are trained over $187$ midrapidity thermal flow observables: $dv_1/dy_0|_{y_0=0}$ for $p, d, A=3, {}^4\mathrm{He}$ ($24$ targets) and differential $v_2(u_{t0})$ ($|y_0| < 0.4$, $0.24 \le u_{t0} < 1.0$, suppressing spectator feed-down) for $p, d, t$ ($163$ targets)~\cite{Reisdorf2012}. Posterior sampling uses affine-invariant ensemble Markov chain Monte Carlo combined with $\mathrm{N^3LO}$ $\chi\mathrm{EFT}$ priors on near-saturation symmetry parameters ($L = 59.8 \pm 12.0\;\mathrm{MeV}$, $K_{\mathrm{sym}} = -110 \pm 70\;\mathrm{MeV}$)~\cite{Drischler2020} and proton--nucleus optical-model priors at $n_0$~\cite{Hama1990}.
+
+Figures~\ref{fig:excitation} and~\ref{fig:v2profiles} demonstrate that the inferred 8D model reproduces both the mass-hierarchy scaling of $dv_1/dy_0$ across $A = 1\text{--}4$ and the beam-energy and $u_{t0}$ dependence of out-of-plane squeeze-out $v_2(u_{t0})$ over the entire $0.4\text{--}1.5\;A\,\mathrm{GeV}$ excitation function. Crucially, as shown in the 8D corner plot (Fig.~\ref{fig:corner}) and summarized in Table~\ref{tab:posterior}, omitting free protons entirely from the likelihood (``Clusters only,'' blue dashed curves) shifts $K_0$ by only $+3.3\;\mathrm{MeV}$ and leaves the extracted suprasaturation pressure $P_{\mathrm{SNM}}(2\,n_0) = 13.6^{+1.8}_{-1.6}\;\mathrm{MeV\,fm^{-3}}$ indistinguishable from the full multi-species result ($13.5^{+1.8}_{-1.6}\;\mathrm{MeV\,fm^{-3}}$). This invariance confirms that our signed Cooper--Frye quantum-statistical particlization resolves the historical proton--cluster EoS discrepancy without empirical coalescence tuning.
+
+Allowing for realistic $13\text{--}16\%$ correlated reaction-plane resolution and centrality systematic uncertainties on $dv_1/dy_0$ reduces the global Birge scale factor from $s^2 = 4.35$ to $3.05$, sharpens the Lorentzian momentum scale into a unimodal peak at $\Lambda_0 = 0.745^{+0.059}_{-0.139}\;\mathrm{GeV}$ with $K_0 = 219.5^{+16.2}_{-15.7}\;\mathrm{MeV}$, and yields $P_{\mathrm{SNM}}(2\,n_0) = 14.3^{+2.2}_{-1.9}\;\mathrm{MeV\,fm^{-3}}$, fully consistent within $0.4\sigma$.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.74\textwidth]{../assets/aps_fig4_eos_and_mdi.png}
+  \caption{\footnotesize Extracted nuclear EoS and single-particle momentum-dependent potential from the 8D FOPI Bayesian posterior: (a)~symmetric nuclear matter pressure $P_{\mathrm{SNM}}(n_B)$ compared to Danielewicz \textit{et al.}~\cite{Danielewicz2002} and $\mathrm{N^3LO}$ $\chi\mathrm{EFT}$~\cite{Drischler2020}; (b)~symmetry energy $E_{\mathrm{sym}}(n_B)$ compared to $\chi\mathrm{EFT}$, isobaric analog state (IAS), and ASY-EOS constraints~\cite{Russotto2016}; (c)~single-particle optical potential $U(n_B, p)$ at $n_0$ and $2.5\,n_0$ compared to Hama Dirac phenomenology at $n_0$~\cite{Hama1990} and linear GBD scaling ($\kappa_{\mathrm{md}}=0$); and (d)~Landau effective mass $m^*(n_B, p_F)/m_N$ versus baryon density.}
+  \label{fig:eos_mdi}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.74\textwidth]{../assets/aps_fig5_speed_of_sound.png}
+  \caption{\footnotesize (a)~Squared adiabatic speed of sound $c_s^2/c^2 = dP/d\varepsilon$ and (b)~cold pressure $P(n_B)$ in symmetric nuclear matter (SNM, $\delta = 0$, solid red) and pure neutron matter (PNM, $\delta = 1$, dashed blue) up to $3\,n_0$, compared with $\mathrm{N^3LO}$ $\chi\mathrm{EFT}$ PNM bands~\cite{Drischler2020}, the conformal benchmark $c_s^2/c^2 = 1/3$, and the LIGO/Virgo GW170817 pressure constraint at $2\,n_0$~\cite{Abbott2018}.}
+  \label{fig:cs2}
+\end{figure*}
+
+Figure~\ref{fig:eos_mdi} reveals the central microscopic finding of the 8D inference: FOPI flow data strongly exclude linear GBD density scaling ($\kappa_{\mathrm{md}} = 0$) in favor of sub-linear high-density exchange saturation, $\kappa_{\mathrm{md}} = 0.498^{+0.038}_{-0.084}$, with posterior probability $P(\kappa_{\mathrm{md}} > 0.15) = 99.5\%$. At $n_B = n_0$, $U(n_0, p)$ matches Hama proton--nucleus Dirac phenomenology~\cite{Hama1990} up to $p \approx 1.3\;\mathrm{GeV}/c$ [Fig.~\ref{fig:eos_mdi}(c)]. At $n_B = 2.5\,n_0$, however, linear GBD scaling would drive $U(2.5\,n_0, 1\;\mathrm{GeV}/c)$ above $+160\;\mathrm{MeV}$ and depress $m^*/m_N$ below $0.60$, over-predicting high-energy transverse squeeze-out. With $\kappa_{\mathrm{md}} \approx 0.50$, $u\,\psi(u)$ saturates smoothly toward $1.67$ at $2.5\,n_0$, moderating $U(2.5\,n_0, 1\;\mathrm{GeV}/c)$ to $+68\;\mathrm{MeV}$ and stabilizing the Fermi-surface effective mass at $m^*(n_B, p_F)/m_N \approx 0.78\text{--}0.80$ across $1\text{--}3\,n_0$ [Fig.~\ref{fig:eos_mdi}(d)].
+
+\section{Speed of Sound and Neutron-Star Structure}
+\label{sec:ns}
+
+From the $C^3$-continuous energy density $\varepsilon(n_B, \delta) = n_B [m_N + E/A(n_B, \delta)]$, we evaluate the cold pressure $P = n_B^2\,\partial(E/A)/\partial n_B$ and adiabatic speed of sound $c_s^2 / c^2 = (\partial P/\partial n_B)/(\partial \varepsilon/\partial n_B)$ in both symmetric nuclear matter ($\delta = 0$) and exact pure neutron matter ($\delta = 1$, retaining the exact quartic kinetic and Lorentzian exchange contributions beyond the parabolic approximation). As shown in Fig.~\ref{fig:cs2}, at nuclear saturation density we obtain $c_{s,\mathrm{SNM}}^2/c^2(n_0) = 0.0276^{+0.0021}_{-0.0022}$ and $c_{s,\mathrm{PNM}}^2/c^2(n_0) = 0.0499^{+0.0088}_{-0.0082}$. At $2\,n_0$, the speeds of sound rise to $c_{s,\mathrm{SNM}}^2/c^2 = 0.185^{+0.027}_{-0.021}$ and $c_{s,\mathrm{PNM}}^2/c^2 = 0.188^{+0.083}_{-0.073}$, with pure-neutron-matter pressure $P_{\mathrm{PNM}}(2\,n_0) = 20.7^{+6.3}_{-5.9}\;\mathrm{MeV\,fm^{-3}}$, in remarkable agreement with the gravitational-wave inference $P(2\,n_0) = 21.8^{+16.9}_{-10.6}\;\mathrm{MeV\,fm^{-3}}$ from GW170817~\cite{Abbott2018}. Both SNM and PNM cross the conformal value $c_s^2/c^2 = 1/3$ at $n_B \approx 2.54\,n_0$, reaching $c_{s,\mathrm{SNM}}^2/c^2(3\,n_0) = 0.504^{+0.116}_{-0.103}$ and $c_{s,\mathrm{PNM}}^2/c^2(3\,n_0) = 0.494^{+0.200}_{-0.200}$ while remaining strictly causal ($c_s^2 < c^2$) across the entire posterior.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.98\columnwidth]{../assets/aps_fig6_neutron_star_mr.png}
+  \caption{\footnotesize Canonical neutron-star mass--radius ($M\text{--}R$) relation predicted out-of-sample by the FOPI $0.4\text{--}1.5\;A\,\mathrm{GeV}$ 8D heavy-ion Bayesian EoS posterior (dark-red solid curve: posterior median EoS terminating at $M_{\mathrm{TOV}}$; shaded regions: $68\%$ and $95\%$ credible bands; blue dashed curve: clusters-only median EoS), compared with $68\%$ credible contours from LIGO/Virgo GW170817~\cite{Abbott2018} and NICER observations of PSR~J0030+0451~\cite{Riley2019}, PSR~J0437$-$4715~\cite{Choudhury2024}, and PSR~J0740+6620~\cite{Salmi2024}, together with the PSR~J0740+6620 radio-timing mass band ($2.08 \pm 0.07\,M_\odot$, horizontal shaded band)~\cite{Fonseca2021}.}
+  \label{fig:mr}
+\end{figure}
+
+To confront multi-messenger neutron-star observations without introducing any astrophysical prior into the fit, we solve charge-neutral $\beta$-equilibrium ($\mu_n - \mu_p = \mu_e = \mu_\mu$) for $(n, p, e, \mu)$ matter across the 8D heavy-ion posterior, match thermodynamically at the inner-crust boundary to the Baym--Pethick--Sutherland (BPS) outer crust~\cite{BPS1971} and Douchin--Haensel SLy4 inner crust~\cite{Douchin2001}, and integrate the general-relativistic TOV and Hinderer quadrupole tidal perturbation equations~\cite{Hinderer2008} with causal high-density continuation ($c_s^2 \le c^2$) above $3\,n_0$.
+
+Figure~\ref{fig:mr} displays the resulting canonical $M\text{--}R$ diagram. Despite using heavy-ion collision data alone, $84.0\%$ of posterior draws naturally sustain massive pulsars above $1.95\,M_\odot$, yielding a maximum mass $M_{\mathrm{TOV}} = 2.30^{+0.13}_{-0.34}\,M_\odot$. For a canonical $1.4\,M_\odot$ neutron star (central baryon density $n_c = 2.95\,n_0$, core proton fraction $Y_p \approx 0.09$ below the Direct Urca cooling threshold $Y_p^{\mathrm{DU}} \approx 0.135$), we predict a radius
+\begin{equation}
+  R_{1.4} = 12.11^{+0.46}_{-0.61}\;\mathrm{km},
+  \qquad
+  \Lambda_{1.4} = 355^{+92}_{-101},
+\end{equation}
+and for a $2.0\,M_\odot$ star we obtain $R_{2.0} = 11.85^{+0.42}_{-0.63}\;\mathrm{km}$. Both the full multi-species and clusters-only $M(R)$ trajectories pass directly through the overlapping $68\%$ credible regions of LIGO/Virgo GW170817 ($\Lambda_{1.4} = 190^{+390}_{-120}$, $R_{1.4} = 11.9 \pm 0.85\;\mathrm{km}$)~\cite{Abbott2018} and NICER X-ray pulse-profile inferences for PSR~J0030+0451~\cite{Riley2019}, PSR~J0437$-$4715~\cite{Choudhury2024}, and PSR~J0740+6620~\cite{Salmi2024}.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.80\textwidth]{../assets/aps_conformal_softening_cs2_and_mr.png}
+  \caption{\footnotesize Effect of high-density conformal softening above the FOPI heavy-ion reach ($n_B > 2.5\,n_0$): (a)~$\beta$-equilibrium speed of sound squared $c_s^2/c^2$ and (b)~resulting neutron-star $M\text{--}R$ diagrams comparing stiff causal continuation ($c_s^2 \le c^2$, gray dotted), a $C^1$-matched supraconformal peak returning asymptotically to $c_s^2/c^2 \to 1/3$ [Eq.~\eqref{eq:conformal_return} with $\Delta u = 1.8$, dark-red solid + $68\%$ band], and direct relaxation to $c_s^2/c^2 \to 1/3$ at $2.5\,n_0$ ($\Delta u = 0.3$, blue dashed + $68\%$ band).}
+  \label{fig:conformal_mr}
+\end{figure*}
+
+Finally, because SIS18 $\mathrm{Au}+\mathrm{Au}$ collisions directly compress matter up to $n_B \approx 2.5\,n_0$, we test the sensitivity of neutron-star structure to high-density softening toward the asymptotic perturbative-QCD conformal limit $c_s^2/c^2 \to 1/3$~\cite{Bedaque2015,Annala2020,Fujimoto2022} at $u \equiv n_B/n_0 > 2.5$. Keeping the exact FOPI 8D $\beta$-equilibrated EoS for $u \le 2.5$, we match at $u_m = 2.5$ to the Gaussian-damped conformal return
+\begin{align}
+  \frac{c_s^2}{c^2}(u > 2.5) &= \frac{1}{3} + \Bigl[\bigl(c_{s,2.5}^2 - \tfrac{1}{3}\bigr) + s_{2.5}(u - 2.5)\Bigr] \nonumber \\
+  &\quad \times \exp\!\left[-\left(\frac{u - 2.5}{\Delta u}\right)^2\right].
+  \label{eq:conformal_return}
+\end{align}
+Comparing $s_{2.5} = 0$, $\Delta u = 0.3$ (direct return to $c_s^2/c^2 \to 1/3$ right above $2.5\,n_0$) against the $C^1$-smooth continuation $s_{2.5} = \left.d(c_s^2/c^2)/du\right|_{2.5}$, $\Delta u = 1.8$ (Fig.~\ref{fig:conformal_mr}) yields three robust conclusions:
+(i)~Canonical $1.4\,M_\odot$ stars are governed by outer-core pressures at $1.5\text{--}2.5\,n_0$ and remain invariant to within $\Delta R_{1.4} \le 0.05\;\mathrm{km}$ across all three continuations ($R_{1.4} = 12.16 \to 12.11\;\mathrm{km}$, $\Lambda_{1.4} = 357 \to 344$).
+(ii)~Relaxing directly to $c_s^2/c^2 \to 1/3$ at $2.5\,n_0$ without exceeding $1/3$ caps the maximum mass at $M_{\mathrm{TOV}} = 1.82^{+0.10}_{-0.12}\,M_\odot$ (only $3.3\%$ of draws reach $2.01\,M_\odot$), violating the PSR~J0740+6620 mass bound ($2.08 \pm 0.07\,M_\odot$)~\cite{Fonseca2021} and directly confirming the Bedaque--Steiner conformal bound~\cite{Bedaque2015} for heavy-ion-constrained pressures.
+(iii)~The $C^1$-matched continuation ($\Delta u = 1.8$) naturally generates a quarkyonic/crossover-like sound-speed peak $c_{s,\max}^2/c^2 \approx 0.53$ near $3.8\,n_0$ before softening back to $c_s^2/c^2 \approx 1/3$ by $n_B \approx 6.0\text{--}6.5\,n_0$, yielding a median-EoS maximum mass $M_{\mathrm{TOV}} = 2.06\,M_\odot$ (posterior draw median $2.03^{+0.18}_{-0.31}\,M_\odot$, $R_{2.0} = 11.91^{+0.36}_{-0.43}\;\mathrm{km}$) that satisfies PSR~J0740+6620 while removing the ultra-stiff $>2.25\,M_\odot$ tail.
+
+\section{Summary}
+\label{sec:summary}
+
+We have performed an 8D Bayesian extraction of the dense nuclear EoS and momentum-dependent mean field from FOPI $\mathrm{Au}+\mathrm{Au}$ ($0.4\text{--}1.5\;A\,\mathrm{GeV}$) proton and light-cluster flow using $67{,}200$ GPU-accelerated relativistic QMD + momentum-anisotropic signed Cooper--Frye events. Our main conclusions are:
+\begin{enumerate}
+  \item Collective flow across $0.4\text{--}1.5\;A\,\mathrm{GeV}$ requires sub-linear high-density saturation of the repulsive momentum-dependent exchange potential ($\kappa_{\mathrm{md}} = 0.50^{+0.04}_{-0.08}$, $P(\kappa_{\mathrm{md}} > 0.15) = 99.5\%$), stabilizing $m^*(n_B, p_F)/m_N \approx 0.79$ up to $3\,n_0$.
+  \item Symmetric nuclear matter pressure at $2\,n_0$ is constrained to $P_{\mathrm{SNM}}(2\,n_0) = 13.5^{+1.8}_{-1.6}\;\mathrm{MeV\,fm^{-3}}$ ($14.3^{+2.2}_{-1.9}\;\mathrm{MeV\,fm^{-3}}$ with $13\text{--}16\%$ correlated $v_1$ systematics) and is invariant to within $0.1\;\mathrm{MeV\,fm^{-3}}$ when free protons are omitted from the fit.
+  \item Out-of-sample propagation to $\beta$-equilibrated neutron stars predicts $c_s^2/c^2 = 1/3$ crossing near $2.54\,n_0$, $R_{1.4} = 12.11^{+0.46}_{-0.61}\;\mathrm{km}$, and $\Lambda_{1.4} = 355^{+92}_{-101}$ independently of high-density softening above $2.5\,n_0$. Enforcing an asymptotic return $c_s^2/c^2 \to 1/3$ rules out direct conformal clamping at $2.5\,n_0$ ($M_{\mathrm{TOV}} = 1.82\,M_\odot$) while favoring a smooth supraconformal peak ($c_{s,\max}^2/c^2 \approx 0.53$ at $3.8\,n_0 \to 1/3$ by $6\,n_0$) that yields $M_{\mathrm{TOV}} \approx 2.06\,M_\odot$ in agreement with PSR~J0740+6620.
+\end{enumerate}
+
+\begin{thebibliography}{99}\footnotesize
+\setlength{\itemsep}{1.5pt}
+
+\bibitem{Danielewicz2002}
+P.~Danielewicz, R.~Lacey, and W.~G.~Lynch,
+Science \textbf{298}, 1592 (2002).
+
+\bibitem{Reisdorf2012}
+W.~Reisdorf \textit{et al.} (FOPI Collaboration),
+Nucl.\ Phys.\ A \textbf{876}, 1 (2012).
+
+\bibitem{Drischler2020}
+C.~Drischler, R.~J.~Furnstahl, J.~A.~Melendez, and D.~R.~Phillips,
+Phys.\ Rev.\ Lett.\ \textbf{125}, 202702 (2020).
+
+\bibitem{Huth2022}
+S.~Huth \textit{et al.},
+Nature \textbf{606}, 276 (2022).
+
+\bibitem{Abbott2018}
+B.~P.~Abbott \textit{et al.} (LIGO Scientific and Virgo Collaborations),
+Phys.\ Rev.\ Lett.\ \textbf{121}, 161101 (2018).
+
+\bibitem{Riley2019}
+T.~E.~Riley \textit{et al.},
+Astrophys.\ J.\ Lett.\ \textbf{887}, L21 (2019);
+M.~C.~Miller \textit{et al.},
+Astrophys.\ J.\ Lett.\ \textbf{887}, L24 (2019).
+
+\bibitem{Salmi2024}
+T.~Salmi \textit{et al.},
+Astrophys.\ J.\ \textbf{974}, 294 (2024).
+
+\bibitem{Choudhury2024}
+D.~Choudhury \textit{et al.},
+Astrophys.\ J.\ Lett.\ \textbf{971}, L20 (2024).
+
+\bibitem{Hama1990}
+S.~Hama, B.~C.~Clark, E.~D.~Cooper, H.~S.~Sherif, and R.~L.~Mercer,
+Phys.\ Rev.\ C \textbf{41}, 2737 (1990).
+
+\bibitem{Oliinychenko2023}
+D.~Oliinychenko, A.~Sorensen, V.~Koch, and L.~McLerran,
+Phys.\ Rev.\ C \textbf{108}, 034908 (2023).
+
+\bibitem{Maruyama1996}
+T.~Maruyama, K.~Niita, and A.~Iwamoto,
+Phys.\ Rev.\ C \textbf{53}, 297 (1996).
+
+\bibitem{Savchuk2026}
+O.~Savchuk, P.~Danielewicz, W.~Lynch, and J.~Margueron,
+arXiv:2605.11275 (2026).
+
+\bibitem{Pratt2010}
+S.~Pratt and G.~Torrieri,
+Phys.\ Rev.\ C \textbf{82}, 044901 (2010).
+
+\bibitem{Russotto2016}
+P.~Russotto \textit{et al.} (ASY-EOS Collaboration),
+Phys.\ Rev.\ C \textbf{94}, 034608 (2016).
+
+\bibitem{Fonseca2021}
+E.~Fonseca \textit{et al.},
+Astrophys.\ J.\ Lett.\ \textbf{915}, L12 (2021).
+
+\bibitem{BPS1971}
+G.~Baym, C.~Pethick, and P.~Sutherland,
+Astrophys.\ J.\ \textbf{170}, 299 (1971).
+
+\bibitem{Douchin2001}
+F.~Douchin and P.~Haensel,
+Astron.\ Astrophys.\ \textbf{380}, 151 (2001).
+
+\bibitem{Hinderer2008}
+T.~Hinderer,
+Astrophys.\ J.\ \textbf{677}, 1216 (2008).
+
+\bibitem{Bedaque2015}
+P.~Bedaque and A.~W.~Steiner,
+Phys.\ Rev.\ Lett.\ \textbf{114}, 031103 (2015).
+
+\bibitem{Annala2020}
+E.~Annala, T.~Gorda, A.~Kurkela, J.~N\"attil\"a, and A.~Vuorinen,
+Nat.\ Phys.\ \textbf{16}, 907 (2020).
+
+\bibitem{Fujimoto2022}
+Y.~Fujimoto, K.~Fukushima, L.~D.~McLerran, and M.~Praszalowicz,
+Phys.\ Rev.\ Lett.\ \textbf{129}, 252702 (2022).
+
+\end{thebibliography}
+
+\end{document}

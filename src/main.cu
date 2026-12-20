@@ -20,6 +20,7 @@
 #include "physics/mean_field.cuh"
 #include "physics/resonances.cuh"
 #include "physics/species.cuh"
+#include "sim/cooper_frye_gpu.cuh"
 #include "sim/cooper_frye_hypersurface.cuh"
 #include "sim/flow_observables.cuh"
 #include "sim/freezeout_clusters.cuh"
@@ -140,15 +141,16 @@ void dump_breit_wigner_curves(const std::string& path) {
 void dump_eos_curves(const std::string& path) {
     const MeanFieldConfig sk_soft = make_mean_field_config(EOSPreset::SkyrmeSoft);
     const MeanFieldConfig md_soft = make_mean_field_config(EOSPreset::MDSoft);
+    const MeanFieldConfig chieft  = make_mean_field_config(EOSPreset::ChiEFT);
     const MeanFieldConfig md_stiff = make_mean_field_config(EOSPreset::MDStiff);
     std::ofstream f(path);
-    f << "u_rho_over_rho0,ea_skyrme_soft_mev,ea_md_soft_mev,ea_md_stiff_mev,"
-         "p_gev,uopt_skyrme_soft_mev,uopt_md_soft_mev,uopt_md_stiff_mev\n";
+    f << "u_rho_over_rho0,ea_skyrme_soft_mev,ea_md_soft_mev,ea_chieft_mev,ea_md_stiff_mev,"
+         "p_gev,uopt_skyrme_soft_mev,uopt_md_soft_mev,uopt_chieft_mev,uopt_md_stiff_mev\n";
     double alpha1 = 1.0, da = 0.0, d2a = 0.0;
     cold_fermi_md_factors(1.0, md_soft.rho0_fm3, md_soft.Lambda_md_gev, alpha1, da, d2a);
     auto u_opt_rho0 = [&](const MeanFieldConfig& c, double p_gev) {
         const double u_md = 0.5 * c.C_md_gev * (alpha1 + 1.0 / (1.0 + (p_gev * p_gev) / (c.Lambda_md_gev * c.Lambda_md_gev)));
-        return (c.A_sk_gev + c.B_sk_gev + u_md) * 1.0e3;
+        return (c.A_sk_gev + c.B_sk_gev + c.C_sk_gev + c.D_sk_gev + u_md) * 1.0e3;
     };
     constexpr int N_PTS = 200;
     for (int i = 0; i < N_PTS; ++i) {
@@ -156,9 +158,11 @@ void dump_eos_curves(const std::string& path) {
         const double p_gev = 1.20 * static_cast<double>(i) / (N_PTS - 1);
         f << u << "," << cold_eos_energy_per_nucleon_gev(u, sk_soft) * 1.0e3 << ","
           << cold_eos_energy_per_nucleon_gev(u, md_soft) * 1.0e3 << ","
+          << cold_eos_energy_per_nucleon_gev(u, chieft) * 1.0e3 << ","
           << cold_eos_energy_per_nucleon_gev(u, md_stiff) * 1.0e3 << ","
           << p_gev << "," << u_opt_rho0(sk_soft, p_gev) << ","
-          << u_opt_rho0(md_soft, p_gev) << "," << u_opt_rho0(md_stiff, p_gev) << "\n";
+          << u_opt_rho0(md_soft, p_gev) << "," << u_opt_rho0(chieft, p_gev) << ","
+          << u_opt_rho0(md_stiff, p_gev) << "\n";
     }
 }
 
@@ -193,7 +197,9 @@ void print_usage(const char* prog) {
         "  --init-particles <path.ctrp|.csv>  Start from external initial particle file (binary CTRP or CSV)\n"
         "  --out <dir>                        Write unified run output dir (particles_final.ctrp, timeseries.csv, manifest)\n"
         "  --out-particles <path.ctrp>        Write 64B-aligned columnar binary particle table (Polars/Pandas zero-copy)\n"
+        "  --out-particles-iso <path.ctrp>    Write paired Anisotropy=OFF Cooper-Frye CTRP table from identical surface\n"
         "  --frames-every <int>               Save columnar CTRP trajectory frames every N steps in <out>/frames/ (0=off)\n"
+        "  --tmunu-every <int>                Save binary 24-field HCGF T^munu grids every N steps in <out>/tmunu/ (0=off)\n"
         "  --decay-final <auto|on|off>        Decay unstable resonances before saving final CTRP table (default: auto)\n"
         "  --mode <qmd|hic|aniso|box|fireball|slabs|nucleosynthesis>\n"
         "  --transport <buu|qmd>              Transport engine (default: qmd for --mode qmd, else buu)\n"
@@ -201,6 +207,7 @@ void print_usage(const char* prog) {
         "  --qmd-sigma <float>                QMD Gaussian spatial RMS width sigma_r [fm] (default: 0.85 -> L=0.7225 fm^2)\n"
         "  --qmd-L <float>                    QMD Gaussian wavepacket variance L = sigma_r^2 [fm^2] (default: 0.7225)\n"
         "  --fo-surface <cooper-frye|cell>    Freeze-out surface (default: cooper-frye in qmd, cell in buu)\n"
+        "  --cf-mode <signed|positive|integrate|integrate-outward>  Cooper-Frye particlization mode (default: signed)\n"
         "  --A-nuc <int>                      HIC mass number A (default: 197)\n"
         "  --Z-nuc <int>                      HIC proton number Z (default: 79)\n"
         "  --elab-amev <float>                HIC lab kinetic energy [A MeV] (default: 250.0)\n"
@@ -214,13 +221,20 @@ void print_usage(const char* prog) {
         "  --backflow <remelt|outward|ghost>  Back-emitted freeze-out handling (default: remelt)\n"
         "  --sampling <parcel|gc>             Freeze-out sampler (default: parcel)\n"
         "  --fo-oversample <int>              Grand-canonical oversample factor M>=1 (default: 1)\n"
-        "  --max-cluster-A <int>              Max nuclear mass A <= 6 (default: 6)\n"
+        "  --max-cluster-A <int>              Max nuclear mass A <= 9 (default: 6)\n"
         "  --nfr <float>                      Freeze-out baryon density n_fr [fm^-3] (default: 0.04)\n"
+        "  --min-T-fr <float>                 Floor freeze-out temperature T_min [MeV] (default: 3.0)\n"
+        "  --forbid-alpha-cond <on|off>       Forbid Bose-Einstein 4He condensation on freeze-out surface (default: on)\n"
         "  --freezeout-every <int>            Steps between freeze-out checks (default: 2)\n"
         "  --freezeout-tmin <float>           Min time before freeze-out check [fm/c] (<0: auto)\n"
         "  --freezeout-cells-csv <path>       Write freeze-out hypersurface cells/elements to CSV\n"
         "  --reactions <all|elastic>          Enable full inelastic+BW network or elastic only\n"
-        "  --eos <none|sm|hm|sm-nomd|hm-nomd|skyrme-soft|skyrme-stiff|md-soft|md-stiff>\n"
+        "  --eos <none|sm|chieft|hm|sm-nomd|hm-nomd|skyrme-soft|skyrme-stiff|md-soft|md-stiff>\n"
+        "  --k0-mev <float>                   Override nuclear incompressibility K_0 [MeV] at rho_0\n"
+        "  --q0-mev <float>                   Enable 4-term Extended Skyrme calibrated to skewness Q_0 [MeV] at rho_0\n"
+        "  --cmd-mev <float>                  Override isoscalar MDI coupling C_md [MeV] (controls m_0^*/m_N)\n"
+        "  --lam-md-gev <float>               Override MDI Lorentzian momentum scale Lambda_md [GeV/c]\n"
+        "  --g-sur-mev <float>                QMD surface-gradient coupling g_sur [MeV fm^2]\n"
         "  --pauli <on|off>                   6D Pauli blocking (default: auto ON in hic/qmd)\n"
         "  --antisym <on|off>                 Antisymmetrized spin-resolved Slater-Gram + CoMD QMD state\n"
         "  --lorentz-qmd <on|off>             Lorentz-contracted covariant QMD wavepackets + canonical dp velocity\n"
@@ -230,10 +244,14 @@ void print_usage(const char* prog) {
         "  --sym-gamma <float>                Symmetry-energy density power gamma_sym in S_pot*(rho/rho0)^gamma_sym (default: 1.0)\n"
         "  --md-iso-mev <float>               Isovector Lane MDI strength C_md,iso [MeV] (<0: m_n*<m_p*, >0: m_n*>m_p*, default: 0)\n"
         "  --esym-mev <float>                 Target symmetry energy E_sym(rho0) [MeV] when recalibrating S_pot (<0: preset default)\n"
+        "  --lsym-mev <float>                 Target symmetry-energy slope L [MeV] at rho_0\n"
+        "  --ksym-mev <float>                 Enable 3-term extended symmetry potential matching curvature K_sym [MeV] at rho_0\n"
         "  --coulomb <on|off>                 Coulomb interaction (default: auto ON in hic/qmd)\n"
         "  --anisotropy <on|off>              Pratt-Torrieri momentum anisotropy (default: on)\n"
         "  --in-medium-ec <off|on|exact>      In-medium energy conservation\n"
         "  --in-medium-xs <on|off>            In-medium m* cross-section & angular Jacobian scaling (default: auto)\n"
+        "  --gmat-p0-gev <float>              Brueckner G-matrix medium-screening momentum scale p_0 [GeV/c]\n"
+        "  --xs-screen-nu <float>             In-medium geometric density screening exponent nu (default: 0.0)\n"
         "  --inel-model <huber-aichelin|tmep-ono|parametric>  NN<->NDelta cross-section model (default: huber-aichelin)\n"
         "  --inelastic-scale <float>          Scale factor on 2<->2 couplings (default: 1.0)\n"
         "  --npart <int>                      Initial test particles (default: 32000)\n"
@@ -247,6 +265,7 @@ void print_usage(const char* prog) {
         "  --muB-mev <float>                  Effective baryon chemical potential [MeV] (default: 780.0)\n"
         "  --proton-frac <float>              Fixed box proton fraction Y_p in [0,1] (TMEP nucleon box)\n"
         "  --fermi-box                        Initialize TMEP Fermi-Dirac nucleon box (Zhang et al. 2018)\n"
+        "  --amd-box                          Initialize antisymmetrized Slater-determinant nucleon box\n"
         "  --standing-wave <float>            Sinusoidal Vlasov wave amplitude A in rho0*(1+A*sin(kz)) (Colonna et al. 2021)\n"
         "  --gc-box                           Initialize exact grand-canonical / MD-canonical box counts\n"
         "  --include-pions                    Include thermal pi & Delta in initial box/fireball\n"
@@ -276,23 +295,28 @@ int main(int argc, char** argv) {
 
     std::string mode = "nucleosynthesis", transport_str = "auto", fo_surface_str = "auto", cf_mode_str = "signed";
     std::string rxn_mode = "all", eos_name = "none", inel_model_str = "huber-aichelin";
-    std::string cluster_mode_str = "freezeout", backflow_str = "ghost", sampling_str = "parcel";
-    std::string flow_csv_path, dump_hydro_dir, dump_tmunu_dir, freezeout_cells_csv, csv_path, dump_dir;
+    std::string cluster_mode_str = "freezeout", backflow_str = "ghost", sampling_str = "parcel", hcgf_split_str = "off";
+    std::string flow_csv_path, dump_hydro_dir, dump_tmunu_dir, freezeout_cells_csv, out_surface_path, in_surface_path, out_cf_grid_path, csv_path, dump_dir;
+    std::string out_cf_grid_part_path, out_cf_grid_spec_path, out_cf_grid_summed_path;
     std::string dump_xs_path, dump_bw_path, dump_eos_path;
-    std::string out_dir, out_particles_path, init_particles_path;
+    std::string out_dir, out_particles_path, out_particles_iso_path, init_particles_path;
 
     double inelastic_scale = 1.0, dt_fm = 0.20, box_L = 20.0, temp_mev = 55.0, muB_mev = 780.0, qmd_L_fm2 = 0.7225;
     double cluster_boost = 1.0, excited_boost = 1.0, elab_amev = 250.0, impact_b = 5.5;
     double nfr_fm3 = 0.040, min_T_fr_mev = 3.0, freezeout_tmin = -1.0, proton_frac = -1.0, standing_wave_amp = 0.0;
-    double sym_gamma = 1.0, md_iso_mev = 0.0, esym_mev = -1.0;
+    double sym_gamma = 1.0, md_iso_mev = 0.0, esym_mev = -1.0, lsym_mev = 59.80, ksym_mev = -110.0, k0_override_mev = -1.0, q0_override_mev = 0.0;
+    bool sym_gamma_explicit = false, md_iso_explicit = false, lsym_explicit = false, ksym_explicit = false, q0_explicit = false;
+    bool md_ddep_explicit = false;
     double cmd_override_mev = 1.0e9, lam_md_override_gev = -1.0, g_sur_override_mev = -1.0;
+    double md_sat_kappa = 0.0, md_lam_beta = 0.0, wigner_sigma_fm = 0.85;
     int n_particles = 32000, n_test = 20, n_steps = 100, substeps = 2, grid_n = 10;
     int A_nuc = 197, Z_nuc = 79, dump_hydro_every = 5, dump_tmunu_every = 5;
     int fo_oversample = 1, pauli_override = -1, pauli_pot_override = -1, coulomb_override = -1, med_xs_override = -1, max_cluster_A = 6;
     int freezeout_every = 2, dump_every = 1, dump_limit = 4000, frames_every = 0, out_tmunu_every = 0, decay_final_override = -1;
-    int cf_pions_override = -1;
+    int cf_pions_override = -1, wigner_samples = 12;
     bool init_thermal_pions = false, gc_box_init = false, fermi_box_init = false, amd_box_init = false, local_anisotropy = true, only_print_species = false;
-    bool ntest_explicit = false, antisym_qmd = false, lorentz_qmd = false, forbid_alpha_cond = true, subcell_deconv = true;
+    bool ntest_explicit = false, antisym_qmd = false, lorentz_qmd = false, forbid_alpha_cond = true, subcell_deconv = true, wigner_hcgf = false;
+    bool fo_potential_on = true, test_single_cf_elem = false, cf_grid_halo = false;
 
     CrossSectionConfig xs_cfg{};
     StepperConfig step_cfg{};
@@ -336,6 +360,7 @@ int main(int argc, char** argv) {
         if (arg == "--mode") mode = next_str();
         else if (arg == "--out" || arg == "--output-dir") out_dir = next_str();
         else if (arg == "--out-particles") out_particles_path = next_str();
+        else if (arg == "--out-particles-iso") out_particles_iso_path = next_str();
         else if (arg == "--init-particles") init_particles_path = next_str();
         else if (arg == "--frames-every") frames_every = std::max(0, std::stoi(next_str()));
         else if (arg == "--tmunu-every") out_tmunu_every = std::max(0, std::stoi(next_str()));
@@ -377,11 +402,21 @@ int main(int argc, char** argv) {
             cf_pions_override = (v == "auto") ? -1 : (parse_on(v) ? 1 : 0);
         }
         else if (arg == "--subcell-deconv") subcell_deconv = parse_on(next_str());
-        else if (arg == "--sym-gamma" || arg == "--gamma-sym") sym_gamma = std::max(0.1, std::stod(next_str()));
-        else if (arg == "--md-iso-mev" || arg == "--cmd-iso-mev") md_iso_mev = std::stod(next_str());
+        else if (arg == "--wigner-hcgf" || arg == "--wigner") wigner_hcgf = parse_on(next_str());
+        else if (arg == "--wigner-samples") wigner_samples = std::max(6, std::stoi(next_str()));
+        else if (arg == "--wigner-sigma") wigner_sigma_fm = std::stod(next_str());
+        else if (arg == "--out-surface") out_surface_path = next_str();
+        else if (arg == "--sym-gamma" || arg == "--gamma-sym") { sym_gamma = std::max(0.1, std::stod(next_str())); sym_gamma_explicit = true; }
+        else if (arg == "--md-iso-mev" || arg == "--cmd-iso-mev") { md_iso_mev = std::stod(next_str()); md_iso_explicit = true; }
         else if (arg == "--esym-mev") esym_mev = std::stod(next_str());
+        else if (arg == "--lsym-mev") { lsym_mev = std::stod(next_str()); lsym_explicit = true; }
+        else if (arg == "--ksym-mev") { ksym_mev = std::stod(next_str()); ksym_explicit = true; }
+        else if (arg == "--k0-mev") k0_override_mev = std::max(80.0, std::stod(next_str()));
+        else if (arg == "--q0-mev") { q0_override_mev = std::stod(next_str()); q0_explicit = true; }
         else if (arg == "--cmd-mev") cmd_override_mev = std::stod(next_str());
         else if (arg == "--lam-md-gev") lam_md_override_gev = std::stod(next_str());
+        else if (arg == "--md-sat-kappa") { md_sat_kappa = std::max(0.0, std::stod(next_str())); md_ddep_explicit = true; }
+        else if (arg == "--md-lam-beta") { md_lam_beta = std::stod(next_str()); md_ddep_explicit = true; }
         else if (arg == "--g-sur-mev") g_sur_override_mev = std::max(0.0, std::stod(next_str()));
         else if (arg == "--gmat-p0-gev") xs_cfg.gmat_p0_gev = std::max(0.0, std::stod(next_str()));
         else if (arg == "--coulomb") coulomb_override = parse_on(next_str()) ? 1 : 0;
@@ -392,6 +427,15 @@ int main(int argc, char** argv) {
         else if (arg == "--freezeout-every") freezeout_every = std::stoi(next_str());
         else if (arg == "--freezeout-tmin") freezeout_tmin = std::stod(next_str());
         else if (arg == "--freezeout-cells-csv") freezeout_cells_csv = next_str();
+        else if (arg == "--in-surface") in_surface_path = next_str();
+        else if (arg == "--out-cf-grid") out_cf_grid_path = next_str();
+        else if (arg == "--out-cf-grid-part") out_cf_grid_part_path = next_str();
+        else if (arg == "--out-cf-grid-spec") out_cf_grid_spec_path = next_str();
+        else if (arg == "--out-cf-grid-summed") out_cf_grid_summed_path = next_str();
+        else if (arg == "--hcgf-split") hcgf_split_str = next_str();
+        else if (arg == "--cf-grid-halo") cf_grid_halo = parse_on(next_str());
+        else if (arg == "--fo-potential" || arg == "--cf-potential") fo_potential_on = parse_on(next_str());
+        else if (arg == "--test-single-cf-element") test_single_cf_elem = true;
         else if (arg == "--reactions") rxn_mode = next_str();
         else if (arg == "--eos") eos_name = next_str();
         else if (arg == "--in-medium-ec" || arg == "--md-ec") {
@@ -423,6 +467,14 @@ int main(int argc, char** argv) {
         else if (arg == "--xs") xs_cfg.model = (next_str() == "const") ? CrossSectionModel::ConstantIsotropic : CrossSectionModel::ParametricGlauber;
         else if (arg == "--sigma-mb") xs_cfg.sigma_const_mb = std::stod(next_str());
         else if (arg == "--xs-screen-nu") xs_cfg.density_screen_nu = std::max(0.0, std::stod(next_str()));
+        else if (arg == "--xs-urqmd-hi") {
+            const std::string vs = next_str();
+            if (vs == "on" || vs == "true") xs_cfg.urqmd_hi_uc = 1.35;
+            else if (vs == "off" || vs == "false") xs_cfg.urqmd_hi_uc = 0.0;
+            else xs_cfg.urqmd_hi_uc = std::max(0.0, std::stod(vs));
+        }
+        else if (arg == "--xs-urqmd-pow") xs_cfg.urqmd_hi_power = std::max(1.0, std::stod(next_str()));
+        else if (arg == "--xs-urqmd-cap-mb") xs_cfg.urqmd_hi_max_mb = std::max(10.0, std::stod(next_str()));
         else if (arg == "--ang") xs_cfg.angular_mode = (next_str() == "iso") ? AngularMode::Isotropic : AngularMode::ForwardDiffractive;
         else if (arg == "--scheme") step_cfg.scheme = (next_str() == "allpairs") ? CollisionScheme::AllPairs : CollisionScheme::DisjointPairs;
         else if (arg == "--seed") step_cfg.seed = std::stoull(next_str());
@@ -453,10 +505,90 @@ int main(int argc, char** argv) {
     else if (eos_name == "skyrme-stiff" || eos_name == "hm-nomd" || eos_name == "h-eos") eos_preset = EOSPreset::SkyrmeStiff;
     else if (eos_name == "md-soft" || eos_name == "sm" || eos_name == "SM") eos_preset = EOSPreset::MDSoft;
     else if (eos_name == "md-stiff" || eos_name == "hm" || eos_name == "HM") eos_preset = EOSPreset::MDStiff;
+    else if (eos_name == "chieft" || eos_name == "chi-eft" || eos_name == "chiEFT") eos_preset = EOSPreset::ChiEFT;
 
     MeanFieldConfig mf_cfg = make_mean_field_config(eos_preset);
     mf_cfg.coulomb_enabled = (coulomb_override >= 0) ? (coulomb_override == 1) : is_hic_scenario;
+    mf_cfg.md_sat_kappa = md_sat_kappa;
+    mf_cfg.md_lam_beta  = md_lam_beta;
     const bool pauli_pot_qmd = (pauli_pot_override >= 0) ? (pauli_pot_override == 1) : false;
+
+    // Calibrate both BUU MeanFieldConfig and QMD QmdEosParams upfront so box initialization,
+    // config_resolved.toml, startup diagnostics, and run_manifest.json reflect exact active EOS parameters.
+    if (mf_cfg.enabled && (k0_override_mev > 0.0 || q0_explicit || cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0 || md_ddep_explicit)) {
+        if (k0_override_mev > 0.0) mf_cfg.K0_mev = k0_override_mev;
+        if (cmd_override_mev < 1.0e8) mf_cfg.C_md_gev = cmd_override_mev * 1.0e-3;
+        if (lam_md_override_gev > 0.0) mf_cfg.Lambda_md_gev = lam_md_override_gev;
+        if (q0_explicit) calibrate_mean_field_extended_skyrme(mf_cfg, mf_cfg.K0_mev, q0_override_mev);
+        else             recalibrate_mean_field_skyrme_from_md(mf_cfg);
+        if (eos_preset == EOSPreset::ChiEFT) calibrate_mean_field_chieft_symmetry_eos(mf_cfg);
+    }
+    if (mf_cfg.enabled && (ksym_explicit || lsym_explicit || sym_gamma_explicit || md_iso_explicit || esym_mev > 0.0 || (md_ddep_explicit && eos_preset != EOSPreset::ChiEFT))) {
+        if (md_iso_explicit) mf_cfg.C_md_iso_gev = md_iso_mev * 1.0e-3;
+        const double s0_gev = (esym_mev > 0.0) ? (esym_mev * 1.0e-3) : mean_field_symmetry_energy_gev(1.0, mf_cfg);
+        if (ksym_explicit) {
+            const double l_gev = lsym_explicit ? (lsym_mev * 1.0e-3) : 0.05980;
+            calibrate_mean_field_extended_symmetry_eos(mf_cfg, s0_gev, l_gev, ksym_mev * 1.0e-3);
+        } else if (lsym_explicit && !sym_gamma_explicit) {
+            calibrate_mean_field_chieft_symmetry_eos(mf_cfg, s0_gev, lsym_mev * 1.0e-3);
+        } else {
+            if (sym_gamma_explicit) mf_cfg.gamma_sym = sym_gamma;
+            if (esym_mev > 0.0) {
+                mf_cfg.extended_sym = false;
+                mf_cfg.S_pot_gev = 0.0;
+                const double ek_sym = mean_field_symmetry_energy_gev(1.0, mf_cfg);
+                mf_cfg.S_pot_gev = std::max(1.0e-4, esym_mev * 1.0e-3 - ek_sym);
+            }
+        }
+    }
+
+    QmdEosParams qeos = make_qmd_eos_params(eos_preset, mf_cfg.coulomb_enabled, true, pauli_pot_qmd);
+    qeos.lorentz_wavepackets = lorentz_qmd;
+    mf_cfg.md_sat_kappa = qeos.md_sat_kappa = md_sat_kappa;
+    mf_cfg.md_lam_beta  = qeos.md_lam_beta  = md_lam_beta;
+    if (qeos.enabled && (k0_override_mev > 0.0 || q0_explicit || cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0 || md_ddep_explicit)) {
+        if (k0_override_mev > 0.0) qeos.K0_mev = k0_override_mev;
+        if (cmd_override_mev < 1.0e8) qeos.C_md_gev = cmd_override_mev * 1.0e-3;
+        if (lam_md_override_gev > 0.0) qeos.Lambda_md_gev = lam_md_override_gev;
+        if (q0_explicit) calibrate_qmd_extended_skyrme(qeos, qeos.K0_mev, q0_override_mev);
+        else             recalibrate_qmd_skyrme_from_md(qeos);
+        if (eos_preset == EOSPreset::ChiEFT) calibrate_qmd_chieft_symmetry_eos(qeos);
+    }
+    if (qeos.enabled && (ksym_explicit || lsym_explicit || sym_gamma_explicit || md_iso_explicit || esym_mev > 0.0 || (md_ddep_explicit && eos_preset != EOSPreset::ChiEFT))) {
+        const double c_iso_use = md_iso_explicit ? (md_iso_mev * 1.0e-3) : qeos.C_md_iso_gev;
+        const double s0_gev = (esym_mev > 0.0) ? (esym_mev * 1.0e-3) : qmd_symmetry_energy_gev(1.0, qeos);
+        if (ksym_explicit) {
+            const double l_gev = lsym_explicit ? (lsym_mev * 1.0e-3) : 0.05980;
+            calibrate_qmd_extended_symmetry_eos(qeos, s0_gev, l_gev, ksym_mev * 1.0e-3, c_iso_use);
+        } else if (lsym_explicit && !sym_gamma_explicit) {
+            calibrate_qmd_chieft_symmetry_eos(qeos, s0_gev, lsym_mev * 1.0e-3, c_iso_use);
+        } else {
+            const double g_use = sym_gamma_explicit ? sym_gamma : qeos.gamma_sym;
+            configure_qmd_symmetry_eos(qeos, g_use, c_iso_use, (esym_mev > 0.0) ? (esym_mev * 1.0e-3) : -1.0);
+        }
+    }
+    if (g_sur_override_mev >= 0.0 && qeos.enabled) qeos.g_sur_gev_fm2 = g_sur_override_mev * 1.0e-3;
+    else if (is_hic_scenario && qeos.enabled && qeos.g_sur_gev_fm2 == 0.0) qeos.g_sur_gev_fm2 = 0.0045;
+
+    const bool eos_active = use_qmd ? qeos.enabled : mf_cfg.enabled;
+    double act_k0_mev = 0.0, act_q0_mev = 0.0, act_esym_mev = 0.0, act_L_mev = 0.0, act_Ksym_mev = 0.0;
+    if (eos_active) {
+        constexpr double h_u = 1.0e-3;
+        act_k0_mev = use_qmd ? qeos.K0_mev : mf_cfg.K0_mev;
+        auto eval_ea = [&](double u) {
+            return use_qmd ? qmd_cold_eos_energy_per_nucleon_gev(u, qeos)
+                           : cold_eos_energy_per_nucleon_gev(u, mf_cfg);
+        };
+        act_q0_mev = 27.0 * ((eval_ea(1.0 + 2.0 * h_u) - 2.0 * eval_ea(1.0 + h_u)
+                            + 2.0 * eval_ea(1.0 - h_u) - eval_ea(1.0 - 2.0 * h_u)) / (2.0 * h_u * h_u * h_u)) * 1.0e3;
+        auto eval_es = [&](double u) {
+            return use_qmd ? qmd_symmetry_energy_gev(u, qeos)
+                           : mean_field_symmetry_energy_gev(u, mf_cfg);
+        };
+        act_esym_mev = eval_es(1.0) * 1.0e3;
+        act_L_mev = 3.0 * ((eval_es(1.0 + h_u) - eval_es(1.0 - h_u)) / (2.0 * h_u)) * 1.0e3;
+        act_Ksym_mev = 9.0 * ((eval_es(1.0 + h_u) - 2.0 * eval_es(1.0) + eval_es(1.0 - h_u)) / (h_u * h_u)) * 1.0e3;
+    }
 
     step_cfg.dt_fm = dt_fm;
     step_cfg.n_test = n_test;
@@ -611,8 +743,20 @@ int main(int argc, char** argv) {
              << "muB_mev = " << muB_mev << "\n";
         if (proton_frac >= 0.0) rcfg << "proton_frac = " << proton_frac << "\n";
         rcfg << "\n[physics]\n"
-             << "eos = \"" << eos_name << "\"\n"
-             << "coulomb = " << (mf_cfg.coulomb_enabled ? "true" : "false") << "\n"
+             << "eos = \"" << eos_name << "\"\n";
+        if (eos_active) {
+            rcfg << "k0_mev = " << act_k0_mev << "\n";
+            if (q0_explicit) rcfg << "q0_mev = " << q0_override_mev << "\n";
+            rcfg << "cmd_mev = " << ((use_qmd ? qeos.C_md_gev : mf_cfg.C_md_gev) * 1.0e3) << "\n"
+                 << "lam_md_gev = " << (use_qmd ? qeos.Lambda_md_gev : mf_cfg.Lambda_md_gev) << "\n"
+                 << "sym_gamma = " << (use_qmd ? qeos.gamma_sym : mf_cfg.gamma_sym) << "\n"
+                 << "md_iso_mev = " << ((use_qmd ? qeos.C_md_iso_gev : mf_cfg.C_md_iso_gev) * 1.0e3) << "\n"
+                 << "esym_mev = " << act_esym_mev << "\n"
+                 << "lsym_mev = " << act_L_mev << "\n";
+            if (ksym_explicit) rcfg << "ksym_mev = " << act_Ksym_mev << "\n";
+            if (use_qmd) rcfg << "g_sur_mev = " << (qeos.g_sur_gev_fm2 * 1.0e3) << "\n";
+        }
+        rcfg << "coulomb = " << (mf_cfg.coulomb_enabled ? "true" : "false") << "\n"
              << "pauli = " << (step_cfg.pauli_blocking ? "true" : "false") << "\n"
              << "antisym = " << (antisym_qmd ? "true" : "false") << "\n"
              << "lorentz_qmd = " << (lorentz_qmd ? "true" : "false") << "\n"
@@ -625,7 +769,15 @@ int main(int argc, char** argv) {
              << "fo_surface = \"" << (use_cf_hypersurface ? "cooper-frye" : "cell") << "\"\n"
              << "cf_mode = \"" << cf_mode_str << "\"\n"
              << "n_fr_fm3 = " << nfr_fm3 << "\n"
+             << "min_T_fr = " << min_T_fr_mev << "\n"
+             << "forbid_alpha_cond = " << (forbid_alpha_cond ? "true" : "false") << "\n"
+             << "anisotropy = " << (local_anisotropy ? "true" : "false") << "\n"
+             << "subcell_deconv = " << (subcell_deconv ? "true" : "false") << "\n"
              << "fo_oversample = " << fo_oversample << "\n";
+        if (!out_particles_iso_path.empty()) {
+            rcfg << "\n[output]\n"
+                 << "out_particles_iso = \"" << out_particles_iso_path << "\"\n";
+        }
     }
     const bool decay_final_ctrp = (decay_final_override >= 0) ? (decay_final_override == 1)
                                                               : (gcfg.boundary != BoundaryMode::PeriodicBox);
@@ -650,7 +802,15 @@ int main(int argc, char** argv) {
     fo_cfg.freezeout_pions_mu_pi = (cf_pions_override >= 0) ? (cf_pions_override == 1) : (use_qmd && use_cf_hypersurface);
     fo_cfg.max_cluster_A = max_cluster_A;
     fo_cfg.local_anisotropy = local_anisotropy;
+    fo_cfg.include_freezeout_potential = fo_potential_on;
+    const FreezeoutEosParams fo_eos_active = (use_qmd || !in_surface_path.empty())
+        ? make_freezeout_eos_from_qmd(qeos)
+        : make_freezeout_eos_from_mf(mf_cfg);
     fo_cfg.cells_csv_path = freezeout_cells_csv;
+    if (out_surface_path.empty() && !out_dir.empty() && use_cf_hypersurface && cluster_mode == ClusterMode::FreezeoutThermal) {
+        out_surface_path = out_dir + "/freezeout_surface.cfsf";
+    }
+    fo_cfg.surface_bin_path = out_surface_path;
 
     if (freezeout_tmin >= 0.0) {
         fo_cfg.min_time_fm = freezeout_tmin;
@@ -681,12 +841,19 @@ int main(int argc, char** argv) {
                 eos_name.c_str(), mf_cfg.coulomb_enabled ? "ON" : "OFF",
                 (step_cfg.in_medium_cross_sections && mf_cfg.is_active()) ? "ON" : "OFF",
                 cluster_mode_str.c_str(), use_cf_hypersurface ? "4D-Cooper-Frye" : "3D-Cell", fo_cfg.n_fr_fm3);
+    if (eos_active) {
+        std::printf(" Nuclear EOS    : K0 = %.1f MeV, Q0 = %.1f MeV [%s] | E_sym(rho0) = %.2f MeV, L = %.2f MeV, K_sym = %.1f MeV (C_md = %.1f MeV, sat_kap=%.2f, lam_beta=%.2f)\n",
+                    act_k0_mev, act_q0_mev, (use_qmd ? qeos.extended_skyrme : mf_cfg.extended_skyrme) ? "4-term ExtSkyrme" : "2-term Skyrme",
+                    act_esym_mev, act_L_mev, act_Ksym_mev,
+                    (use_qmd ? qeos.C_md_gev : mf_cfg.C_md_gev) * 1.0e3, md_sat_kappa, md_lam_beta);
+    }
     std::printf(" Initial N_part : %d %s (%s = %d) | Grid: %dx%dx%d, dV = %.3f fm^3\n",
                 n_particles, use_qmd ? "wavepackets" : "test particles",
                 use_qmd ? "M_events" : "N_test", n_test, gcfg.nx, gcfg.ny, gcfg.nz, gcfg.cell_volume_fm3());
     if (use_qmd) {
-        std::printf(" QMD Wavepacket : sigma_r = %.3f fm (L = %.4f fm^2) | Antisym(Slater+CoMD)=%s | Lorentz=%s | V_Pauli=%s\n",
+        std::printf(" QMD Wavepacket : sigma_r = %.3f fm (L = %.4f fm^2) | Wigner-HCGF=%s(%d) | Antisym=%s | Lorentz=%s | V_Pauli=%s\n",
                     std::sqrt(qmd_L_fm2), qmd_L_fm2,
+                    wigner_hcgf ? "ON" : "OFF", 6 * std::max(1, (wigner_samples + 5) / 6),
                     antisym_qmd ? "ON" : "OFF", lorentz_qmd ? "ON" : "OFF", pauli_pot_qmd ? "ON" : "OFF");
     }
     std::printf(" Time Stepping  : %d steps, dt = %.3f fm/c (%d substeps/step)\n", n_steps, dt_fm, substeps);
@@ -803,6 +970,11 @@ int main(int argc, char** argv) {
                << "  \"mode\": \"" << mode << "\",\n"
                << "  \"transport\": \"" << (use_qmd ? "qmd" : "buu") << "\",\n"
                << "  \"eos\": \"" << eos_name << "\",\n"
+               << "  \"k0_mev\": " << act_k0_mev << ",\n"
+               << "  \"q0_mev\": " << act_q0_mev << ",\n"
+               << "  \"esym_mev\": " << act_esym_mev << ",\n"
+               << "  \"L_sym_mev\": " << act_L_mev << ",\n"
+               << "  \"extended_skyrme\": " << ((eos_active && (use_qmd ? qeos.extended_skyrme : mf_cfg.extended_skyrme)) ? "true" : "false") << ",\n"
                << "  \"inel_model\": \"" << inel_model_str << "\",\n"
                << "  \"n_events\": " << std::max(1, n_test) << ",\n"
                << "  \"fo_oversample\": " << std::max(1, fo_cfg.oversample_factor) << ",\n"
@@ -822,13 +994,230 @@ int main(int argc, char** argv) {
                << "  \"wall_time_s\": " << elapsed_s << ",\n"
                << "  \"files\": {\n"
                << "    \"config_resolved\": \"config_resolved.toml\",\n"
-               << "    \"particles_final\": \"" << std::filesystem::path(out_particles_path).filename().string() << "\",\n"
+               << "    \"particles_final\": \"" << std::filesystem::path(out_particles_path).filename().string() << "\","
+               << (out_particles_iso_path.empty() ? "\n" : ("\n    \"particles_final_iso\": \"" + std::filesystem::path(out_particles_iso_path).filename().string() + "\",\n"))
                << "    \"timeseries_csv\": \"" << std::filesystem::path(csv_path).filename().string() << "\""
                << (flow_csv_path.empty() ? "\n" : (",\n    \"flow_fopi_csv\": \"" + std::filesystem::path(flow_csv_path).filename().string() + "\"\n"))
                << "  }\n"
                << "}\n";
         }
     };
+
+    struct CfGridResult {
+        std::vector<double> tot;
+        double surf_bqe[3] = {0.0, 0.0, 0.0};
+        double cf_cons[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+        double b_halo = 0.0;
+        double mean_t_mev = 0.0;
+        int n_elems = 0;
+    };
+
+    auto eval_cf_surf_to_grid = [&](CooperFryeHypersurface& surf_ref,
+                                    const std::vector<HostParticle>& halo_vec,
+                                    bool include_halo_in_grid,
+                                    int nev_use) -> CfGridResult {
+        constexpr int NSP = 6, NY = 120, NPT = 200;
+        constexpr int SIDS[NSP] = {0, 1, 2, 6, 7, 8};
+        constexpr double YMIN = -1.2, YMAX = 1.2, DY = (YMAX - YMIN) / NY;
+        constexpr double PMIN = 0.0, PMAX = 4.0, DPT = (PMAX - PMIN) / NPT;
+        CfGridResult res{};
+        res.tot.assign(NSP * NY * NPT * 3, 0.0);
+        res.n_elems = surf_ref.num_elements();
+
+        if (is_cf_direct_int) {
+            cf_gpu::integrate_surface_to_grid_unbinned(
+                surf_ref, fo_cfg, fo_eos_active, is_cf_outward_int, res.surf_bqe, res.cf_cons, res.tot, &res.mean_t_mev);
+        } else {
+            for (const auto& e : surf_ref.elements()) {
+                res.surf_bqe[0] += e.dB_hydro; res.surf_bqe[1] += e.dQ_hydro; res.surf_bqe[2] += e.dP_hydro[0];
+            }
+            const std::vector<HostParticle> raw_mc = surf_ref.sample_particles(nev_use, step_cfg.seed, true);
+            res.mean_t_mev = surf_ref.mean_T_mev();
+            const double inv_nev = 1.0 / static_cast<double>(std::max(1, nev_use));
+            for (const auto& hp : raw_mc) {
+                const SpeciesInfo sp_p = get_species_info(hp.species);
+                if (sp_p.baryon_num < 1) continue;
+                const double we = hp.weight * inv_nev;
+                res.cf_cons[0] += we * sp_p.baryon_num; res.cf_cons[1] += we * sp_p.charge;
+                res.cf_cons[2] += we * hp.E; res.cf_cons[3] += we * hp.px; res.cf_cons[4] += we * hp.py; res.cf_cons[5] += we * hp.pz;
+            }
+            for_each_decayed_particle(raw_mc, false, step_cfg.seed, [&](const HostParticle& d) {
+                int s_i = -1;
+                for (int k = 0; k < NSP; ++k) if (d.species == SIDS[k]) { s_i = k; break; }
+                if (s_i < 0) return;
+                const double pt = std::hypot(d.px, d.py);
+                const double ycm = 0.5 * std::log(std::max(1e-12, d.E + d.pz) / std::max(1e-12, d.E - d.pz));
+                const int iy = static_cast<int>(std::floor((ycm - YMIN) / DY));
+                const int ip = static_cast<int>(std::floor((pt - PMIN) / DPT));
+                if (iy < 0 || iy >= NY || ip < 0 || ip >= NPT) return;
+                const double inv_pt = 1.0 / std::max(1e-12, pt);
+                const double cx = d.px * inv_pt, sy = d.py * inv_pt;
+                const double we = d.weight * inv_nev;
+                double* cell = res.tot.data() + (((s_i * NY + iy) * NPT + ip) * 3);
+                cell[0] += we; cell[1] += we * cx; cell[2] += we * (cx * cx - sy * sy);
+            });
+        }
+
+        const double inv_nev = 1.0 / static_cast<double>(std::max(1, nev_use));
+        for (const auto& hp : halo_vec) {
+            const SpeciesInfo sp_h = get_species_info(hp.species);
+            if (sp_h.baryon_num < 1) continue;
+            const double we = host_particle_weight(hp) * inv_nev;
+            res.b_halo += we * sp_h.baryon_num;
+            if (!include_halo_in_grid) continue;
+            int s_i = -1;
+            for (int k = 0; k < NSP; ++k) if (hp.species == SIDS[k]) { s_i = k; break; }
+            if (s_i < 0) continue;
+            const double pt = std::hypot(hp.px, hp.py);
+            const double ycm = 0.5 * std::log(std::max(1e-12, hp.E + hp.pz) / std::max(1e-12, hp.E - hp.pz));
+            const int iy = static_cast<int>(std::floor((ycm - YMIN) / DY));
+            const int ip = static_cast<int>(std::floor((pt - PMIN) / DPT));
+            if (iy < 0 || iy >= NY || ip < 0 || ip >= NPT) continue;
+            const double inv_pt = 1.0 / std::max(1e-12, pt);
+            const double cx = hp.px * inv_pt, sy = hp.py * inv_pt;
+            double* cell = res.tot.data() + (((s_i * NY + iy) * NPT + ip) * 3);
+            cell[0] += we; cell[1] += we * cx; cell[2] += we * (cx * cx - sy * sy);
+        }
+        return res;
+    };
+
+    auto combine_cf_grid_results = [](std::initializer_list<const CfGridResult*> parts) -> CfGridResult {
+        CfGridResult out{};
+        double w_t = 0.0, wt_sum = 0.0;
+        for (const CfGridResult* p : parts) {
+            if (!p) continue;
+            if (out.tot.empty()) out.tot.assign(p->tot.size(), 0.0);
+            for (std::size_t m = 0; m < p->tot.size(); ++m) out.tot[m] += p->tot[m];
+            for (int k = 0; k < 3; ++k) out.surf_bqe[k] += p->surf_bqe[k];
+            for (int k = 0; k < 6; ++k) out.cf_cons[k] += p->cf_cons[k];
+            out.b_halo += p->b_halo;
+            out.n_elems += p->n_elems;
+            const double wb = std::fabs(p->surf_bqe[0]);
+            wt_sum += wb * p->mean_t_mev;
+            w_t += wb;
+        }
+        if (w_t > 1.0e-12) out.mean_t_mev = wt_sum / w_t;
+        return out;
+    };
+
+    auto write_cf_grid_json = [&](const std::string& out_path, const CfGridResult& res,
+                                  int nev_use, const char* src_tag, double dt_s) {
+        if (out_path.empty()) return;
+        constexpr int NSP = 6, NY = 120, NPT = 200;
+        const char* SNAMES[NSP] = {"p", "n", "d", "t", "3He", "4He"};
+        constexpr double YMIN = -1.2, YMAX = 1.2;
+        constexpr double PMIN = 0.0, PMAX = 4.0;
+        std::ofstream jf(out_path);
+        jf << std::setprecision(8) << "{\"n_events\":" << nev_use << ",\"n_elems\":" << res.n_elems
+           << ",\"mean_T_fr_mev\":" << res.mean_t_mev << ",\"B_halo\":" << res.b_halo
+           << ",\"halo_in_grid\":" << (cf_grid_halo ? "true" : "false")
+           << ",\"B_surf\":" << res.surf_bqe[0] << ",\"Q_surf\":" << res.surf_bqe[1] << ",\"E_surf_gev\":" << res.surf_bqe[2]
+           << ",\"B_cf\":" << res.cf_cons[0] << ",\"Q_cf\":" << res.cf_cons[1] << ",\"E_cf_gev\":" << res.cf_cons[2]
+           << ",\"Pmag_cf_gev\":" << std::sqrt(res.cf_cons[3]*res.cf_cons[3] + res.cf_cons[4]*res.cf_cons[4] + res.cf_cons[5]*res.cf_cons[5])
+           << ",\"ymin\":" << YMIN << ",\"ymax\":" << YMAX << ",\"ny\":" << NY
+           << ",\"pmin\":" << PMIN << ",\"pmax\":" << PMAX << ",\"npt\":" << NPT << ",\"species\":{";
+        for (int s = 0; s < NSP; ++s) {
+            if (s > 0) jf << ",";
+            jf << "\"" << SNAMES[s] << "\":[";
+            bool first = true;
+            for (int iy = 0; iy < NY; ++iy) {
+                for (int ip = 0; ip < NPT; ++ip) {
+                    const double* c = res.tot.data() + (((s * NY + iy) * NPT + ip) * 3);
+                    if (std::fabs(c[0]) <= 1e-10) continue;
+                    if (!first) jf << ",";
+                    first = false;
+                    jf << "[" << iy << "," << ip << "," << c[0] << "," << c[1] << "," << c[2] << "]";
+                }
+            }
+            jf << "]";
+        }
+        jf << "}}\n";
+        std::printf(" Streamed CFSF  : %-18s | elems=%7d | <T_fr>=%5.2f MeV | B_cf=%7.3f/%7.3f (+halo=%6.3f -> %7.3f) | E_cf=%7.3f/%7.3f GeV | %.2f s\n",
+                    src_tag, res.n_elems, res.mean_t_mev,
+                    res.cf_cons[0], res.surf_bqe[0], res.b_halo, res.cf_cons[0] + res.b_halo,
+                    res.cf_cons[2], res.surf_bqe[2], dt_s);
+    };
+
+    auto stream_write_cf_grid = [&](CooperFryeHypersurface& surf_ref,
+                                    const std::vector<HostParticle>& halo_vec,
+                                    int nev_use, const char* src_tag,
+                                    const std::string& target_path) {
+        const auto t_g0 = std::chrono::high_resolution_clock::now();
+        const CfGridResult res = eval_cf_surf_to_grid(surf_ref, halo_vec, cf_grid_halo, nev_use);
+        const double dt_s = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t_g0).count();
+        write_cf_grid_json(target_path, res, nev_use, src_tag, dt_s);
+    };
+
+    if (!in_surface_path.empty()) {
+        const auto t_s0 = std::chrono::high_resolution_clock::now();
+        fo_cfg.mode = ClusterMode::FreezeoutThermal;
+        CooperFryeHypersurface cf_surf_in(fo_cfg, gcfg);
+        CooperFryeHypersurface::CfsfHeader shdr{};
+        if (!cf_surf_in.read_elements_binary(in_surface_path, shdr)) {
+            std::fprintf(stderr, "Failed to read binary freeze-out hypersurface: %s\n", in_surface_path.c_str());
+            return 1;
+        }
+        n_test = std::max(1, shdr.n_events);
+        elab_amev = shdr.elab_amev;
+        impact_b = shdr.impact_b_fm;
+        if (elab_amev > 0.0) {
+            const double e_tot_lab = phys::MASS_NUCLEON_AVG + elab_amev * 1.0e-3;
+            const double p_lab = std::sqrt(std::max(0.0, e_tot_lab * e_tot_lab - phys::MASS_NUCLEON_AVG * phys::MASS_NUCLEON_AVG));
+            y_cm_beam = 0.5 * std::atanh(p_lab / (e_tot_lab + phys::MASS_NUCLEON_AVG));
+        }
+        if (test_single_cf_elem) {
+            const auto& els = cf_surf_in.elements();
+            const double b_tot = cf_surf_in.total_baryon_flux(), q_tot = cf_surf_in.total_charge_flux();
+            const double yp_s = (std::fabs(b_tot) > 1e-9) ? std::clamp(q_tot / b_tot, 0.02, 0.98) : 0.40;
+            std::vector<std::size_t> picks;
+            for (std::size_t i = 0; i < els.size() && picks.size() < 4; ++i) {
+                if (els[i].dB_hydro > 5.0e-4 && els[i].dSigma0_star > 3.0e-3 && els[i].e_th_gev > 0.015) {
+                    picks.push_back(i);
+                    i += els.size() / 6;
+                }
+            }
+            for (std::size_t i = 0; i < els.size(); ++i) {
+                if (els[i].dB_hydro > 2.0e-4 && std::fabs(els[i].dSigma0_star) < 0.20 * std::hypot(els[i].dSigma_vec_star[0], els[i].dSigma_vec_star[1])) {
+                    picks.push_back(i); break;
+                }
+            }
+            for (std::size_t i = 0; i < els.size(); ++i) {
+                if (els[i].dB_hydro < -2.0e-4 && els[i].dP_hydro[0] < -2.0e-4) {
+                    picks.push_back(i); break;
+                }
+            }
+            FreezeoutConfig cfg_off = fo_cfg; cfg_off.include_freezeout_potential = false;
+            std::printf("=== Single-Element Exact (dB, dQ, dE) Conservation Unit Test (%s, eos.enabled=%d) ===\n",
+                        in_surface_path.c_str(), fo_eos_active.enabled ? 1 : 0);
+            for (std::size_t idx : picks) {
+                const auto& e = els[idx];
+                const auto d_off = cf_gpu::evaluate_single_element_exact(e, idx, cfg_off, fo_eos_active, is_cf_outward_int, yp_s);
+                const auto d_on  = cf_gpu::evaluate_single_element_exact(e, idx, fo_cfg,  fo_eos_active, is_cf_outward_int, yp_s);
+                std::printf("  el[%7zu] t=%5.1f nB=%.4f Yp=%.3f ds0*=%+.4f eth_st=%+6.2f->%+6.2f MeV T=%5.2f MeV beta=%.4f\n",
+                            idx, e.t_fm, e.nB_fm3, e.Yp, e.dSigma0_star, e.e_th_gev * 1e3, d_on.e_th_used_mev, d_on.T_mev, d_on.beta_p);
+                std::printf("    Hydro      : dB=%+.7f | dQ=%+.7f | dE=%+.7f GeV\n", e.dB_hydro, e.dQ_hydro, e.dP_hydro[0]);
+                std::printf("    Free CF    : dB=%+.7f | dQ=%+.7f | dE=%+.7f GeV (dE=%+.3f%%)\n",
+                            d_off.B_cf, d_off.Q_cf, d_off.E_cf_gev, 100.0 * (d_off.E_cf_gev - e.dP_hydro[0]) / e.dP_hydro[0]);
+                std::printf("    U(rho,p)CF : dB=%+.7f | dQ=%+.7f | dE=%+.7f GeV (dE=%+.5f%%)\n",
+                            d_on.B_cf, d_on.Q_cf, d_on.E_cf_gev, 100.0 * (d_on.E_cf_gev - e.dP_hydro[0]) / e.dP_hydro[0]);
+            }
+            return 0;
+        }
+        if (!out_cf_grid_path.empty()) {
+            const std::vector<HostParticle> empty_halo;
+            stream_write_cf_grid(cf_surf_in, empty_halo, n_test, in_surface_path.c_str(), out_cf_grid_path);
+            return 0;
+        }
+
+        const std::vector<HostParticle> raw_surf = cf_surf_in.sample_particles(n_test, step_cfg.seed, true);
+        const double dt_s = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t_s0).count();
+        std::printf(" Loaded CFSF    : %s (%llu elements, n_events=%d, mode=%s) -> %zu quad nodes in %.2f s\n",
+                    in_surface_path.c_str(), static_cast<unsigned long long>(shdr.n_elements), n_test,
+                    is_cf_outward_int ? "direct-outward-integrate" : (is_cf_direct_int ? "direct-integrate" : cf_mode_str.c_str()),
+                    raw_surf.size(), dt_s);
+        if (!out_particles_path.empty()) save_final_ctrp_and_manifest(raw_surf, 0.0, 0.0, 0.0, 0.0, 0, 0, dt_s);
+        return 0;
+    }
 
     if (use_qmd) {
         QmdConfig qcfg{};
@@ -841,20 +1230,11 @@ int main(int argc, char** argv) {
         qcfg.in_medium_energy_conservation = step_cfg.in_medium_energy_conservation;
         qcfg.in_medium_cross_sections = step_cfg.in_medium_cross_sections;
         qcfg.subcell_grad_deconv = subcell_deconv;
+        qcfg.wigner_hcgf = wigner_hcgf;
+        qcfg.wigner_samples = wigner_samples;
+        qcfg.wigner_sigma_r_fm = wigner_sigma_fm;
         qcfg.seed = step_cfg.seed;
 
-        QmdEosParams qeos = make_qmd_eos_params(eos_preset, mf_cfg.coulomb_enabled, true, pauli_pot_qmd);
-        qeos.lorentz_wavepackets = lorentz_qmd;
-        if (qeos.enabled && qeos.has_md() && (cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0)) {
-            if (cmd_override_mev < 1.0e8) qeos.C_md_gev = cmd_override_mev * 1.0e-3;
-            if (lam_md_override_gev > 0.0) qeos.Lambda_md_gev = lam_md_override_gev;
-            recalibrate_qmd_skyrme_from_md(qeos);
-        }
-        if (qeos.enabled && (std::fabs(sym_gamma - 1.0) > 1.0e-9 || std::fabs(md_iso_mev) > 1.0e-9 || esym_mev > 0.0)) {
-            configure_qmd_symmetry_eos(qeos, sym_gamma, md_iso_mev * 1.0e-3, (esym_mev > 0.0) ? (esym_mev * 1.0e-3) : -1.0);
-        }
-        if (g_sur_override_mev >= 0.0 && qeos.enabled) qeos.g_sur_gev_fm2 = g_sur_override_mev * 1.0e-3;
-        else if (is_hic_scenario && qeos.enabled && qeos.g_sur_gev_fm2 == 0.0) qeos.g_sur_gev_fm2 = 0.0045;
         QmdEnsemble qmd(qcfg, qeos, xs_cfg, rxn_cfg, gcfg);
         if (!init_particles_path.empty()) {
             std::vector<std::vector<HostParticle>> evs(qcfg.n_events);
@@ -882,7 +1262,13 @@ int main(int argc, char** argv) {
             qmd.upload_event_lists(evs);
         }
 
+        const bool split_sep = (hcgf_split_str == "separate" || hcgf_split_str == "on" || hcgf_split_str == "compare");
+        const bool split_cmp = (hcgf_split_str == "compare");
+        const bool need_sum_surf = (!split_sep) || split_cmp || !out_particles_path.empty() || !out_particles_iso_path.empty() || !flow_csv_path.empty();
         CooperFryeHypersurface cf_surf(fo_cfg, gcfg);
+        CooperFryeHypersurface cf_surf_part(fo_cfg, gcfg), cf_surf_spec_p(fo_cfg, gcfg), cf_surf_spec_t(fo_cfg, gcfg);
+        std::vector<HostParticle> halo_part, halo_spec_p, halo_spec_t;
+        bool sep_halos_captured = false;
         double epot0 = 0.0;
         const GlobalObservables obs0 = qmd.compute_observables(epot0);
         const double H_tot0 = obs0.E_tot + epot0;
@@ -894,14 +1280,26 @@ int main(int argc, char** argv) {
             const bool do_cf_slice = (gcfg.boundary != BoundaryMode::PeriodicBox) &&
                                      (cluster_mode == ClusterMode::FreezeoutThermal) &&
                                      ((step % freezeout_every == 0 && t_now >= fo_cfg.min_time_fm) || step == n_steps);
-            if (do_cf_slice || do_tmunu) {
-                const double mark_nfr = do_cf_slice ? fo_cfg.n_fr_fm3 : -1.0;
-                const HcgfGridSnapshot& snap = qmd.compute_hcgf_snapshot(true, mark_nfr);
+            if ((do_cf_slice && need_sum_surf) || do_tmunu) {
+                const double mark_nfr = (do_cf_slice && need_sum_surf) ? fo_cfg.n_fr_fm3 : -1.0;
+                const HcgfGridSnapshot& snap = qmd.compute_hcgf_snapshot(true, mark_nfr, -1);
                 if (do_tmunu) write_hcgf_tmunu_binary(dump_tmunu_dir, tmunu_idx++, step, t_now, gcfg, snap);
-                if (do_cf_slice) {
+                if (do_cf_slice && need_sum_surf) {
                     cf_surf.push_slice(step, t_now, snap, true);
                     if (step == n_steps) cf_surf.finalize_cap(step, t_now, snap);
                 }
+            }
+            if (do_cf_slice && split_sep) {
+                qmd.latch_hcgf_subgroups();
+                CooperFryeHypersurface* g_surfs[3] = {&cf_surf_part, &cf_surf_spec_p, &cf_surf_spec_t};
+                std::vector<HostParticle>* g_halos[3] = {&halo_part, &halo_spec_p, &halo_spec_t};
+                for (int g = 0; g < 3; ++g) {
+                    const HcgfGridSnapshot& snap_g = qmd.compute_hcgf_snapshot(true, -1.0, g);
+                    if (!sep_halos_captured) qmd.extract_halo_for_snapshot(snap_g, fo_cfg.n_fr_fm3, g, *g_halos[g]);
+                    g_surfs[g]->push_slice(step, t_now, snap_g, true);
+                    if (step == n_steps) g_surfs[g]->finalize_cap(step, t_now, snap_g);
+                }
+                sep_halos_captured = true;
             }
 
             const bool do_frame = (!dump_dir.empty() && (step % dump_every == 0));
@@ -936,9 +1334,50 @@ int main(int argc, char** argv) {
         long long halo_b = 0;
         CooperFryeConservationReport cf_rep{};
         const bool ran_cf = (cluster_mode == ClusterMode::FreezeoutThermal && gcfg.boundary != BoundaryMode::PeriodicBox);
-        if (ran_cf) {
+        const bool stream_only_cf = (ran_cf && !out_cf_grid_path.empty() && out_particles_path.empty() &&
+                                     out_particles_iso_path.empty() && flow_csv_path.empty());
+        if (stream_only_cf) {
+            if (need_sum_surf) {
+                cf_surf.write_elements_csv();
+                if (cf_surf.write_elements_binary(qcfg.n_events, is_hic_scenario ? elab_amev : 0.0, is_hic_scenario ? impact_b : 0.0)) {
+                    const auto ssz = std::filesystem::exists(fo_cfg.surface_bin_path)
+                        ? std::filesystem::file_size(fo_cfg.surface_bin_path) : 0ULL;
+                    std::printf(" Output CFSF    : %s (%d elements, %.2f MB, 128B/element binary surface)\n",
+                                fo_cfg.surface_bin_path.c_str(), cf_surf.num_elements(), static_cast<double>(ssz) / (1024.0 * 1024.0));
+                }
+            }
+            if (!split_sep) {
+                stream_write_cf_grid(cf_surf, qmd.halo_baryons(), qcfg.n_events, "Single-Grid-Sum", out_cf_grid_path);
+            } else {
+                const auto t_s0 = std::chrono::high_resolution_clock::now();
+                const CfGridResult r_part = eval_cf_surf_to_grid(cf_surf_part, halo_part, cf_grid_halo, qcfg.n_events);
+                const double dt_p = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t_s0).count();
+                const auto t_s1 = std::chrono::high_resolution_clock::now();
+                const CfGridResult r_sp_p = eval_cf_surf_to_grid(cf_surf_spec_p, halo_spec_p, cf_grid_halo, qcfg.n_events);
+                const CfGridResult r_sp_t = eval_cf_surf_to_grid(cf_surf_spec_t, halo_spec_t, cf_grid_halo, qcfg.n_events);
+                const double dt_sp = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t_s1).count();
+                const CfGridResult r_spec = combine_cf_grid_results({&r_sp_p, &r_sp_t});
+                const CfGridResult r_sep_all = combine_cf_grid_results({&r_part, &r_sp_p, &r_sp_t});
+                std::printf(" HCGF Sub-Fluids: Part elems=%d (<T_fr>=%.2f MeV, B_cf=%.2f + halo=%.2f) | ProjSpec elems=%d (<T_fr>=%.2f MeV, B_cf=%.2f + halo=%.2f) | TargSpec elems=%d (<T_fr>=%.2f MeV, B_cf=%.2f + halo=%.2f)\n",
+                            r_part.n_elems, r_part.mean_t_mev, r_part.cf_cons[0], r_part.b_halo,
+                            r_sp_p.n_elems, r_sp_p.mean_t_mev, r_sp_p.cf_cons[0], r_sp_p.b_halo,
+                            r_sp_t.n_elems, r_sp_t.mean_t_mev, r_sp_t.cf_cons[0], r_sp_t.b_halo);
+                write_cf_grid_json(out_cf_grid_part_path, r_part, qcfg.n_events, "Participants-CF", dt_p);
+                write_cf_grid_json(out_cf_grid_spec_path, r_spec, qcfg.n_events, "Spectators-CF", dt_sp);
+                write_cf_grid_json(out_cf_grid_path, r_sep_all, qcfg.n_events, "Separate-Total", dt_p + dt_sp);
+                if (split_cmp && !out_cf_grid_summed_path.empty()) {
+                    stream_write_cf_grid(cf_surf, qmd.halo_baryons(), qcfg.n_events, "Single-Grid-Sum", out_cf_grid_summed_path);
+                }
+            }
+        } else if (ran_cf) {
             final_particles = qmd.build_cooper_frye_final_state(cf_surf, halo_b, &cf_rep, is_cf_direct_int);
             cf_surf.write_elements_csv();
+            if (cf_surf.write_elements_binary(qcfg.n_events, is_hic_scenario ? elab_amev : 0.0, is_hic_scenario ? impact_b : 0.0)) {
+                const auto ssz = std::filesystem::exists(fo_cfg.surface_bin_path)
+                    ? std::filesystem::file_size(fo_cfg.surface_bin_path) : 0ULL;
+                std::printf(" Output CFSF    : %s (%d elements, %.2f MB, 128B/element binary surface)\n",
+                            fo_cfg.surface_bin_path.c_str(), cf_surf.num_elements(), static_cast<double>(ssz) / (1024.0 * 1024.0));
+            }
         } else {
             final_particles = qmd.download_all();
         }
@@ -955,7 +1394,7 @@ int main(int argc, char** argv) {
                     rel_dH, dP_mag, obs_final.baryon_tot - obs0.baryon_tot, obs_final.charge_tot - obs0.charge_tot);
         std::printf(" Max Prob Seen  : %.4f (overflows: %llu, Pauli blocked: %llu) | Active: %d -> %d\n",
                     final_stats.max_prob_seen, final_stats.prob_overflows, final_stats.pauli_blocked, obs0.n_active, obs_final.n_active);
-        if (ran_cf) {
+        if (ran_cf && !stream_only_cf) {
             const double p_tot_mag = std::sqrt(
                 cf_rep.total_asymptotic.Px_gev * cf_rep.total_asymptotic.Px_gev +
                 cf_rep.total_asymptotic.Py_gev * cf_rep.total_asymptotic.Py_gev +
@@ -970,8 +1409,29 @@ int main(int argc, char** argv) {
         }
         std::printf(" Wall Time      : %.3f s (%.2f ms/step, %.3f ms/event)\n",
                     elapsed_s, 1000.0 * elapsed_s / std::max(1, n_steps), 1000.0 * elapsed_s / qcfg.n_events);
+        if (stream_only_cf) {
+            std::printf("=======================================================================================\n");
+            return 0;
+        }
         save_final_ctrp_and_manifest(final_particles, obs_final.E_tot, epot_f, rel_dH, dP_mag,
                                      obs_final.baryon_tot - obs0.baryon_tot, obs_final.charge_tot - obs0.charge_tot, elapsed_s);
+        if (!out_particles_iso_path.empty() && ran_cf) {
+            const bool prev_aniso = fo_cfg.local_anisotropy;
+            cf_surf.set_local_anisotropy(false);
+            long long halo_iso = 0;
+            CooperFryeConservationReport rep_iso{};
+            const std::vector<HostParticle> raw_iso = qmd.build_cooper_frye_final_state(cf_surf, halo_iso, &rep_iso, is_cf_direct_int, false);
+            cf_surf.set_local_anisotropy(prev_aniso);
+            const std::vector<HostParticle> out_iso = decay_final_ctrp
+                ? (is_cf_direct_int ? decay_all_unstable_deterministic(raw_iso)
+                                    : decay_all_unstable_for_detection(raw_iso, step_cfg.seed))
+                : raw_iso;
+            if (write_ctrp_particles(out_particles_iso_path, out_iso,
+                                     make_ctrp_meta(n_steps, n_steps * dt_fm, obs_final.E_tot, epot_f, decay_final_ctrp))) {
+                std::printf(" Output CTRP ISO: %s (%zu rows, paired Anisotropy=OFF)\n",
+                            out_particles_iso_path.c_str(), out_iso.size());
+            }
+        }
         std::printf("=======================================================================================\n");
 
         if (is_hic_scenario || !flow_csv_path.empty()) {
@@ -1071,6 +1531,7 @@ int main(int argc, char** argv) {
             if (get_species_info(hp.species).baryon_num == 0) flow_input.push_back(hp);
         }
         cf_surf_buu.write_elements_csv();
+        cf_surf_buu.write_elements_binary(n_test, is_hic_scenario ? elab_amev : 0.0, is_hic_scenario ? impact_b : 0.0);
         std::printf(" Cooper-Frye 4D : %d surface elements (n_fr=%.3f fm^-3, N_test=%d, M_over=%d) | int J_B.dSigma = %.2f B/ev | <T_fr> = %.2f MeV | %lld clusters\n",
                     cf_surf_buu.num_elements(), fo_cfg.n_fr_fm3, n_test, fo_cfg.oversample_factor,
                     cf_surf_buu.total_baryon_flux(), cf_surf_buu.mean_T_mev(), cf_surf_buu.clusters_sampled());
@@ -1090,6 +1551,24 @@ int main(int argc, char** argv) {
     std::printf(" Wall Time      : %.3f s (%.2f ms/step)\n", elapsed_s, 1000.0 * elapsed_s / std::max(1, n_steps));
     save_final_ctrp_and_manifest(flow_input, obs_final.E_tot, epot_buu_final, rel_dH, dP_mag,
                                  obs_final.baryon_tot - obs0.baryon_tot, obs_final.charge_tot - obs0.charge_tot, elapsed_s);
+    if (!out_particles_iso_path.empty() && use_cf_hypersurface && cluster_mode == ClusterMode::FreezeoutThermal) {
+        const bool prev_aniso = fo_cfg.local_anisotropy;
+        cf_surf_buu.set_local_anisotropy(false);
+        std::vector<HostParticle> raw_iso = cf_surf_buu.sample_particles(n_test, step_cfg.seed, false);
+        cf_surf_buu.set_local_anisotropy(prev_aniso);
+        for (const auto& hp : particles.download()) {
+            if (get_species_info(hp.species).baryon_num == 0) raw_iso.push_back(hp);
+        }
+        const std::vector<HostParticle> out_iso = decay_final_ctrp
+            ? (is_cf_direct_int ? decay_all_unstable_deterministic(raw_iso)
+                                : decay_all_unstable_for_detection(raw_iso, step_cfg.seed))
+            : raw_iso;
+        if (write_ctrp_particles(out_particles_iso_path, out_iso,
+                                 make_ctrp_meta(n_steps, n_steps * dt_fm, obs_final.E_tot, epot_buu_final, decay_final_ctrp))) {
+            std::printf(" Output CTRP ISO: %s (%zu rows, paired Anisotropy=OFF)\n",
+                        out_particles_iso_path.c_str(), out_iso.size());
+        }
+    }
     std::printf("=======================================================================================\n");
 
     if (is_hic_scenario || !flow_csv_path.empty()) {

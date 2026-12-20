@@ -1,0 +1,196 @@
+dependent_variables:
+- header: {name: v6}
+  qualifiers:
+  - {name: Particle, value: p}
+  - {name: Centrality, value: 20 - 30 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - errors:
+    - {label: stat error, symerror: 0.0033521}
+    - {label: sys error, symerror: 0.0076784}
+    value: 0.001894
+  - errors:
+    - {label: stat error, symerror: 0.0026326}
+    - {label: sys error, symerror: 0.0066625}
+    value: 0.0033028
+  - errors:
+    - {label: stat error, symerror: 0.0023051}
+    - {label: sys error, symerror: 0.0048933}
+    value: 0.0012734
+  - errors:
+    - {label: stat error, symerror: 0.0020717}
+    - {label: sys error, symerror: 0.0050008}
+    value: 0.0073496
+  - errors:
+    - {label: stat error, symerror: 0.0019673}
+    - {label: sys error, symerror: 0.003844}
+    value: 0.0024758
+  - errors:
+    - {label: stat error, symerror: 0.0019013}
+    - {label: sys error, symerror: 0.0038666}
+    value: 0.0041175
+  - errors:
+    - {label: stat error, symerror: 0.0019051}
+    - {label: sys error, symerror: 0.0036211}
+    value: 0.0015466
+  - errors:
+    - {label: stat error, symerror: 0.0020048}
+    - {label: sys error, symerror: 0.0044533}
+    value: 0.0028984
+  - errors:
+    - {label: stat error, symerror: 0.0021346}
+    - {label: sys error, symerror: 0.0057238}
+    value: 0.00021094
+  - errors:
+    - {label: stat error, symerror: 0.0023552}
+    - {label: sys error, symerror: 0.0062446}
+    value: 0.0016063
+  - errors:
+    - {label: stat error, symerror: 0.0027475}
+    - {label: sys error, symerror: 0.0073505}
+    value: 0.0026728
+  - errors:
+    - {label: stat error, symerror: 0.0033111}
+    - {label: sys error, symerror: 0.0083995}
+    value: 0.0058389
+  - errors:
+    - {label: stat error, symerror: 0.0041793}
+    - {label: sys error, symerror: 0.010587}
+    value: 0.0023535
+  - errors:
+    - {label: stat error, symerror: 0.0055889}
+    - {label: sys error, symerror: 0.014506}
+    value: 0.00013057
+  - errors:
+    - {label: stat error, symerror: 0.0078586}
+    - {label: sys error, symerror: 0.011698}
+    value: -0.0032476
+- header: {name: v6}
+  qualifiers:
+  - {name: Particle, value: d}
+  - {name: Centrality, value: 20 - 30 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - errors:
+    - {label: stat error, symerror: 0.0018376}
+    - {label: sys error, symerror: 0.0029219}
+    value: 0.00041864
+  - errors:
+    - {label: stat error, symerror: 0.0015886}
+    - {label: sys error, symerror: 0.0022129}
+    value: 0.0020551
+  - errors:
+    - {label: stat error, symerror: 0.0015266}
+    - {label: sys error, symerror: 0.0021998}
+    value: 0.0027833
+  - errors:
+    - {label: stat error, symerror: 0.0015019}
+    - {label: sys error, symerror: 0.0022611}
+    value: 0.0026626
+  - errors:
+    - {label: stat error, symerror: 0.0014573}
+    - {label: sys error, symerror: 0.0022991}
+    value: 0.0034533
+  - errors:
+    - {label: stat error, symerror: 0.0014719}
+    - {label: sys error, symerror: 0.0021149}
+    value: -0.00045199
+  - errors:
+    - {label: stat error, symerror: 0.0015021}
+    - {label: sys error, symerror: 0.0022704}
+    value: -0.0019993
+  - errors:
+    - {label: stat error, symerror: 0.0015493}
+    - {label: sys error, symerror: 0.0026126}
+    value: 0.0017983
+  - errors:
+    - {label: stat error, symerror: 0.0015979}
+    - {label: sys error, symerror: 0.0030565}
+    value: 0.005131
+  - errors:
+    - {label: stat error, symerror: 0.0016534}
+    - {label: sys error, symerror: 0.003752}
+    value: 0.0066918
+  - errors:
+    - {label: stat error, symerror: 0.0017424}
+    - {label: sys error, symerror: 0.0047742}
+    value: 0.0067049
+  - errors:
+    - {label: stat error, symerror: 0.0019662}
+    - {label: sys error, symerror: 0.0063846}
+    value: 0.0040222
+  - errors:
+    - {label: stat error, symerror: 0.0029568}
+    - {label: sys error, symerror: 0.0062461}
+    value: 0.0051089
+  - {value: empty}
+  - {value: empty}
+- header: {name: v6}
+  qualifiers:
+  - {name: Particle, value: t}
+  - {name: Centrality, value: 20 - 30 %}
+  - {name: Pt, value: '1.0 < $p_{t}$ < 1.5 GeV/c'}
+  values:
+  - errors:
+    - {label: stat error, symerror: 0.0022335}
+    - {label: sys error, symerror: 0.0039715}
+    value: -0.0011742
+  - errors:
+    - {label: stat error, symerror: 0.0021473}
+    - {label: sys error, symerror: 0.0035435}
+    value: 0.0017057
+  - errors:
+    - {label: stat error, symerror: 0.0022054}
+    - {label: sys error, symerror: 0.0034622}
+    value: 0.0025884
+  - errors:
+    - {label: stat error, symerror: 0.0022377}
+    - {label: sys error, symerror: 0.0038082}
+    value: -0.00052323
+  - errors:
+    - {label: stat error, symerror: 0.0023746}
+    - {label: sys error, symerror: 0.0040005}
+    value: -0.00050621
+  - errors:
+    - {label: stat error, symerror: 0.002518}
+    - {label: sys error, symerror: 0.0046765}
+    value: 0.0021377
+  - errors:
+    - {label: stat error, symerror: 0.0026171}
+    - {label: sys error, symerror: 0.0045737}
+    value: -0.0032735
+  - errors:
+    - {label: stat error, symerror: 0.0026302}
+    - {label: sys error, symerror: 0.0053081}
+    value: 0.0018072
+  - errors:
+    - {label: stat error, symerror: 0.0025845}
+    - {label: sys error, symerror: 0.0059292}
+    value: 0.007098
+  - errors:
+    - {label: stat error, symerror: 0.0027921}
+    - {label: sys error, symerror: 0.0096267}
+    value: 0.0085607
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+independent_variables:
+- header: {name: '$y_{cm}$'}
+  values:
+  - {value: -0.6}
+  - {value: -0.5}
+  - {value: -0.4}
+  - {value: -0.3}
+  - {value: -0.2}
+  - {value: -0.1}
+  - {value: 0.0}
+  - {value: 0.1}
+  - {value: 0.2}
+  - {value: 0.3}
+  - {value: 0.4}
+  - {value: 0.5}
+  - {value: 0.6}
+  - {value: 0.7}
+  - {value: 0.8}

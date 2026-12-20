@@ -100,6 +100,7 @@ struct SpeciesInfo {
     TR_SP_ROW(LI5_1687,       5, 3, 3, +1, 1, 4, phys::MASS_DEUTERON + phys::MASS_HELION + 0.000480,    18.83, 0.000267, 2.68, true), \
     TR_SP_ROW(H6_GS,          6, 1, 4, -1, 4, 5, phys::MASS_TRITON + 3.0 * phys::MASS_NEUTRON + 0.00270, 2.70, 0.00160,  2.75, true), \
     TR_SP_ROW(HE6_GS,         6, 2, 0, +1, 2, 1, phys::MASS_HE6,                                   0.00, 0.0,      2.54, false),\
+    /* HE6_180 (2+_1, Ex=1.80 MeV, Gamma=113 keV): pole set ~50 keV above sequential 5He_gs + n / alpha + 2n threshold */ \
     TR_SP_ROW(HE6_180,        6, 2, 4, +1, 2, 5, phys::MASS_HE6 + 0.001850,                        1.80, 0.000113, 2.65, true), \
     TR_SP_ROW(LI6_GS,         6, 3, 2, +1, 0, 3, phys::MASS_LI6,                                   0.00, 0.0,      2.55, false),\
     TR_SP_ROW(LI6_219,        6, 3, 6, +1, 0, 7, phys::MASS_LI6 + 0.002186,                        2.19, 0.000024, 2.62, true), \
@@ -117,7 +118,12 @@ static __device__ __constant__ const SpeciesInfo kDevSpeciesTable[NUM_SPECIES] =
 #undef TR_SP_ROW
 #undef TR_SPECIES_TABLE_INIT
 
+// Bounds-safe host/device lookup into the 58-species hadron & light-cluster (A <= 6) catalog.
+// Returns a sentinel zeroed record (id = -1) when `id` is out of range (e.g. sp_b = -1 in 2->1 formation).
 HD_INLINE constexpr SpeciesInfo get_species_info(int id) {
+    if (id < 0 || id >= NUM_SPECIES) {
+        return SpeciesInfo{-1, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, false};
+    }
 #if defined(__CUDA_ARCH__)
     return kDevSpeciesTable[id];
 #else
@@ -125,9 +131,12 @@ HD_INLINE constexpr SpeciesInfo get_species_info(int id) {
 #endif
 }
 
+// Effective proton (wp) and neutron (wn) constituent weights for mean-field & isovector Lane potentials.
+// For Delta(1232) quartet states, weights follow SU(2) I=3/2 <-> pi(I=1) + N(I=1/2) Clebsch-Gordan projections
+// so that baryon_t3_iso = wn - wp = (-1, -1/3, +1/3, +1) for (Delta++, Delta+, Delta0, Delta-).
 template <typename T>
 HD_INLINE constexpr void get_effective_pn_weights(int id, T& wp, T& wn) {
-    if (is_pion(id)) { wp = T(0); wn = T(0); }
+    if (id < 0 || id >= NUM_SPECIES || is_pion(id)) { wp = T(0); wn = T(0); }
     else if (id == DELTA_PLUSPLUS) { wp = T(1); wn = T(0); }
     else if (id == DELTA_PLUS)     { wp = T(2) / T(3); wn = T(1) / T(3); }
     else if (id == DELTA_ZERO)     { wp = T(1) / T(3); wn = T(2) / T(3); }

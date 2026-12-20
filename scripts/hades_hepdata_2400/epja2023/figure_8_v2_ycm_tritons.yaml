@@ -1,0 +1,344 @@
+dependent_variables:
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 0.35 - 0.4}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - {value: empty}
+  - errors:
+    - {label: stat, symerror: 0.00062721}
+    - {label: syst, symerror: 0.0072957}
+    value: 0.033995
+  - errors:
+    - {label: stat, symerror: 0.00055245}
+    - {label: syst, symerror: 0.008307}
+    value: 0.011038
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 0.55 - 0.6}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.00051332}
+    - {label: syst, symerror: 0.0067361}
+    value: 0.092605
+  - errors:
+    - {label: stat, symerror: 0.00048064}
+    - {label: syst, symerror: 0.005988}
+    value: 0.0652
+  - errors:
+    - {label: stat, symerror: 0.00046837}
+    - {label: syst, symerror: 0.0065829}
+    value: 0.029548
+  - errors:
+    - {label: stat, symerror: 0.00050341}
+    - {label: syst, symerror: 0.00771}
+    value: -0.0045243
+  - errors:
+    - {label: stat, symerror: 0.00056093}
+    - {label: syst, symerror: 0.0076259}
+    value: -0.025958
+  - errors:
+    - {label: stat, symerror: 0.00082125}
+    - {label: syst, symerror: 0.0063055}
+    value: -0.031203
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 0.75 - 0.8}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.00043453}
+    - {label: syst, symerror: 0.0072215}
+    value: 0.12619
+  - errors:
+    - {label: stat, symerror: 0.00045771}
+    - {label: syst, symerror: 0.0063639}
+    value: 0.087658
+  - errors:
+    - {label: stat, symerror: 0.00045949}
+    - {label: syst, symerror: 0.0055996}
+    value: 0.04565
+  - errors:
+    - {label: stat, symerror: 0.00049299}
+    - {label: syst, symerror: 0.0063133}
+    value: -0.00046199
+  - errors:
+    - {label: stat, symerror: 0.00053387}
+    - {label: syst, symerror: 0.0074991}
+    value: -0.039465
+  - errors:
+    - {label: stat, symerror: 0.00057212}
+    - {label: syst, symerror: 0.0078204}
+    value: -0.063951
+  - errors:
+    - {label: stat, symerror: 0.00061157}
+    - {label: syst, symerror: 0.0087271}
+    value: -0.065546
+  - errors:
+    - {label: stat, symerror: 0.0010506}
+    - {label: syst, symerror: 0.012171}
+    value: -0.059355
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 0.95 - 1.0}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.00046819}
+    - {label: syst, symerror: 0.0070693}
+    value: 0.15253
+  - errors:
+    - {label: stat, symerror: 0.00048954}
+    - {label: syst, symerror: 0.0064881}
+    value: 0.10372
+  - errors:
+    - {label: stat, symerror: 0.00049758}
+    - {label: syst, symerror: 0.0052593}
+    value: 0.050803
+  - errors:
+    - {label: stat, symerror: 0.00052572}
+    - {label: syst, symerror: 0.0050481}
+    value: -0.0029678
+  - errors:
+    - {label: stat, symerror: 0.00056789}
+    - {label: syst, symerror: 0.0063396}
+    value: -0.054363
+  - errors:
+    - {label: stat, symerror: 0.00060361}
+    - {label: syst, symerror: 0.0079231}
+    value: -0.090202
+  - errors:
+    - {label: stat, symerror: 0.00062556}
+    - {label: syst, symerror: 0.011147}
+    value: -0.10061
+  - errors:
+    - {label: stat, symerror: 0.00062969}
+    - {label: syst, symerror: 0.019393}
+    value: -0.080855
+  - errors:
+    - {label: stat, symerror: 0.00070223}
+    - {label: syst, symerror: 0.02703}
+    value: -0.046561
+  - errors:
+    - {label: stat, symerror: 0.0027887}
+    - {label: syst, symerror: 0.0298}
+    value: -0.031558
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 1.15 - 1.2}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.00058552}
+    - {label: syst, symerror: 0.0067795}
+    value: 0.16716
+  - errors:
+    - {label: stat, symerror: 0.00057129}
+    - {label: syst, symerror: 0.0064499}
+    value: 0.11191
+  - errors:
+    - {label: stat, symerror: 0.00059567}
+    - {label: syst, symerror: 0.0052989}
+    value: 0.049398
+  - errors:
+    - {label: stat, symerror: 0.00060446}
+    - {label: syst, symerror: 0.0046009}
+    value: -0.011966
+  - errors:
+    - {label: stat, symerror: 0.0006447}
+    - {label: syst, symerror: 0.005488}
+    value: -0.071887
+  - errors:
+    - {label: stat, symerror: 0.00068526}
+    - {label: syst, symerror: 0.0069847}
+    value: -0.11641
+  - errors:
+    - {label: stat, symerror: 0.00070832}
+    - {label: syst, symerror: 0.0096769}
+    value: -0.13324
+  - errors:
+    - {label: stat, symerror: 0.00071285}
+    - {label: syst, symerror: 0.016827}
+    value: -0.11604
+  - errors:
+    - {label: stat, symerror: 0.00069137}
+    - {label: syst, symerror: 0.025102}
+    value: -0.065856
+  - errors:
+    - {label: stat, symerror: 0.0006999}
+    - {label: syst, symerror: 0.028966}
+    value: -0.0099752
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 1.35 - 1.4}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.00080432}
+    - {label: syst, symerror: 0.0070761}
+    value: 0.17059
+  - errors:
+    - {label: stat, symerror: 0.00073065}
+    - {label: syst, symerror: 0.0067611}
+    value: 0.10907
+  - errors:
+    - {label: stat, symerror: 0.00074844}
+    - {label: syst, symerror: 0.0057275}
+    value: 0.043306
+  - errors:
+    - {label: stat, symerror: 0.00074738}
+    - {label: syst, symerror: 0.0048526}
+    value: -0.026976
+  - errors:
+    - {label: stat, symerror: 0.0007793}
+    - {label: syst, symerror: 0.0049955}
+    value: -0.092043
+  - errors:
+    - {label: stat, symerror: 0.0008146}
+    - {label: syst, symerror: 0.0060542}
+    value: -0.14536
+  - errors:
+    - {label: stat, symerror: 0.00085198}
+    - {label: syst, symerror: 0.0080194}
+    value: -0.16732
+  - errors:
+    - {label: stat, symerror: 0.00085938}
+    - {label: syst, symerror: 0.012801}
+    value: -0.15208
+  - errors:
+    - {label: stat, symerror: 0.00084857}
+    - {label: syst, symerror: 0.018428}
+    value: -0.10051
+  - errors:
+    - {label: stat, symerror: 0.00081503}
+    - {label: syst, symerror: 0.022098}
+    value: -0.028628
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 1.55 - 1.6}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.0011709}
+    - {label: syst, symerror: 0.0065872}
+    value: 0.16912
+  - errors:
+    - {label: stat, symerror: 0.001004}
+    - {label: syst, symerror: 0.0067831}
+    value: 0.10021
+  - errors:
+    - {label: stat, symerror: 0.00097943}
+    - {label: syst, symerror: 0.0066391}
+    value: 0.032723
+  - errors:
+    - {label: stat, symerror: 0.00097741}
+    - {label: syst, symerror: 0.0066922}
+    value: -0.046893
+  - errors:
+    - {label: stat, symerror: 0.00099065}
+    - {label: syst, symerror: 0.0058094}
+    value: -0.11565
+  - errors:
+    - {label: stat, symerror: 0.0010235}
+    - {label: syst, symerror: 0.0061678}
+    value: -0.17159
+  - errors:
+    - {label: stat, symerror: 0.0010563}
+    - {label: syst, symerror: 0.0065537}
+    value: -0.19786
+  - errors:
+    - {label: stat, symerror: 0.0010939}
+    - {label: syst, symerror: 0.0082541}
+    value: -0.18243
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 1.75 - 1.8}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.0017734}
+    - {label: syst, symerror: 0.0063588}
+    value: 0.16244
+  - errors:
+    - {label: stat, symerror: 0.001456}
+    - {label: syst, symerror: 0.0071898}
+    value: 0.089353
+  - errors:
+    - {label: stat, symerror: 0.0013406}
+    - {label: syst, symerror: 0.0082282}
+    value: 0.015826
+  - errors:
+    - {label: stat, symerror: 0.0013214}
+    - {label: syst, symerror: 0.0099754}
+    value: -0.06272
+  - errors:
+    - {label: stat, symerror: 0.0012982}
+    - {label: syst, symerror: 0.009009}
+    value: -0.14218
+  - errors:
+    - {label: stat, symerror: 0.0013381}
+    - {label: syst, symerror: 0.0077335}
+    value: -0.19618
+  - errors:
+    - {label: stat, symerror: 0.0013637}
+    - {label: syst, symerror: 0.0069508}
+    value: -0.22614
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+- header: {name: $v_2$}
+  qualifiers:
+  - {name: '$p_{t}$ [GeV/c]', value: 1.95 - 2.0}
+  - {name: Centrality, value: 20 - 30 %}
+  values:
+  - errors:
+    - {label: stat, symerror: 0.0027497}
+    - {label: syst, symerror: 0.0075014}
+    value: 0.15513
+  - errors:
+    - {label: stat, symerror: 0.002194}
+    - {label: syst, symerror: 0.0099436}
+    value: 0.07659
+  - errors:
+    - {label: stat, symerror: 0.0019367}
+    - {label: syst, symerror: 0.013153}
+    value: -0.0026486
+  - errors:
+    - {label: stat, symerror: 0.0019036}
+    - {label: syst, symerror: 0.018847}
+    value: -0.093109
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+  - {value: empty}
+independent_variables:
+- header: {name: '$y_{cm}$'}
+  values:
+  - {high: -0.55, low: -0.65}
+  - {high: -0.45, low: -0.55}
+  - {high: -0.35, low: -0.45}
+  - {high: -0.25, low: -0.35}
+  - {high: -0.15, low: -0.25}
+  - {high: -0.05, low: -0.15}
+  - {high: 0.05, low: -0.05}
+  - {high: 0.15, low: 0.05}
+  - {high: 0.25, low: 0.15}
+  - {high: 0.35, low: 0.25}

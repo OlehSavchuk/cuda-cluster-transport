@@ -1,0 +1,874 @@
+additional_resources:
+- {description: Created with hepdata_lib 0.15.0, location: 'https://doi.org/10.5281/zenodo.1217998'}
+- {description: arXiv, location: 'https://arxiv.org/abs/2208.02740'}
+- {description: Original abstract file, location: abstract.txt}
+- {description: Original submission python-file, location: makeSubmission.py}
+- {description: 'Original root-file (full data-set) contains for each harmonic v1,
+    v2, v3, v4, each particle p, d, t and for the four 10% centrality classes two
+    2D-histograms (one with statistical and the other with systematic uncertainties
+    as error values) additional for v4 two pt-bin-widths (200 and 100 MeV/c) are provided.',
+  location: HADES_Flow_AuAu123_vn_pdt_stat_sys_EPJA59-80.root}
+comment: ''
+data_license: {description: The content can be shared and adapted but you must             give
+    appropriate credit and cannot restrict access to others., name: cc-by-4.0, url: 'https://creativecommons.org/licenses/by/4.0/'}
+hepdata_doi: 10.17182/hepdata.152804.v1
+record_ids:
+- {id: 2132332, type: inspire}
+related_to_hepdata_records: [102468]
+---
+additional_resources:
+- {description: Original data file, location: EPres_vsCent10_AuAu1230_0420.dat}
+- {description: Image file, location: EPres_vsCentAuAu1230_0420_ar2.png}
+- {description: Thumbnail image file, location: thumb_EPres_vsCentAuAu1230_0420_ar2.png}
+data_file: figure_5_event_plane_resolution_10pct.yaml
+description: The resolution $\Re_{n}$ of the first-order spectator event plane for
+  flow coefficients of different orders $n$ as a function of the event centrality
+  (Adamczewski-Musch:2020iio). The circles correspond to centrality intervals of $5
+  \%$ width and the squares to $10 \%$ width (curves are meant to guide the eye).
+keywords:
+- name: observables
+  values: [EP]
+- name: phrases
+  values: [Flow, Event Plane Resolution]
+location: Data from Figure 5 (square marker), located on page 6.
+name: Figure 5 Event Plane Resolution 10pct
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t1
+---
+additional_resources:
+- {description: Original data file, location: EPres_vsCent5_AuAu1230_0420.dat}
+- {description: Image file, location: EPres_vsCentAuAu1230_0420_ar2.png}
+- {description: Thumbnail image file, location: thumb_EPres_vsCentAuAu1230_0420_ar2.png}
+data_file: figure_5_event_plane_resolution_5pct.yaml
+description: The resolution $\Re_{n}$ of the first-order spectator event plane for
+  flow coefficients of different orders $n$ as a function of the event centrality
+  (Adamczewski-Musch:2020iio). The circles correspond to centrality intervals of $5
+  \%$ width and the squares to $10 \%$ width (curves are meant to guide the eye).
+keywords:
+- name: observables
+  values: [EP]
+- name: phrases
+  values: [Flow, Event Plane Resolution]
+location: Data from Figure 5 (circle marker), located on page 6.
+name: Figure 5 Event Plane Resolution 5pct
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t2
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n1.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n1.png}
+data_file: figure_8_v1_ycm_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (left column top row), located on page 10.
+name: Figure 8 v1 ycm Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t3
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n1.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n1.png}
+data_file: figure_8_v1_ycm_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (middle column top row), located on page 10.
+name: Figure 8 v1 ycm Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t4
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n1.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n1.png}
+data_file: figure_8_v1_ycm_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (right column top row), located on page 10.
+name: Figure 8 v1 ycm Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t5
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n2.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n2.png}
+data_file: figure_8_v2_ycm_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (left column second row), located on page 10.
+name: Figure 8 v2 ycm Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t6
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n2.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n2.png}
+data_file: figure_8_v2_ycm_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (middle column second row), located on page 10.
+name: Figure 8 v2 ycm Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t7
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n2.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n2.png}
+data_file: figure_8_v2_ycm_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (right column second row), located on page 10.
+name: Figure 8 v2 ycm Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t8
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n3.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n3.png}
+data_file: figure_8_v3_ycm_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (left column third row), located on page 10.
+name: Figure 8 v3 ycm Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t9
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n3.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n3.png}
+data_file: figure_8_v3_ycm_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (middle column third row), located on page 10.
+name: Figure 8 v3 ycm Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t10
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n3.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n3.png}
+data_file: figure_8_v3_ycm_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $50$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (right column third row), located on page 10.
+name: Figure 8 v3 ycm Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t11
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n4.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n4.png}
+data_file: figure_8_v4_ycm_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $200$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (left column bottom row), located on page 10.
+name: Figure 8 v4 ycm Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t12
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n4.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n4.png}
+data_file: figure_8_v4_ycm_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $200$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (middle column bottom row), located on page 10.
+name: Figure 8 v4 ycm Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t13
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Y_3x1_n4.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Y_3x1_n4.png}
+data_file: figure_8_v4_ycm_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of the centre-of-mass rapidity $y_{cm}$ in transverse momentum intervals
+  of $200$ MeV$/c$ width. Systematic uncertainties are displayed as boxes. Lines are
+  to guide the eye.
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Rapidity Dependence]
+location: Data from Figure 8 (right column bottom row), located on page 10.
+name: Figure 8 v4 ycm Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t14
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n1.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n1.png}
+data_file: figure_9_v1_pt_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (left column top row), located on page 11.
+name: Figure 9 v1 pt Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t15
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n1.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n1.png}
+data_file: figure_9_v1_pt_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (middle column top row), located on page 11.
+name: Figure 9 v1 pt Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t16
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n1.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n1.png}
+data_file: figure_9_v1_pt_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (right column top row), located on page 11.
+name: Figure 9 v1 pt Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t17
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n2.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n2.png}
+data_file: figure_9_v2_pt_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (left column second row), located on page 11.
+name: Figure 9 v2 pt Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t18
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n2.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n2.png}
+data_file: figure_9_v2_pt_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (middle column second row), located on page 11.
+name: Figure 9 v2 pt Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t19
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n2.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n2.png}
+data_file: figure_9_v2_pt_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (right column second row), located on page 11.
+name: Figure 9 v2 pt Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t20
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n3.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n3.png}
+data_file: figure_9_v3_pt_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (left column third row), located on page 11.
+name: Figure 9 v3 pt Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t21
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n3.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n3.png}
+data_file: figure_9_v3_pt_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (middle column third row), located on page 11.
+name: Figure 9 v3 pt Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t22
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n3.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n3.png}
+data_file: figure_9_v3_pt_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (right column third row), located on page 11.
+name: Figure 9 v3 pt Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t23
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n4.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n4.png}
+data_file: figure_9_v4_pt_protons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (left column bottom row), located on page 11.
+name: Figure 9 v4 pt Protons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t24
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n4.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n4.png}
+data_file: figure_9_v4_pt_deuterons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> DEUT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (middle column bottom row), located on page 11.
+name: Figure 9 v4 pt Deuterons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t25
+---
+additional_resources:
+- {description: Image file, location: vn_frag_2030Cent_Pt_3x1_n4.png}
+- {description: Thumbnail image file, location: thumb_vn_frag_2030Cent_Pt_3x1_n4.png}
+data_file: figure_9_v4_pt_tritons.yaml
+description: The flow coefficients $v_{1}$, $v_{2}$, $v_{3}$, and $v_{4}$ (from top
+  to bottom panels) of protons, deuterons and tritons (from left to right panels)
+  in semi-central ($20 - 30 \%$) Au+Au  collisions at $\sqrt{s_{NN}} = 2.4$ GeV as
+  a function of $p_{t}$ in several rapidity intervals chosen symmetrically around
+  mid-rapidity. Systematic uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence]
+location: Data from Figure 9 (right column bottom row), located on page 11.
+name: Figure 9 v4 pt Tritons
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t26
+---
+additional_resources:
+- {description: 'Data file: v1 pt600-900 p', location: HADES_v1_fit_au1230_pt600-900_p.dat}
+- {description: 'Data file: v1 pt1500-1800 p', location: HADES_v1_fit_au1230_pt1500-1800_p.dat}
+- {description: 'Data file: v1 pt600-900 d', location: HADES_v1_fit_au1230_pt600-900_d.dat}
+- {description: 'Data file: v1 pt1500-1800 d', location: HADES_v1_fit_au1230_pt1500-1800_d.dat}
+- {description: 'Data file: v1 pt600-900 t', location: HADES_v1_fit_au1230_pt600-900_t.dat}
+- {description: 'Data file: v1 pt1500-1800 t', location: HADES_v1_fit_au1230_pt1500-1800_t.dat}
+- {description: Image file, location: v1_midrap_pdt_allCent.png}
+- {description: Thumbnail image file, location: thumb_v1_midrap_pdt_allCent.png}
+data_file: figure_10_v1_centrality.yaml
+description: 'Directed (d$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper left panel),
+  triangular (d$v_{3}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper right panel), elliptic
+  ($v_{2}$, lower left panel) and quadrangular ($v_{4}$, lower right panel) flow of
+  protons, deuterons and tritons in two transverse momentum intervals (open symbols:
+  $0.6 < p_{t} < 0.9$ GeV$/c$ and filled symbols: $1.5 <  p_{t} < 1.8$ GeV$/c$) at
+  mid-rapidity in Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV for four centrality
+  classes. Systematic uncertainties are displayed as boxes.'
+keywords:
+- name: observables
+  values: [V1]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence,
+    Centrality Dependence]
+location: Data from Figure 10 (upper left panel), located on page 12.
+name: Figure 10 v1 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t27
+---
+additional_resources:
+- {description: 'Data file: v2 pt600-900 p', location: HADES_v2_fit_au1230_pt600-900_p.dat}
+- {description: 'Data file: v2 pt1500-1800 p', location: HADES_v2_fit_au1230_pt1500-1800_p.dat}
+- {description: 'Data file: v2 pt600-900 d', location: HADES_v2_fit_au1230_pt600-900_d.dat}
+- {description: 'Data file: v2 pt1500-1800 d', location: HADES_v2_fit_au1230_pt1500-1800_d.dat}
+- {description: 'Data file: v2 pt600-900 t', location: HADES_v2_fit_au1230_pt600-900_t.dat}
+- {description: 'Data file: v2 pt1500-1800 t', location: HADES_v2_fit_au1230_pt1500-1800_t.dat}
+- {description: Image file, location: v2_midrap_pdt_allCent.png}
+- {description: Thumbnail image file, location: thumb_v2_midrap_pdt_allCent.png}
+data_file: figure_10_v2_centrality.yaml
+description: 'Directed (d$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper left panel),
+  triangular (d$v_{3}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper right panel), elliptic
+  ($v_{2}$, lower left panel) and quadrangular ($v_{4}$, lower right panel) flow of
+  protons, deuterons and tritons in two transverse momentum intervals (open symbols:
+  $0.6 < p_{t} < 0.9$ GeV$/c$ and filled symbols: $1.5 <  p_{t} < 1.8$ GeV$/c$) at
+  mid-rapidity in Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV for four centrality
+  classes. Systematic uncertainties are displayed as boxes.'
+keywords:
+- name: observables
+  values: [V2]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence,
+    Centrality Dependence]
+location: Data from Figure 10 (upper right panel), located on page 12.
+name: Figure 10 v2 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t28
+---
+additional_resources:
+- {description: 'Data file: v3 pt600-900 p', location: HADES_v3_fit_au1230_pt600-900_p.dat}
+- {description: 'Data file: v3 pt1500-1800 p', location: HADES_v3_fit_au1230_pt1500-1800_p.dat}
+- {description: 'Data file: v3 pt600-900 d', location: HADES_v3_fit_au1230_pt600-900_d.dat}
+- {description: 'Data file: v3 pt1500-1800 d', location: HADES_v3_fit_au1230_pt1500-1800_d.dat}
+- {description: 'Data file: v3 pt600-900 t', location: HADES_v3_fit_au1230_pt600-900_t.dat}
+- {description: 'Data file: v3 pt1500-1800 t', location: HADES_v3_fit_au1230_pt1500-1800_t.dat}
+- {description: Image file, location: v3_midrap_pdt_allCent.png}
+- {description: Thumbnail image file, location: thumb_v3_midrap_pdt_allCent.png}
+data_file: figure_10_v3_centrality.yaml
+description: 'Directed (d$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper left panel),
+  triangular (d$v_{3}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper right panel), elliptic
+  ($v_{2}$, lower left panel) and quadrangular ($v_{4}$, lower right panel) flow of
+  protons, deuterons and tritons in two transverse momentum intervals (open symbols:
+  $0.6 < p_{t} < 0.9$ GeV$/c$ and filled symbols: $1.5 <  p_{t} < 1.8$ GeV$/c$) at
+  mid-rapidity in Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV for four centrality
+  classes. Systematic uncertainties are displayed as boxes.'
+keywords:
+- name: observables
+  values: [V3]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence,
+    Centrality Dependence]
+location: Data from Figure 10 (lower left panel), located on page 12.
+name: Figure 10 v3 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t29
+---
+additional_resources:
+- {description: 'Data file: v4 pt600-900 p', location: HADES_v4_fit_au1230_pt600-900_p.dat}
+- {description: 'Data file: v4 pt1500-1800 p', location: HADES_v4_fit_au1230_pt1500-1800_p.dat}
+- {description: 'Data file: v4 pt600-900 d', location: HADES_v4_fit_au1230_pt600-900_d.dat}
+- {description: 'Data file: v4 pt1500-1800 d', location: HADES_v4_fit_au1230_pt1500-1800_d.dat}
+- {description: 'Data file: v4 pt600-900 t', location: HADES_v4_fit_au1230_pt600-900_t.dat}
+- {description: 'Data file: v4 pt1500-1800 t', location: HADES_v4_fit_au1230_pt1500-1800_t.dat}
+- {description: Image file, location: v4_midrap_pdt_allCent.png}
+- {description: Thumbnail image file, location: thumb_v4_midrap_pdt_allCent.png}
+data_file: figure_10_v4_centrality.yaml
+description: 'Directed (d$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper left panel),
+  triangular (d$v_{3}$/d$y^{\prime}|_{y^{\prime} = 0}$, upper right panel), elliptic
+  ($v_{2}$, lower left panel) and quadrangular ($v_{4}$, lower right panel) flow of
+  protons, deuterons and tritons in two transverse momentum intervals (open symbols:
+  $0.6 < p_{t} < 0.9$ GeV$/c$ and filled symbols: $1.5 <  p_{t} < 1.8$ GeV$/c$) at
+  mid-rapidity in Au+Au collisions at $\sqrt{s_{NN}} = 2.4$ GeV for four centrality
+  classes. Systematic uncertainties are displayed as boxes.'
+keywords:
+- name: observables
+  values: [V4]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence,
+    Centrality Dependence]
+location: Data from Figure 10 (lower right panel), located on page 12.
+name: Figure 10 v4 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t30
+---
+data_file: figure_11_v1v2_energy.yaml
+description: Shown as red points are the slope of $v_{1}$ at mid-rapidity (left panel),
+  d$v_{1}$/d$y^{\prime}|_{y^{\prime} = 0}$, and the $p_{t}$ integrated $v_{2}$ at
+  mid-rapidity (right panel) for protons in Au+Au collisions at $\sqrt{s_{NN}} = 2.4$
+  GeV ($10 - 30 \%$ centrality).
+keywords:
+- name: observables
+  values: [V1, V2]
+- name: reactions
+  values: [AU AU, AU AU --> P X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Inclusive, Transverse Momentum Dependence,
+    Centrality Dependence]
+location: Data from Figure 11, located on page 14.
+name: Figure 11 v1v2 Energy
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t31
+---
+additional_resources:
+- {description: 'Data File: Eccentricities_GlauberMC_vsCent10_AuAu1230', location: Eccentricities_GlauberMC_vsCent10_AuAu1230.dat}
+data_file: table_4_eccentricities.yaml
+description: Parameters describing the initial nucleon distribution for the different
+  centrality classes as calculated within the Glauber-MC approach (Adamczewski-Musch:2017sdk).  Listed
+  are the corresponding average impact parameter $\langle b \rangle$ and the average
+  participant eccentricities $\langle \epsilon_{2} \rangle$ and $\langle \epsilon_{4}
+  \rangle$.
+keywords:
+- name: observables
+  values: [Eccentricities]
+- name: phrases
+  values: [Flow, Eccentricities, Glauber MC]
+location: Data from Table 4, located on page 16.
+name: Table 4 Eccentricities
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t32
+---
+additional_resources:
+- {description: 'Data file: v2 pt600-900 p scaledEps2', location: HADES_v2_fit_au1230_pt600-900_p_scaledEps2.dat}
+- {description: 'Data file: v2 pt1500-1800 p scaledEps2', location: HADES_v2_fit_au1230_pt1500-1800_p_scaledEps2.dat}
+- {description: 'Data file: v2 pt600-900 d scaledEps2', location: HADES_v2_fit_au1230_pt600-900_d_scaledEps2.dat}
+- {description: 'Data file: v2 pt1500-1800 d scaledEps2', location: HADES_v2_fit_au1230_pt1500-1800_d_scaledEps2.dat}
+- {description: 'Data file: v2 pt600-900 t scaledEps2', location: HADES_v2_fit_au1230_pt600-900_t_scaledEps2.dat}
+- {description: 'Data file: v2 pt1500-1800 t scaledEps2', location: HADES_v2_fit_au1230_pt1500-1800_t_scaledEps2.dat}
+- {description: Image file, location: v2_midrap_pdt_allCent_scaledEps2.png}
+- {description: Thumbnail image file, location: thumb_v2_midrap_pdt_allCent_scaledEps2.png}
+data_file: figure_15_v2eps2_centrality.yaml
+description: Scaled elliptic flow of protons, deuterons and tritons in two transverse
+  momentum intervals at mid-rapidity in Au+Au collisions at $\sqrt{s_{NN}} = 2.4$
+  GeV for four centrality classes. The values are divided by the second order eccentricity,
+  $v_{2} / \langle \epsilon_{2} \rangle$, as calculated within the Glauber-MC approach
+  for the corresponding centrality range (see Table 4 Eccentricities). Systematic
+  uncertainties are displayed as boxes.
+keywords:
+- name: observables
+  values: [V2/EPS2]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Eccentricities, Inclusive, Transverse Momentum
+      Dependence, Centrality Dependence]
+location: Data from Figure 15, located on page 16.
+name: Figure 15 v2eps2 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t33
+---
+additional_resources:
+- {description: 'Data file: v4 pt600-900 p scaledEps22', location: HADES_v4_fit_au1230_pt600-900_p_scaledEps22.dat}
+- {description: 'Data file: v4 pt1500-1800 p scaledEps22', location: HADES_v4_fit_au1230_pt1500-1800_p_scaledEps22.dat}
+- {description: 'Data file: v4 pt600-900 d scaledEps22', location: HADES_v4_fit_au1230_pt600-900_d_scaledEps22.dat}
+- {description: 'Data file: v4 pt1500-1800 d scaledEps22', location: HADES_v4_fit_au1230_pt1500-1800_d_scaledEps22.dat}
+- {description: 'Data file: v4 pt600-900 t scaledEps22', location: HADES_v4_fit_au1230_pt600-900_t_scaledEps22.dat}
+- {description: 'Data file: v4 pt1500-1800 t scaledEps22', location: HADES_v4_fit_au1230_pt1500-1800_t_scaledEps22.dat}
+- {description: Image file, location: v4_midrap_pdt_allCent_scaledEps22.png}
+- {description: Thumbnail image file, location: thumb_v4_midrap_pdt_allCent_scaledEps22.png}
+data_file: figure_16_v4eps22_centrality.yaml
+description: Same as in Figure 15, but for the scaled quadrangular flow. The values
+  are divided by the square of second order eccentricity, $v_{4} / \langle \epsilon_{2}
+  \rangle^{2}$ (left panel), and by the fourth order eccentricity, $v_{4} / \langle
+  \epsilon_{4} \rangle$ (right panel).
+keywords:
+- name: observables
+  values: [V4/EPS22]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Eccentricities, Inclusive, Transverse Momentum
+      Dependence, Centrality Dependence]
+location: Data from Figure 16 (left panel), located on page 16.
+name: Figure 16 v4eps22 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t34
+---
+additional_resources:
+- {description: 'Data file: v4 pt600-900 p scaledEps4', location: HADES_v4_fit_au1230_pt600-900_p_scaledEps4.dat}
+- {description: 'Data file: v4 pt1500-1800 p scaledEps4', location: HADES_v4_fit_au1230_pt1500-1800_p_scaledEps4.dat}
+- {description: 'Data file: v4 pt600-900 d scaledEps4', location: HADES_v4_fit_au1230_pt600-900_d_scaledEps4.dat}
+- {description: 'Data file: v4 pt1500-1800 d scaledEps4', location: HADES_v4_fit_au1230_pt1500-1800_d_scaledEps4.dat}
+- {description: 'Data file: v4 pt600-900 t scaledEps4', location: HADES_v4_fit_au1230_pt600-900_t_scaledEps4.dat}
+- {description: 'Data file: v4 pt1500-1800 t scaledEps4', location: HADES_v4_fit_au1230_pt1500-1800_t_scaledEps4.dat}
+- {description: Image file, location: v4_midrap_pdt_allCent_scaledEps4.png}
+- {description: Thumbnail image file, location: thumb_v4_midrap_pdt_allCent_scaledEps4.png}
+data_file: figure_16_v4eps4_centrality.yaml
+description: Same as in Figure 15, but for the scaled quadrangular flow. The values
+  are divided by the square of second order eccentricity, $v_{4} / \langle \epsilon_{2}
+  \rangle^{2}$ (left panel), and by the fourth order eccentricity, $v_{4} / \langle
+  \epsilon_{4} \rangle$ (right panel).
+keywords:
+- name: observables
+  values: [V4/EPS4]
+- name: reactions
+  values: [AU AU, AU AU --> P X, AU AU --> DEUT X, AU AU --> TRIT X]
+- name: cmenergies
+  values: ['2.4']
+- name: phrases
+  values: [Flow, Azimuthal Anisotropy, Eccentricities, Inclusive, Transverse Momentum
+      Dependence, Centrality Dependence]
+location: Data from Figure 16 (right panel), located on page 16.
+name: Figure 16 v4eps4 Centrality
+related_to_table_dois: []
+table_doi: 10.17182/hepdata.152804.v1/t35

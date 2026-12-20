@@ -1,0 +1,42 @@
+dependent_variables:
+- header: {name: $\langle b \rangle$, units: fm}
+  values:
+  - {value: 3.13}
+  - {value: 5.7}
+  - {value: 7.37}
+  - {value: 8.71}
+- header: {name: '$\langle \varepsilon_{2} \rangle$'}
+  values:
+  - errors:
+    - {label: model uncert., symerror: 0.007}
+    value: 0.121
+  - errors:
+    - {label: model uncert., symerror: 0.01}
+    value: 0.235
+  - errors:
+    - {label: model uncert., symerror: 0.008}
+    value: 0.325
+  - errors:
+    - {label: model uncert., symerror: 0.009}
+    value: 0.401
+- header: {name: '$\langle \varepsilon_{4} \rangle$'}
+  values:
+  - errors:
+    - {label: model uncert., symerror: 0.009}
+    value: 0.124
+  - errors:
+    - {label: model uncert., symerror: 0.009}
+    value: 0.183
+  - errors:
+    - {label: model uncert., symerror: 0.01}
+    value: 0.25
+  - errors:
+    - {label: model uncert., symerror: 0.012}
+    value: 0.323
+independent_variables:
+- header: {name: Centrality, units: '%'}
+  values:
+  - {high: 10.0, low: 0.0}
+  - {high: 20.0, low: 10.0}
+  - {high: 30.0, low: 20.0}
+  - {high: 40.0, low: 30.0}

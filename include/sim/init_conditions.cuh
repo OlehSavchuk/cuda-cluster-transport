@@ -108,9 +108,8 @@ inline double sample_thermal_breit_wigner_mass(int res_id, double T_gev, PhiloxR
     if (!sp.is_excited || T_gev <= 1.0e-7) return sp.pole_mass_gev;
 
     const double m_min = resonance_min_mass(res_id), m_max = resonance_max_mass(res_id);
-    const double m0 = sp.pole_mass_gev, w0 = m0 * sp.width_gev;
-    const double th_min = std::atan(((m_min - m0) * (m_min + m0)) / w0);
-    const double th_max = std::atan(((m_max - m0) * (m_max + m0)) / w0);
+    if (m_max <= m_min + 1.0e-8) return m_min + 0.5 * (m_max - m_min);
+    const double m0 = sp.pole_mass_gev, gam0 = sp.width_gev, w0 = m0 * gam0;
 
     auto k2_corr = [T_gev](double m) {
         const double u = T_gev / m;
@@ -118,17 +117,81 @@ inline double sample_thermal_breit_wigner_mass(int res_id, double T_gev, PhiloxR
     };
     const double inv_k2_min = 1.0 / k2_corr(m_min), inv_m_min = 1.0 / m_min, inv_T = 1.0 / T_gev;
 
-    for (int iter = 0; iter < 128; ++iter) {
-        const double th = th_min + (th_max - th_min) * rng.uniform();
-        const double m2 = m0 * m0 + w0 * std::tan(th);
-        if (m2 <= m_min * m_min || m2 >= m_max * m_max) continue;
-        const double m = std::sqrt(m2), g_tot = total_width_gev(res_id, m);
-        if (g_tot <= 0.0) continue;
+    auto mj_weight = [&](double m) {
+        const double mr = m * inv_m_min;
+        return (mr * std::sqrt(mr)) * std::exp(-(m - m_min) * inv_T) * (k2_corr(m) * inv_k2_min);
+    };
+    auto x_width = [&](double m) {
+        return (m > m_min) ? ((m * static_cast<double>(total_width_gev(res_id, static_cast<Real>(m)))) / w0) : 0.0;
+    };
 
-        const double dm2 = (m - m0) * (m + m0), mg = m * g_tot, mr = m * inv_m_min;
-        const double bw_ratio = (mg / w0) * ((dm2 * dm2 + w0 * w0) / (dm2 * dm2 + mg * mg));
-        const double mj_ratio = (mr * std::sqrt(mr)) * std::exp(-(m - m_min) * inv_T) * (k2_corr(m) * inv_k2_min);
-        if (rng.uniform() < (bw_ratio * mj_ratio) * (1.0 / 8.5)) return m;
+    double edges[14];
+    int ne = 0;
+    edges[ne++] = m_min;
+    const double lo_top = (m0 < m_max) ? m0 : m_max;
+    if (lo_top > m_min + 2.0e-8) {
+        constexpr double mults[3] = {8.0, 2.5, 0.7};
+        int added_lo = 0;
+        for (double mult : mults) {
+            const double c = m0 - mult * gam0;
+            if (c > edges[ne - 1] + 1.0e-8 && c < lo_top - 1.0e-8) {
+                edges[ne++] = c;
+                ++added_lo;
+            }
+        }
+        if (added_lo == 0) edges[ne++] = 0.5 * (m_min + lo_top);
+        if (lo_top > edges[ne - 1] + 1.0e-8) edges[ne++] = lo_top;
+    }
+    const double hi_bot = (m0 > m_min) ? m0 : m_min;
+    if (m_max > hi_bot + 2.0e-8) {
+        const double d_max = m_max - hi_bot;
+        const double d_min = std::min(0.7 * gam0, 0.15 * d_max);
+        constexpr int N_HI = 6;
+        const double ratio = std::pow(d_max / std::max(1.0e-12, d_min), 1.0 / N_HI);
+        double step = d_min;
+        for (int k = 0; k < N_HI; ++k) {
+            const double c = hi_bot + step;
+            step *= ratio;
+            if (c > edges[ne - 1] + 1.0e-8 && c < m_max - 1.0e-8) edges[ne++] = c;
+        }
+        if (m_max > edges[ne - 1] + 1.0e-9) edges[ne++] = m_max;
+    }
+    if (ne < 2) return m0;
+
+    const int nb = ne - 1;
+    double u_peak[13], area[13], area_sum = 0.0;
+    const double pref = 2.0 / (phys::PI * w0);
+    for (int j = 0; j < nb; ++j) {
+        const double ma_b = edges[j], mb_b = edges[j + 1];
+        const double x_lo = x_width(ma_b), x_hi = x_width(mb_b);
+        const double ya = ((ma_b - m0) * (ma_b + m0)) / w0;
+        const double yb = ((mb_b - m0) * (mb_b + m0)) / w0;
+        const double ymin2 = (ma_b <= m0 && m0 <= mb_b) ? 0.0 : std::min(ya * ya, yb * yb);
+        const double x_pk = std::min(x_hi, std::max(x_lo, std::sqrt(ymin2)));
+        const double den = ymin2 + x_pk * x_pk;
+        const double a_bound = (den > 0.0) ? (pref * mb_b * x_pk / den) : 0.0;
+        const double mr_hi = mb_b * inv_m_min;
+        const double k2_hi = std::max(k2_corr(ma_b), k2_corr(mb_b)) * inv_k2_min;
+        const double mj_bound = (mr_hi * std::sqrt(mr_hi)) * std::exp(-(ma_b - m_min) * inv_T) * k2_hi;
+        u_peak[j] = 1.002 * a_bound * mj_bound;
+        area[j] = u_peak[j] * (mb_b - ma_b);
+        area_sum += area[j];
+    }
+    if (area_sum <= 0.0) return m0;
+
+    for (int iter = 0; iter < 128; ++iter) {
+        const double r = rng.uniform() * area_sum;
+        double acc = 0.0;
+        int jb = nb - 1;
+        for (int j = 0; j < nb; ++j) {
+            acc += area[j];
+            if (r <= acc) { jb = j; break; }
+        }
+        if (u_peak[jb] <= 0.0) continue;
+        const double m = edges[jb] + rng.uniform() * (edges[jb + 1] - edges[jb]);
+        if (m <= m_min || m >= m_max) continue;
+        const double f_true = static_cast<double>(spectral_function_raw(res_id, static_cast<Real>(m))) * mj_weight(m);
+        if (rng.uniform() * u_peak[jb] < f_true) return m;
     }
     return m0;
 }
@@ -404,16 +467,13 @@ inline std::vector<HostParticle> init_canonical_md_box_ensemble(
     double u_dual = -0.10;
 
     for (int iter = 0; iter < 5; ++iter) {
-        double psi0 = 0.0;
+        // Exact dual MD potential of MeanFieldGrid (eval_node_potentials): u_md_dual = 0.5 * C_md * (rho_B / rho0)
+        double baryon_sum = 0.0;
         for (const auto& hp : cur) {
             const int B = get_species_info(hp.species).baryon_num;
-            if (B > 0) {
-                const double inv_B = 1.0 / static_cast<double>(B);
-                const double q2 = (hp.px * hp.px + hp.py * hp.py + hp.pz * hp.pz) * (inv_B * inv_B);
-                psi0 += static_cast<double>(B) / (1.0 + q2 / lam2);
-            }
+            if (B > 0) baryon_sum += static_cast<double>(B);
         }
-        u_dual = (C_md_gev / rho0_fm3) * (psi0 / (vol * static_cast<double>(n_test)));
+        u_dual = 0.5 * (C_md_gev / rho0_fm3) * (baryon_sum / (vol * static_cast<double>(n_test)));
 
         std::vector<HostParticle> next_p;
         PhiloxRng pos_rng(seed ^ 0x51515ULL, static_cast<std::uint64_t>(iter), 1ULL);

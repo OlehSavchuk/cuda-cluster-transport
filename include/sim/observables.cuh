@@ -46,7 +46,8 @@ __global__ void reduce_observables_kernel(ParticleSoAView p, double* d_scalars, 
     int l_act = 0;
     for (int i = blockIdx.x * blockDim.x + threadIdx.x; i < p.n; i += blockDim.x * gridDim.x) {
         if (!p.active[i]) continue;
-        const Real w_fo = (p.freezeout_tag[i] > 1) ? (Real(1) / static_cast<Real>(p.freezeout_tag[i])) : Real(1);
+        // Support signed (+M / -M) freeze-out oversampling tags cleanly on GPU
+        const Real w_fo = (p.freezeout_tag[i] != 0) ? (Real(1) / static_cast<Real>(p.freezeout_tag[i])) : Real(1);
         const Real E = p.E[i], px = p.px[i], py = p.py[i], pz = p.pz[i], m = p.mass[i];
         const Real inv_E = Real(1) / E;
         const int sp_id = p.species[i];
@@ -118,7 +119,7 @@ public:
         double b_acc = 0.0, q_acc = 0.0;
         for (int i = 0; i < np; ++i) {
             if (!pview.active[i]) continue;
-            const double w_fo = (pview.freezeout_tag[i] > 1) ? (1.0 / static_cast<double>(pview.freezeout_tag[i])) : 1.0;
+            const double w_fo = (pview.freezeout_tag[i] != 0) ? (1.0 / static_cast<double>(pview.freezeout_tag[i])) : 1.0;
             const double E = pview.E[i], px = pview.px[i], py = pview.py[i], pz = pview.pz[i], m = pview.mass[i];
             const double inv_E = 1.0 / E;
             const int sp_id = pview.species[i];

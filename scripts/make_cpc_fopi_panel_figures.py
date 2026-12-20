@@ -36,7 +36,7 @@ FOPI_250_JSON = ROOT / "scripts" / "fopi_exp_auau250.json"
 OUT_ROOT = ROOT / "output" / "fopi_qmd_sm_hm_final"
 PAPER_FIG_DIR = ROOT / "paper" / "figures"
 ASSETS_DIR = ROOT / "assets"
-ARTIFACT_DIR = Path("/home/olehs/.gemini/antigravity/brain/b742a01c-4a84-4699-ba24-1609314dddf7")
+ARTIFACT_DIR = Path(os.environ.get("FOPI_ARTIFACT_DIR", "")) if os.environ.get("FOPI_ARTIFACT_DIR") else (ROOT / "output" / "artifacts_ignore")
 
 ENERGIES = [90, 120, 150, 250, 400, 600, 800, 1000, 1200, 1500]
 PANEL_LETTERS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]

@@ -25,9 +25,21 @@ struct CrossSectionConfig {
     double sigma_const_mb = 40.0;
     double sigma_nn_max_mb = 250.0;
     double excited_radius_scale = 1.0;
-    double density_screen_nu = 1.40;  // Danielewicz (NPA 673, 375) geometric screening sigma_0 = nu * rho^(-2/3) [fm^2]
-    double gmat_p0_gev = 0.335;       // Fermi-sphere overlap G-matrix threshold p_cm ~ 1.25 p_F (0.335 GeV/c)
+    double density_screen_nu = 0.0;   // Optional Danielewicz (NPA 673, 375) geometric screening sigma_0 = nu * rho^(-2/3) [fm^2] (0 = off)
+    double gmat_p0_gev = 0.0;         // Optional Brueckner G-matrix Fermi-overlap screening scale p_0 [GeV/c] (0 = off; m* Jacobian handles default med-xs)
+    double urqmd_hi_uc = 0.0;         // Transition u_c = rho_c / rho_0 for Danielewicz (low-rho) -> UrQMD (high-rho) interpolation (0 = off)
+    double urqmd_hi_power = 4.0;      // Hill exponent n in w_hi(u) = u^n / (u^n + u_c^n)
+    double urqmd_hi_max_mb = 55.0;    // UrQMD dense-matter low-p_cm NN elastic cap [mb]
 };
+
+HD_INLINE Real eval_urqmd_hi_weight(Real rho_med_fm3, const CrossSectionConfig& cfg) {
+    if (cfg.urqmd_hi_uc <= 0.0 || rho_med_fm3 <= Real(1.0e-5)) return Real(0);
+    const Real u = rho_med_fm3 * Real(1.0 / 0.160);
+    const Real uc = static_cast<Real>(cfg.urqmd_hi_uc);
+    const Real p = static_cast<Real>(cfg.urqmd_hi_power);
+    const Real un = std::pow(u, p);
+    return un / (un + std::pow(uc, p));
+}
 
 HD_INLINE Real smoothstep01(Real x) {
     if (x <= Real(0)) return Real(0);
@@ -115,16 +127,26 @@ HD_INLINE Real elastic_cross_section_fm2(int id1, int id2,
         } else {
             sig_fm2 = sigma_nn_elastic_mb(sp1.charge == sp2.charge, kin.gamma_rel, sig_max) * mb2fm2;
         }
-        if (rho_med_fm3 > Real(1.0e-4) && cfg.density_screen_nu > 0.0) {
-            // Dirac-Brueckner G-matrix intermediate-state Pauli suppression for overlapping Fermi spheres
-            // (|p1 - p2| < 2 p_F <=> p_cm < p_F ~ 0.275 GeV/c) combined with Danielewicz screening sigma_0 = nu_eff * rho^(-2/3)
-            const Real p0_inv = (cfg.gmat_p0_gev > 1.0e-4) ? static_cast<Real>(1.0 / cfg.gmat_p0_gev) : Real(0);
-            const Real x_pf = kin.p_cm * p0_inv;
-            const Real x2 = x_pf * x_pf;
-            const Real x6 = x2 * x2 * x2;
-            const Real g_mat = (p0_inv > Real(0)) ? ((Real(0.14) + x6) / (Real(1.0) + x6)) : Real(1.0);
-            const Real sig0_fm2 = static_cast<Real>(cfg.density_screen_nu) * g_mat * std::pow(rho_med_fm3, Real(-2.0 / 3.0));
-            sig_fm2 = sig0_fm2 * std::tanh(sig_fm2 / sig0_fm2);
+        const Real sig_vac_fm2 = sig_fm2;
+        if (rho_med_fm3 > Real(1.0e-4)) {
+            if (cfg.gmat_p0_gev > 1.0e-4) {
+                const Real x_pf = kin.p_cm * static_cast<Real>(1.0 / cfg.gmat_p0_gev);
+                const Real x2 = x_pf * x_pf;
+                const Real x6 = x2 * x2 * x2;
+                const Real u_med = std::min(Real(2.5), rho_med_fm3 / Real(0.16));
+                const Real floor_g = Real(1.0) / (Real(1.0) + Real(0.55) * u_med);
+                sig_fm2 *= (floor_g + x6) / (Real(1.0) + x6);
+            }
+            if (cfg.density_screen_nu > 0.0) {
+                // Pure Danielewicz (NPA 673, 375) geometric inter-particle spacing ceiling sigma_0 = nu * rho^(-2/3)
+                const Real sig0_fm2 = static_cast<Real>(cfg.density_screen_nu) * std::pow(rho_med_fm3, Real(-2.0 / 3.0));
+                sig_fm2 = sig0_fm2 * std::tanh(sig_fm2 / sig0_fm2);
+            }
+            const Real w_hi = eval_urqmd_hi_weight(rho_med_fm3, cfg);
+            if (w_hi > Real(0)) {
+                const Real sig_urqmd_fm2 = std::min(sig_vac_fm2, static_cast<Real>(cfg.urqmd_hi_max_mb) * mb2fm2);
+                sig_fm2 = (Real(1) - w_hi) * sig_fm2 + w_hi * sig_urqmd_fm2;
+            }
         }
         return sig_fm2;
     }

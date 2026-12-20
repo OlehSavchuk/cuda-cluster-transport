@@ -379,21 +379,38 @@ HD_FUNC Real scan_inelastic_2to2_majorants(int id1, int id2, const FourVector& p
     const int n_scan = enable_clusters ? NUM_INELASTIC_2TO2_CHANNELS : 28;
     Real w_sum = Real(0);
     int n_kept = 0;
+#if defined(__CUDA_ARCH__)
+    #pragma unroll 1
+#endif
     for (int ci = 0; ci < n_scan; ++ci) {
         const int ch = enable_clusters ? ci : HADRON_ONLY_CHS[ci];
         int o3 = -1, o4 = -1;
         if (!match_inelastic_2to2_channel(ch, id1, id2, o3, o4)) continue;
         Real w = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s, norms, scale_factor, o3, o4, model);
         if (use_med_xs) {
+            const SpeciesInfo sp3 = get_species_info(o3), sp4 = get_species_info(o4);
+            const Real m_th_out = (sp3.is_excited ? resonance_min_mass(o3) : static_cast<Real>(sp3.pole_mass_gev)) +
+                                  (sp4.is_excited ? resonance_min_mass(o4) : static_cast<Real>(sp4.pole_mass_gev));
+            const SpeciesInfo sp1 = get_species_info(id1), sp2 = get_species_info(id2);
+            const Real m_th_in = (sp1.is_excited ? resonance_min_mass(id1) : static_cast<Real>(sp1.pole_mass_gev)) +
+                                 (sp2.is_excited ? resonance_min_mass(id2) : static_cast<Real>(sp2.pole_mass_gev));
+            const Real m_th = ((m_th_out > m_th_in) ? m_th_out : m_th_in) + Real(0.020);
             int t3 = -1, t4 = -1;
             const Real wp1 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s + Real(0.11), norms, scale_factor, t3, t4, model);
             const Real wp2 = inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s + Real(0.22), norms, scale_factor, t3, t4, model);
-            const Real wm = (sqrt_s > Real(0.15))
-                ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, sqrt_s - Real(0.11), norms, scale_factor, t3, t4, model)
+            const Real s_lo1 = ((sqrt_s - Real(0.05)) > m_th) ? (sqrt_s - Real(0.05)) : m_th;
+            const Real s_lo2 = ((sqrt_s - Real(0.11)) > m_th) ? (sqrt_s - Real(0.11)) : m_th;
+            const Real wm1 = (sqrt_s > m_th)
+                ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, s_lo1, norms, scale_factor, t3, t4, model)
+                : Real(0);
+            const Real wm2 = (sqrt_s > m_th && s_lo2 < s_lo1 - Real(1.0e-4))
+                ? inelastic_2to2_vmoller_sigma_fm2(ch, id1, id2, p1, p2, s_lo2, norms, scale_factor, t3, t4, model)
                 : Real(0);
             Real wmax = (wp1 > w) ? wp1 : w;
             if (wp2 > wmax) wmax = wp2;
-            if (wm > wmax) wmax = wm;
+            if (wm1 > wmax) wmax = wm1;
+            if (wm2 > wmax) wmax = wm2;
+            // Stage-A majorant safety factor for in-medium threshold shifts & QMD (1 + 0.45*min(2.5,u_med))*jac_ratio <= 1.91
             const Real mig_maj = is_obe_delta_channel(ch) ? Real(2.15) : Real(1.35);
             w = mig_maj * wmax;
         }

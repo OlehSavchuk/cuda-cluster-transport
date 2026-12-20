@@ -196,6 +196,22 @@ private:
             {"lorentz_wavepackets", "--lorentz-qmd"},
             {"pauli_pot", "--pauli-pot"},
             {"pauli_potential", "--pauli-pot"},
+            {"sym_gamma", "--sym-gamma"},
+            {"gamma_sym", "--sym-gamma"},
+            {"md_iso_mev", "--md-iso-mev"},
+            {"cmd_iso_mev", "--md-iso-mev"},
+            {"esym_mev", "--esym-mev"},
+            {"lsym_mev", "--lsym-mev"},
+            {"ksym_mev", "--ksym-mev"},
+            {"k0_mev", "--k0-mev"},
+            {"k0", "--k0-mev"},
+            {"q0_mev", "--q0-mev"},
+            {"q0", "--q0-mev"},
+            {"cmd_mev", "--cmd-mev"},
+            {"lam_md_gev", "--lam-md-gev"},
+            {"g_sur_mev", "--g-sur-mev"},
+            {"gmat_p0_gev", "--gmat-p0-gev"},
+            {"xs_screen_nu", "--xs-screen-nu"},
             {"reactions", "--reactions"},
             {"inel_model", "--inel-model"},
             {"inelastic_model", "--inel-model"},
@@ -214,9 +230,18 @@ private:
             {"freezeout_surface", "--fo-surface"},
             {"cf_mode", "--cf-mode"},
             {"cooper_frye_mode", "--cf-mode"},
+            {"cf_pions", "--cf-pions"},
+            {"mu_pi", "--cf-pions"},
+            {"subcell_deconv", "--subcell-deconv"},
+            {"wigner_hcgf", "--wigner-hcgf"},
+            {"wigner", "--wigner-hcgf"},
+            {"wigner_samples", "--wigner-samples"},
             {"nfr", "--nfr"},
             {"n_fr", "--nfr"},
             {"n_fr_fm3", "--nfr"},
+            {"min_t_fr", "--min-T-fr"},
+            {"min_t_mev", "--min-T-fr"},
+            {"forbid_alpha_cond", "--forbid-alpha-cond"},
             {"fo_oversample", "--fo-oversample"},
             {"oversample", "--fo-oversample"},
             {"sampling", "--sampling"},
@@ -233,6 +258,8 @@ private:
             {"out", "--out"},
             {"out_particles", "--out-particles"},
             {"particles_file", "--out-particles"},
+            {"out_particles_iso", "--out-particles-iso"},
+            {"particles_iso_file", "--out-particles-iso"},
             {"frames_every", "--frames-every"},
             {"save_frames_every", "--frames-every"},
             {"tmunu_every", "--tmunu-every"},
@@ -241,6 +268,8 @@ private:
             {"timeseries_csv", "--csv"},
             {"flow_csv", "--flow-csv"},
             {"freezeout_cells_csv", "--freezeout-cells-csv"},
+            {"out_surface", "--out-surface"},
+            {"surface_file", "--out-surface"},
             {"dump_dir", "--dump-dir"},
             {"dump_every", "--dump-every"},
             {"dump_limit", "--dump-limit"},
@@ -256,7 +285,9 @@ private:
         std::string norm_v = v;
         if (it->second == "--pauli" || it->second == "--coulomb" || it->second == "--anisotropy" ||
             it->second == "--in-medium-xs" || it->second == "--decay-final" ||
-            it->second == "--antisym" || it->second == "--lorentz-qmd" || it->second == "--pauli-pot") {
+            it->second == "--antisym" || it->second == "--lorentz-qmd" || it->second == "--pauli-pot" ||
+            it->second == "--cf-pions" || it->second == "--subcell-deconv" || it->second == "--wigner-hcgf" ||
+            it->second == "--forbid-alpha-cond") {
             if (is_truthy(v)) norm_v = "on";
             else if (is_falsy(v)) norm_v = "off";
         }

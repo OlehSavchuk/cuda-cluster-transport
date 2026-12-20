@@ -124,7 +124,7 @@ HD_FUNC int try_pair_reaction(ParticleSoAView& p, int idx1, int idx2, Real rate_
 
     const bool use_med_ec = conserve_med_ec && mf_view.cfg.is_active();
     const bool use_med_xs = rxn_cfg.in_medium_xs && use_med_ec;
-    constexpr Real EL_MED_MAJ = Real(1.25);
+    constexpr Real EL_MED_MAJ = Real(1.65);
 
     const Real w_el_vac = rxn_cfg.enable_elastic ? (kin.v_moller * elastic_cross_section_fm2(id1, id2, kin, xs_cfg)) : Real(0);
     const Real w_el = use_med_xs ? (EL_MED_MAJ * w_el_vac) : w_el_vac;
@@ -589,6 +589,7 @@ __global__ void collide_disjoint_pairs_kernel(ParticleSoAView p, GridView g, Cro
     if (static_cast<double>(l_max_prob) > *d_max_prob) portable_atomic_max_double(d_max_prob, static_cast<double>(l_max_prob));
 }
 
+template <bool ElasticOnly = false>
 __global__ void collide_all_pairs_kernel(ParticleSoAView p, GridView g, CrossSectionConfig xs_cfg,
                                          ReactionKernelFlags rxn_flags,
                                          const SpectralNormTable* __restrict__ d_norms,
@@ -621,9 +622,51 @@ __global__ void collide_all_pairs_kernel(ParticleSoAView p, GridView g, CrossSec
             const int idx2 = cell_indices[b];
             if (!p.active[idx2] || p.collided[idx2] > 0) continue;
             ++l_tested;
-            const int outcome = try_pair_reaction(
-                p, idx1, idx2, rate_prefactor, g.cfg, xs_cfg, rxn_flags, *d_norms, mf_view, conserve_med_ec,
-                pauli_view, rng, &d_stats[4], &d_stats[6], &l_max_prob);
+            int outcome = 0;
+            if constexpr (ElasticOnly) {
+                if (rxn_flags.enable_elastic && !(pauli_view.cfg.enabled && p.collided[idx1] < 0 && p.collided[idx1] == p.collided[idx2])) {
+                    const Real m1 = p.mass[idx1], m2 = p.mass[idx2];
+                    const FourVector p1_in{p.E[idx1], p.px[idx1], p.py[idx1], p.pz[idx1]};
+                    const FourVector p2_in{p.E[idx2], p.px[idx2], p.py[idx2], p.pz[idx2]};
+                    const PairKinematics kin = compute_pair_kinematics(p1_in, m1, p2_in, m2);
+                    constexpr Real pcm_eps = (sizeof(Real) == 4) ? Real(1.0e-7) : static_cast<Real>(1.0e-12);
+                    constexpr Real vmol_eps = (sizeof(Real) == 4) ? Real(1.0e-7) : static_cast<Real>(1.0e-15);
+                    if (kin.p_cm > pcm_eps && kin.v_moller > vmol_eps) {
+                        const int id1 = p.species[idx1], id2 = p.species[idx2];
+                        if (rxn_flags.enable_nuclear_clusters ||
+                            (get_species_info(id1).baryon_num < 2 && get_species_info(id2).baryon_num < 2)) {
+                            const Real prob = kin.v_moller * elastic_cross_section_fm2(id1, id2, kin, xs_cfg) * rate_prefactor;
+                            if (prob > l_max_prob) l_max_prob = prob;
+                            if (prob > Real(1)) portable_atomic_add_ull(&d_stats[4], 1ULL);
+                            if (rng.uniform_real() < prob) {
+                                Real cos_th = Real(0), phi = Real(0);
+                                sample_elastic_angles(id1, id2, kin, xs_cfg, rng, cos_th, phi);
+                                FourVector p1_out{}, p2_out{};
+                                scatter_elastic_2to2(p1_in, m1, p2_in, m2, kin, cos_th, phi, p1_out, p2_out);
+                                bool ok_p = true;
+                                if (pauli_view.cfg.enabled) {
+                                    const Real f3 = eval_pauli_f(pauli_view, id1, p.x[idx1], p.y[idx1], p.z[idx1], p1_out.x, p1_out.y, p1_out.z);
+                                    const Real f4 = eval_pauli_f(pauli_view, id2, p.x[idx2], p.y[idx2], p.z[idx2], p2_out.x, p2_out.y, p2_out.z);
+                                    if (rng.uniform_real() >= (Real(1) - f3) * (Real(1) - f4)) {
+                                        portable_atomic_add_ull(&d_stats[6], 1ULL);
+                                        ok_p = false;
+                                    }
+                                }
+                                if (ok_p) {
+                                    p.E[idx1] = p1_out.t; p.px[idx1] = p1_out.x; p.py[idx1] = p1_out.y; p.pz[idx1] = p1_out.z;
+                                    p.E[idx2] = p2_out.t; p.px[idx2] = p2_out.x; p.py[idx2] = p2_out.y; p.pz[idx2] = p2_out.z;
+                                    p.collided[idx1] = p.collided[idx2] = 1;
+                                    outcome = 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                outcome = try_pair_reaction(
+                    p, idx1, idx2, rate_prefactor, g.cfg, xs_cfg, rxn_flags, *d_norms, mf_view, conserve_med_ec,
+                    pauli_view, rng, &d_stats[4], &d_stats[6], &l_max_prob);
+            }
             if (outcome > 0) {
                 if (outcome == 1) ++l_el;
                 else if (outcome == 2) ++l_inel;
@@ -782,9 +825,18 @@ public:
                     (sub == 0), step_cfg_.seed, sub_counter, d_stats, d_maxp);
             } else {
                 constexpr int TPB = 128;
-                detail::collide_all_pairs_kernel<<<(n_active_cells + TPB - 1) / TPB, TPB>>>(
-                    pview, gview, xs_cfg_, rxn_flags, d_norms_.data(), mf_view, med_ec, pauli_view, sub_dt, step_cfg_.n_test,
-                    step_cfg_.seed, sub_counter, d_stats, d_maxp);
+                const bool elastic_only = !rxn_flags.enable_inelastic_2to2 &&
+                                          !rxn_flags.enable_resonance_2to1_and_decays &&
+                                          !(med_ec && mf_view.cfg.is_active());
+                if (elastic_only) {
+                    detail::collide_all_pairs_kernel<true><<<(n_active_cells + TPB - 1) / TPB, TPB>>>(
+                        pview, gview, xs_cfg_, rxn_flags, d_norms_.data(), mf_view, med_ec, pauli_view, sub_dt, step_cfg_.n_test,
+                        step_cfg_.seed, sub_counter, d_stats, d_maxp);
+                } else {
+                    detail::collide_all_pairs_kernel<false><<<(n_active_cells + TPB - 1) / TPB, TPB>>>(
+                        pview, gview, xs_cfg_, rxn_flags, d_norms_.data(), mf_view, med_ec, pauli_view, sub_dt, step_cfg_.n_test,
+                        step_cfg_.seed, sub_counter, d_stats, d_maxp);
+                }
             }
             CUDA_CHECK(cudaGetLastError());
 #else
