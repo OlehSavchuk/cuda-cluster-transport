@@ -21,7 +21,8 @@ from run_hades_5d_ksym_500ev_design import BIN_FP32, BOX_FM, GRID_N, N_FR, SUBST
 
 
 def run_one_8d_job(out_dir: Path, xs_urqmd_hi: str, pt_idx: int, dtag: str, dm: dict, elab: int, steps: int,
-                   dt_fm: float, fo_every: int, nev: int, seed: int, save_surfaces: bool = False) -> tuple[str, float, bool, str]:
+                   dt_fm: float, fo_every: int, nev: int, seed: int, save_surfaces: bool = False,
+                   qmd_L: float = 0.7225, wigner_sigma: float = 0.85) -> tuple[str, float, bool, str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{dtag}_e{elab:04d}_c2"
     grid_fp = out_dir / f"{stem}.integrate_ov1.json"
@@ -42,7 +43,7 @@ def run_one_8d_job(out_dir: Path, xs_urqmd_hi: str, pt_idx: int, dtag: str, dm: 
     cmd = [
         str(BIN_FP32), "--mode", "qmd", "--fo-surface", "cooper-frye", "--cf-mode", "integrate",
         "--hcgf-split", "off",
-        "--A-nuc", "197", "--Z-nuc", "79", "--qmd-L", "0.7225", "--wigner-sigma", "0.85",
+        "--A-nuc", "197", "--Z-nuc", "79", "--qmd-L", f"{qmd_L:.4f}", "--wigner-sigma", f"{wigner_sigma:.4f}",
         "--wigner-hcgf", "on", "--wigner-samples", str(WIGNER_SAMPLES),
         "--elab-amev", f"{float(elab):.1f}", "--impact-b", f"{B_RMS_FOPI:.4f}",
         "--nevents", str(nev), "--box", f"{BOX_FM:.1f}", "--grid", str(GRID_N),
@@ -91,6 +92,8 @@ def main():
     ap.add_argument("--xs-urqmd-hi", type=str, default="off", help="Transition u_c for Danielewicz<->UrQMD XS")
     ap.add_argument("--out-dir", type=str, default="", help="Override output directory")
     ap.add_argument("--save-surfaces", action="store_true", help="Save binary 4D Cooper-Frye .cfsf hypersurfaces")
+    ap.add_argument("--qmd-L", type=float, default=0.7225, help="QMD Gaussian wavepacket L [fm^2]")
+    ap.add_argument("--wigner-sigma", type=float, default=0.85, help="Wigner spatial smearing sigma_r [fm]")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir) if args.out_dir else FOPI_8D_DIR
@@ -104,7 +107,7 @@ def main():
         dtag, dm = specs[pt_idx]
         for elab, steps, dt_fm, fo_every in reversed(FOPI_6E_SCHED):
             seed = 20710000 + pt_idx * 4000 + elab
-            jobs.append((out_dir, args.xs_urqmd_hi, pt_idx, dtag, dm, elab, steps, dt_fm, fo_every, args.nev, seed, args.save_surfaces))
+            jobs.append((out_dir, args.xs_urqmd_hi, pt_idx, dtag, dm, elab, steps, dt_fm, fo_every, args.nev, seed, args.save_surfaces, args.qmd_L, args.wigner_sigma))
 
     print(f"=== Running 8D FOPI 0.4-1.5 AGeV Design Slice [{i_lo}..{i_hi}) -> {len(jobs)} Jobs "
           f"(nev={args.nev}, xs_urqmd_hi={args.xs_urqmd_hi}, out={out_dir.name}, workers={args.workers}) ===", flush=True)
