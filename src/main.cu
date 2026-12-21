@@ -424,6 +424,7 @@ int main(int argc, char** argv) {
         else if (arg == "--nfr") nfr_fm3 = std::stod(next_str());
         else if (arg == "--min-T-fr" || arg == "--min-T-mev") min_T_fr_mev = std::max(0.5, std::stod(next_str()));
         else if (arg == "--forbid-alpha-cond") forbid_alpha_cond = parse_on(next_str());
+        else if (arg == "--alpha-bshift-mev") fo_detail::alpha_bshift_gev_ref() = std::stod(next_str()) * 1.0e-3;
         else if (arg == "--freezeout-every") freezeout_every = std::stoi(next_str());
         else if (arg == "--freezeout-tmin") freezeout_tmin = std::stod(next_str());
         else if (arg == "--freezeout-cells-csv") freezeout_cells_csv = next_str();

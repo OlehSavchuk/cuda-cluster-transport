@@ -21,11 +21,13 @@ from run_hades_5d_ksym_500ev_design import BIN_FP32, BOX_FM, GRID_N, N_FR, SUBST
 
 
 def run_one_8d_job(out_dir: Path, xs_urqmd_hi: str, pt_idx: int, dtag: str, dm: dict, elab: int, steps: int,
-                   dt_fm: float, fo_every: int, nev: int, seed: int) -> tuple[str, float, bool, str]:
+                   dt_fm: float, fo_every: int, nev: int, seed: int, save_surfaces: bool = False) -> tuple[str, float, bool, str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{dtag}_e{elab:04d}_c2"
     grid_fp = out_dir / f"{stem}.integrate_ov1.json"
-    if grid_fp.exists() and grid_fp.stat().st_size > 256:
+    surf_dir = out_dir / "surfaces"
+    surf_fp = surf_dir / f"{stem}.cfsf"
+    if grid_fp.exists() and grid_fp.stat().st_size > 256 and (not save_surfaces or (surf_fp.exists() and surf_fp.stat().st_size > 10000)):
         try:
             jg = json.load(open(grid_fp, "r", encoding="utf-8"))
             if "species" in jg and "E_cf_gev" in jg:
@@ -34,6 +36,9 @@ def run_one_8d_job(out_dir: Path, xs_urqmd_hi: str, pt_idx: int, dtag: str, dm: 
             pass
 
     tmp_fp = out_dir / f"{stem}.tmp.json"
+    tmp_sf = surf_dir / f"{stem}.tmp.cfsf"
+    if save_surfaces:
+        surf_dir.mkdir(parents=True, exist_ok=True)
     cmd = [
         str(BIN_FP32), "--mode", "qmd", "--fo-surface", "cooper-frye", "--cf-mode", "integrate",
         "--hcgf-split", "off",
@@ -63,8 +68,12 @@ def run_one_8d_job(out_dir: Path, xs_urqmd_hi: str, pt_idx: int, dtag: str, dm: 
         "--forbid-alpha-cond", "on", "--freezeout-every", str(fo_every), "--seed", str(seed),
         "--out-cf-grid", str(tmp_fp),
     ]
+    if save_surfaces:
+        cmd += ["--out-surface", str(tmp_sf)]
     t0 = time.time()
     res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    if save_surfaces and tmp_sf.exists():
+        tmp_sf.replace(surf_fp)
     tmp_fp.replace(grid_fp)
     (out_dir / f"{stem}.log").write_text(res.stdout, encoding="utf-8")
     dt_s = time.time() - t0
@@ -81,6 +90,7 @@ def main():
     ap.add_argument("--workers", type=int, default=2, help="Concurrent GPU+Cornelius workers")
     ap.add_argument("--xs-urqmd-hi", type=str, default="off", help="Transition u_c for Danielewicz<->UrQMD XS")
     ap.add_argument("--out-dir", type=str, default="", help="Override output directory")
+    ap.add_argument("--save-surfaces", action="store_true", help="Save binary 4D Cooper-Frye .cfsf hypersurfaces")
     args = ap.parse_args()
 
     out_dir = Path(args.out_dir) if args.out_dir else FOPI_8D_DIR
@@ -94,7 +104,7 @@ def main():
         dtag, dm = specs[pt_idx]
         for elab, steps, dt_fm, fo_every in reversed(FOPI_6E_SCHED):
             seed = 20710000 + pt_idx * 4000 + elab
-            jobs.append((out_dir, args.xs_urqmd_hi, pt_idx, dtag, dm, elab, steps, dt_fm, fo_every, args.nev, seed))
+            jobs.append((out_dir, args.xs_urqmd_hi, pt_idx, dtag, dm, elab, steps, dt_fm, fo_every, args.nev, seed, args.save_surfaces))
 
     print(f"=== Running 8D FOPI 0.4-1.5 AGeV Design Slice [{i_lo}..{i_hi}) -> {len(jobs)} Jobs "
           f"(nev={args.nev}, xs_urqmd_hi={args.xs_urqmd_hi}, out={out_dir.name}, workers={args.workers}) ===", flush=True)

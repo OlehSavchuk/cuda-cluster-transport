@@ -272,6 +272,11 @@ HD_INLINE void species_thermal_base(int sp_id, double T_gev, double& phi0_fm3, d
     k_mean_gev = (i_n > 0.0) ? (i_k / i_n) : (1.5 * T_gev);
 }
 
+inline double& alpha_bshift_gev_ref() {
+    static double shift_gev = 0.0;
+    return shift_gev;
+}
+
 struct ThermalBaseLut {
     static constexpr int N_T = 1024;
     static constexpr double T_MIN = 0.0014, T_MAX = 0.1660;
@@ -281,21 +286,26 @@ struct ThermalBaseLut {
 
     ThermalBaseLut() {
         const double dT = (T_MAX - T_MIN) / (N_T - 1);
+        const double a_shift = alpha_bshift_gev_ref();
         for (int id = 0; id < NUM_SPECIES; ++id) {
             const SpeciesInfo sp = get_species_info(id);
             if (is_delta(id) || (!is_pion(id) && sp.baryon_num <= 0)) continue;
             for (int k = 0; k < N_T; ++k) {
                 species_thermal_base(id, T_MIN + k * dT, phi0[id][k], kmean[id][k], bshift[id]);
             }
+            if (a_shift != 0.0 && sp.baryon_num >= 4) {
+                bshift[id] += a_shift;
+            }
         }
     }
 
     HD_INLINE void eval(int id, double T_gev, double& out_phi0, double& out_kmean, double& out_bshift) const {
-        out_bshift = bshift[id];
         if (T_gev <= T_MIN || T_gev >= T_MAX) {
             species_thermal_base(id, T_gev, out_phi0, out_kmean, out_bshift);
+            out_bshift = bshift[id];
             return;
         }
+        out_bshift = bshift[id];
         const double x = (T_gev - T_MIN) * ((N_T - 1) / (T_MAX - T_MIN));
         int idx = static_cast<int>(x);
         if (idx < 0) idx = 0;

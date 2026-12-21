@@ -713,16 +713,22 @@ inline bool compute_elem_thermo_target(const CooperFryeElement& e, const CfDevic
                    : fo_detail::fo_dclamp(e.Yp, 0.03, 0.97);
 
     out_eth_use = e.e_th_gev;
-    if (cfg.include_freezeout_potential && std::fabs(e.dSigma0_star) > 0.25 * out_v_env &&
-        (e.dB_hydro * e.dP_hydro[0]) > 0.0) {
+    if (cfg.include_freezeout_potential) {
         double v_mf_c = 0.0, P_int_c = 0.0;
         fo_detail::eval_freezeout_int_pressure(eos, out_nB_eos, out_yp_s, fo_detail::fo_dmax(0.0, e.e_th_gev), v_mf_c, P_int_c);
-        const double P_tot = (e.Pkin_star[0] + e.Pkin_star[3] + e.Pkin_star[5]) / 3.0 + P_int_c;
-        const double v_dot_dsv = e.vx_e * e.dSigma_vec_star[0] + e.vy_e * e.dSigma_vec_star[1] + e.vz_e * e.dSigma_vec_star[2];
-        const double pdv_per_b = (P_tot / out_nB_eos) * (v_dot_dsv / e.dSigma0_star);
-        const double m_rest = out_yp_s * phys::MASS_PROTON + (1.0 - out_yp_s) * phys::MASS_NEUTRON;
-        const double e_th_tmunu = (e.dP_hydro[0] / (e.u0 * e.dB_hydro)) - pdv_per_b - m_rest;
-        out_eth_use = fo_detail::fo_dclamp(fo_detail::fo_dmin(e.e_th_gev, e_th_tmunu), -0.0070, 0.350);
+        double eth_base = e.e_th_gev;
+        if (std::fabs(e.dSigma0_star) > 0.25 * out_v_env && (e.dB_hydro * e.dP_hydro[0]) > 0.0) {
+            const double P_tot = (e.Pkin_star[0] + e.Pkin_star[3] + e.Pkin_star[5]) / 3.0 + P_int_c;
+            const double v_dot_dsv = e.vx_e * e.dSigma_vec_star[0] + e.vy_e * e.dSigma_vec_star[1] + e.vz_e * e.dSigma_vec_star[2];
+            const double pdv_per_b = (P_tot / out_nB_eos) * (v_dot_dsv / e.dSigma0_star);
+            const double m_rest = out_yp_s * phys::MASS_PROTON + (1.0 - out_yp_s) * phys::MASS_NEUTRON;
+            const double e_th_tmunu = (e.dP_hydro[0] / (e.u0 * e.dB_hydro)) - pdv_per_b - m_rest;
+            eth_base = fo_detail::fo_dmin(e.e_th_gev, e_th_tmunu);
+        }
+        // Remove the mean exit-potential energy (~0.5 * v_mf_c, matching the rationalized exit
+        // potential shift ekin*vbar/(ekin+vbar) in prepare_cf_elements_fp32_kernel) before
+        // inverting the potential-free HRG EoS so T_hrg and T_eff remain self-consistent (beta_p ~ 1).
+        out_eth_use = fo_detail::fo_dclamp(eth_base - 0.5 * v_mf_c, -0.0070, 0.350);
     }
     return true;
 }
