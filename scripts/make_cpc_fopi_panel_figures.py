@@ -205,8 +205,8 @@ def plot_yields_by_energy(fopi_all: dict, best_dir: Path):
 
     legend_handles = [
         Patch(facecolor="#2471a3", edgecolor="#154360", lw=0.85, alpha=0.88,
-              label=(r"Best 8D Bayesian EoS ($K_0=229\;\mathrm{MeV},\;m^*_0/m_N=0.79,"
-                     r"\;\kappa_{\mathrm{md}}=0.50,\;L=54\;\mathrm{MeV}$)")),
+              label=(r"Best 8D Bayesian EoS ($K_0=213\;\mathrm{MeV},\;m^*_0/m_N=0.82,"
+                     r"\;\kappa_{\mathrm{md}}=0.11,\;L=53\;\mathrm{MeV}$)")),
         Line2D([0], [0], color="#111111", marker="o", ls="none", ms=5.6,
                mfc="#ffffff", mew=1.5, label=r"FOPI $\mathrm{Au}+\mathrm{Au}$ ($b_0 < 0.15$)"),
     ]
@@ -262,7 +262,7 @@ def build_flow_legend_handles(species_list):
         for _, lbl, col, mk in species_list
     ]
     handles.append(Line2D([0], [0], color="#222222", ls="-", lw=2.0,
-                          label=r"Best 8D Bayesian EoS ($K_0=229\;\mathrm{MeV},\;\kappa_{\mathrm{md}}=0.50$)"))
+                          label=r"Best 8D Bayesian EoS ($K_0=213\;\mathrm{MeV},\;\kappa_{\mathrm{md}}=0.11$)"))
     handles.append(Line2D([0], [0], color="#222222", marker="o", ls="none",
                           mfc="white", mew=1.4, ms=5.2, label="FOPI Data"))
     return handles

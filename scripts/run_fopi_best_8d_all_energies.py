@@ -39,19 +39,19 @@ BIN_FP32 = ROOT / "build" / "cluster_transport_fp32"
 OUT_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best8d_posterior"
 RUNS_DIR = OUT_DIR / "runs"
 
-# Exact 8D Bayesian posterior-median EoS & saturating MDI CLI flags
+# Exact 8D Bayesian posterior-median EoS & saturating MDI CLI flags (Clusters-Only red. v1 + N3LO chiEFT)
 BEST_8D_EOS_CLI = [
     "--eos", "chieft",
-    "--k0-mev", "228.82",
-    "--q0-mev", "-395.98",
-    "--cmd-mev", "-104.462",
-    "--lam-md-gev", "0.5777",
-    "--md-sat-kappa", "0.4982",
-    "--md-lam-beta", "0.0568",
-    "--esym-mev", "31.273",
-    "--lsym-mev", "53.84",
-    "--ksym-mev", "-130.80",
-    "--md-iso-mev", "9.437",
+    "--k0-mev", "212.66",
+    "--q0-mev", "-269.48",
+    "--cmd-mev", "-73.221",
+    "--lam-md-gev", "0.4450",
+    "--md-sat-kappa", "0.1090",
+    "--md-lam-beta", "0.0530",
+    "--esym-mev", "31.198",
+    "--lsym-mev", "52.80",
+    "--ksym-mev", "-187.00",
+    "--md-iso-mev", "9.687",
 ]
 
 MASS_N_GEV = 0.9389187

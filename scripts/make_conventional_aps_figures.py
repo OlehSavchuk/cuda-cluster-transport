@@ -102,12 +102,14 @@ def style_aps_ax(ax, square: bool = True, panel_tag: str = "", tag_xy=(0.055, 0.
 def render_default_mr_fig6(surr: Fast8DEosSurrogate, sp_spl: dict, ch_full: np.ndarray, ch_np: np.ndarray,
                            sub_f: np.ndarray, sub_np: np.ndarray):
     """Render canonical single-panel 1:1 square Neutron-Star M-R diagram (aps_fig6_neutron_star_mr.png)."""
-    from scipy.ndimage import gaussian_filter
+    from scipy.ndimage import gaussian_filter1d
 
-    N_tov = min(320, len(sub_f))
+    N_tov = min(260, len(sub_f))
+    N_tov_c = min(220, len(sub_np))
     th_all = np.vstack([np.median(ch_full, axis=0, keepdims=True),
                         np.median(ch_np, axis=0, keepdims=True),
-                        sub_f[:N_tov]])
+                        sub_f[:N_tov],
+                        sub_np[:N_tov_c]])
     _, _, n_list, e_list, p_list = build_beta_eq_eos_batch(surr, th_all, sp_spl)
     pc_grid = np.geomspace(0.42, 1150.0, 56)
 
@@ -121,42 +123,36 @@ def render_default_mr_fig6(surr: Fast8DEosSurrogate, sp_spl: dict, ch_full: np.n
     R_med, M_med = trace_stable_mr(0)
     R_cmed, M_cmed = trace_stable_mr(1)
 
-    # Build exact 2D highest-posterior-density (HPD) credible contours over actual stable TOV trajectories
-    r_edges = np.linspace(8.8, 16.3, 261)
-    m_edges = np.linspace(0.16, 2.64, 261)
-    H = np.zeros((260, 260), dtype=np.float64)
-    xr_span, ym_span = 7.0, 2.40
+    # Compute clean, single-connected per-mass horizontal credible bands R(M) (no 2D KDE island splitting)
+    M_band = np.linspace(0.20, 2.55, 240)
 
-    for i in range(2, 2 + N_tov):
-        Ri, Mi = trace_stable_mr(i)
-        if Ri is None or Mi[-1] < 1.25:
-            continue
-        # Resample uniformly in normalized display arc-length inside [8.8, 16.3] x [0.16, 2.64]
-        vis = (Ri >= 8.75) & (Ri <= 16.45) & (Mi >= 0.15) & (Mi <= 2.65)
-        Rv, Mv = Ri[vis], Mi[vis]
-        if len(Rv) < 4:
-            continue
-        ds = np.hypot(np.diff(Rv) / xr_span, np.diff(Mv) / ym_span)
-        s_cum = np.concatenate([[0.0], np.cumsum(ds)])
-        if s_cum[-1] < 1.0e-5:
-            continue
-        n_pts = max(80, int(340 * s_cum[-1]))
-        s_uni = np.linspace(0.0, s_cum[-1], n_pts)
-        Ru = np.interp(s_uni, s_cum, Rv)
-        Mu = np.interp(s_uni, s_cum, Mv)
-        h_i, _, _ = np.histogram2d(Mu, Ru, bins=[m_edges, r_edges])
-        # Binary-smoothed per-curve footprint so every curve contributes equal probability per unit length
-        H += np.minimum(h_i, 1.0)
+    def build_mr_bands(start_idx: int, count: int):
+        R_mat = np.full((count, len(M_band)), np.nan)
+        n_ok = 0
+        for k, i in enumerate(range(start_idx, start_idx + count)):
+            Rv, Mv = trace_stable_mr(i)
+            if Rv is None or Mv[-1] < 1.25:
+                continue
+            n_ok += 1
+            ok = (M_band >= Mv[0]) & (M_band <= Mv[-1])
+            if np.any(ok):
+                R_mat[k, ok] = np.interp(M_band[ok], Mv, Rv)
 
-    H_sm = gaussian_filter(H, sigma=(4.0, 4.0))
-    flat = np.sort(H_sm.ravel())[::-1]
-    csum = np.cumsum(flat)
-    tot = float(csum[-1])
-    z68 = float(flat[min(len(flat) - 1, int(np.searchsorted(csum, 0.68 * tot)))])
-    z95 = float(flat[min(len(flat) - 1, int(np.searchsorted(csum, 0.95 * tot)))])
-    rc_g = 0.5 * (r_edges[:-1] + r_edges[1:])
-    mc_g = 0.5 * (m_edges[:-1] + m_edges[1:])
-    RG, MG = np.meshgrid(rc_g, mc_g)
+        def qband(lo_p, hi_p, min_surv_frac):
+            min_cnt = max(10, int(round(min_surv_frac * max(1, n_ok))))
+            cnt = np.sum(np.isfinite(R_mat), axis=0)
+            mask = cnt >= min_cnt
+            if np.sum(mask) < 5:
+                return np.array([]), np.array([]), np.array([])
+            mu = M_band[mask]
+            r_lo = gaussian_filter1d(np.nanpercentile(R_mat[:, mask], lo_p, axis=0), sigma=1.8, mode="nearest")
+            r_hi = gaussian_filter1d(np.nanpercentile(R_mat[:, mask], hi_p, axis=0), sigma=1.8, mode="nearest")
+            return mu, r_lo, r_hi
+
+        return qband(2.5, 97.5, 0.04), qband(16.0, 84.0, 0.16)
+
+    (M95, R95_lo, R95_hi), (M68, R68_lo, R68_hi) = build_mr_bands(2, N_tov)
+    _, (M68_c, R68_c_lo, R68_c_hi) = build_mr_bands(2 + N_tov, N_tov_c)
 
     fig6, ax = plt.subplots(1, 1, figsize=(5.0, 5.0))
     fig6.subplots_adjust(left=0.140, right=0.965, top=0.965, bottom=0.135)
@@ -185,16 +181,22 @@ def render_default_mr_fig6(surr: Fast8DEosSurrogate, sp_spl: dict, ch_full: np.n
         ax.add_patch(Ellipse((rc, mc), width=wr, height=hm, facecolor="none", edgecolor=col, lw=1.25, ls="-", zorder=4))
         obs_handles.append(Patch(facecolor=col, edgecolor=col, alpha=0.28, lw=1.1, label=lb))
 
-    # 4. Exact 2D HPD 95% & 68% posterior credible contours over actual stable TOV curves
-    zmax = float(H_sm.max()) * 1.05
-    ax.contourf(RG, MG, H_sm, levels=[z95, zmax], colors=["#fca5a5"], alpha=0.34, zorder=2.6)
-    ax.contourf(RG, MG, H_sm, levels=[z68, zmax], colors=["#dc2626"], alpha=0.36, zorder=3.0)
-    ax.contour(RG, MG, H_sm, levels=[z68], colors=["#dc2626"], linewidths=0.75, alpha=0.55, zorder=3.2)
+    # 4. Clean per-mass credible bands R(M) for BOTH p+clusters (red) and Clusters only (navy)
+    if len(M95):
+        ax.fill_betweenx(M95, R95_lo, R95_hi, color="#fca5a5", alpha=0.30, lw=0.0, zorder=2.5)
+    if len(M68):
+        ax.fill_betweenx(M68, R68_lo, R68_hi, color="#dc2626", alpha=0.34, lw=0.0, zorder=2.9)
+        ax.plot(R68_lo, M68, color="#dc2626", lw=0.75, alpha=0.60, zorder=3.1)
+        ax.plot(R68_hi, M68, color="#dc2626", lw=0.75, alpha=0.60, zorder=3.1)
+    if len(M68_c):
+        ax.fill_betweenx(M68_c, R68_c_lo, R68_c_hi, color="#2563eb", alpha=0.22, lw=0.0, zorder=2.7)
+        ax.plot(R68_c_lo, M68_c, color="#1e3a8a", lw=0.75, ls="--", alpha=0.58, zorder=3.0)
+        ax.plot(R68_c_hi, M68_c, color="#1e3a8a", lw=0.75, ls="--", alpha=0.58, zorder=3.0)
 
-    # 5. Posterior-median EoS TOV curve & Clusters-only median EoS TOV curve up to exact TOV maximum mass
+    # 5. Posterior-median EoS TOV curves (p+clusters solid red, Clusters-only dashed navy)
     ax.plot(R_med, M_med, color="#991b1b", lw=2.2, zorder=5)
     ax.plot([R_med[-1]], [M_med[-1]], marker="o", ms=4.6, color="#991b1b", mec="white", mew=0.6, zorder=6)
-    ax.plot(R_cmed, M_cmed, color="#1e3a8a", ls="--", lw=1.75, zorder=5)
+    ax.plot(R_cmed, M_cmed, color="#1e3a8a", ls="--", lw=1.85, zorder=5)
     ax.plot([R_cmed[-1]], [M_cmed[-1]], marker="s", ms=4.0, color="#1e3a8a", mec="white", mew=0.6, zorder=6)
 
     ax.set_xlim(9.0, 16.0)
@@ -203,12 +205,13 @@ def render_default_mr_fig6(surr: Fast8DEosSurrogate, sp_spl: dict, ch_full: np.n
     ax.set_ylabel(r"$M$ [$M_\odot$]")
 
     leg_handles = [
-        Patch(facecolor="#dc2626", edgecolor="#991b1b", alpha=0.42, lw=1.2, label="This work (68%/95% CI)"),
-        Line2D([0], [0], color="#991b1b", lw=2.2, marker="o", ms=4.2, label="Posterior median EoS"),
-        Line2D([0], [0], color="#1e3a8a", ls="--", lw=1.75, label="Clusters only"),
+        Patch(facecolor="#dc2626", edgecolor="#991b1b", alpha=0.40, lw=1.1, label=r"$p+$clusters (68%/95% CI)"),
+        Line2D([0], [0], color="#991b1b", lw=2.2, marker="o", ms=4.2, label=r"$p+$clusters median EoS"),
+        Patch(facecolor="#2563eb", edgecolor="#1e3a8a", alpha=0.28, lw=1.0, ls="--", label="Clusters only (68% CI)"),
+        Line2D([0], [0], color="#1e3a8a", ls="--", lw=1.85, marker="s", ms=3.8, label="Clusters only median EoS"),
         *obs_handles,
     ]
-    ax.legend(handles=leg_handles, frameon=False, loc="lower left", fontsize=8.1, handlelength=1.65, labelspacing=0.34)
+    ax.legend(handles=leg_handles, frameon=False, loc="lower left", fontsize=7.6, handlelength=1.60, labelspacing=0.30)
     style_aps_ax(ax, square=True)
     save_fig(fig6, "aps_fig6_neutron_star_mr.png", [ASSETS_DIR, ARTIFACT_DIR], dpi=300)
     plt.close(fig6)

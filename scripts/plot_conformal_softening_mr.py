@@ -250,10 +250,32 @@ def main():
         mr_handles.append(Line2D([0], [0], color=col, ls=ls, lw=lw, marker=mk, ms=4.2, label=lbl))
 
         if mode in ("smooth_c1", "direct_conformal"):
-            (RG, MG), H_sm, z68 = compute_hpd_grid(nl, el, pl, pc_grid)
-            fill_c = "#dc2626" if mode == "smooth_c1" else "#2563eb"
-            ax_m.contourf(RG, MG, H_sm, levels=[z68, float(H_sm.max()) * 1.05], colors=[fill_c], alpha=0.24, zorder=2.8)
-            ax_m.contour(RG, MG, H_sm, levels=[z68], colors=[fill_c], linewidths=0.7, alpha=0.50, zorder=3.0)
+            from scipy.ndimage import gaussian_filter1d
+            M_band = np.linspace(0.20, 2.45, 220)
+            R_mat = np.full((len(nl) - 1, len(M_band)), np.nan)
+            n_ok = 0
+            for idx in range(1, len(nl)):
+                Ma, Ra, _, _ = solve_mr_sequence(nl[idx], el[idx], pl[idx], pc_grid, with_tidal=False)
+                if len(Ma) < 5:
+                    continue
+                im = int(np.argmax(Ma)) + 1
+                Mv, Rv = Ma[:im], Ra[:im]
+                if Mv[-1] < 0.50:
+                    continue
+                n_ok += 1
+                ok = (M_band >= Mv[0]) & (M_band <= Mv[-1])
+                if np.any(ok):
+                    R_mat[idx - 1, ok] = np.interp(M_band[ok], Mv, Rv)
+            cnt = np.sum(np.isfinite(R_mat), axis=0)
+            mask = cnt >= max(8, int(round(0.16 * max(1, n_ok))))
+            if np.sum(mask) >= 5:
+                mu = M_band[mask]
+                r_lo = gaussian_filter1d(np.nanpercentile(R_mat[:, mask], 16.0, axis=0), sigma=1.4, mode="nearest")
+                r_hi = gaussian_filter1d(np.nanpercentile(R_mat[:, mask], 84.0, axis=0), sigma=1.4, mode="nearest")
+                fill_c = "#dc2626" if mode == "smooth_c1" else "#2563eb"
+                ax_m.fill_betweenx(mu, r_lo, r_hi, color=fill_c, alpha=0.22, lw=0.0, zorder=2.8)
+                ax_m.plot(r_lo, mu, color=fill_c, lw=0.7, alpha=0.55, zorder=3.0)
+                ax_m.plot(r_hi, mu, color=fill_c, lw=0.7, alpha=0.55, zorder=3.0)
 
         # Summary printout
         R14, R20, L14, Mmax, nc_tov = [], [], [], [], []
