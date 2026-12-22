@@ -46,7 +46,8 @@ from matplotlib.ticker import AutoMinorLocator, LogLocator, NullFormatter
 ROOT = Path(__file__).resolve().parent.parent
 FOPI_ALL_JSON = ROOT / "scripts" / "fopi_exp_auau_all.json"
 FOPI_250_JSON = ROOT / "scripts" / "fopi_exp_auau250.json"
-BEST8D_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best8d_posterior"
+FOPI_V2Y_JSON = ROOT / "scripts" / "fopi_exp_v2_y0_ut04.json"
+BEST8D_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best_unified_posterior"
 PAPER_FIG_DIR = ROOT / "paper" / "figures"
 ASSETS_DIR = ROOT / "assets"
 DEFAULT_BRAIN_DIR = Path("/home/olehs/.gemini/antigravity/brain/b742a01c-4a84-4699-ba24-1609314dddf7")
@@ -205,8 +206,8 @@ def plot_yields_by_energy(fopi_all: dict, best_dir: Path):
 
     legend_handles = [
         Patch(facecolor="#2471a3", edgecolor="#154360", lw=0.85, alpha=0.88,
-              label=(r"Best 8D Bayesian EoS ($K_0=213\;\mathrm{MeV},\;m^*_0/m_N=0.82,"
-                     r"\;\kappa_{\mathrm{md}}=0.11,\;L=53\;\mathrm{MeV}$)")),
+              label=(r"Unified Best Model ($K_0=225\;\mathrm{MeV},\;c_s^2\to 1/3,\;"
+                     r"m^*_0/m_N=0.79,\;\kappa_{\mathrm{md}}=0.56,\;G\text{-mat XS}$)")),
         Line2D([0], [0], color="#111111", marker="o", ls="none", ms=5.6,
                mfc="#ffffff", mew=1.5, label=r"FOPI $\mathrm{Au}+\mathrm{Au}$ ($b_0 < 0.15$)"),
     ]
@@ -262,7 +263,7 @@ def build_flow_legend_handles(species_list):
         for _, lbl, col, mk in species_list
     ]
     handles.append(Line2D([0], [0], color="#222222", ls="-", lw=2.0,
-                          label=r"Best 8D Bayesian EoS ($K_0=213\;\mathrm{MeV},\;\kappa_{\mathrm{md}}=0.11$)"))
+                          label=r"Unified Best Model (Peak EoS + 4D MDI + $G$-mat XS)"))
     handles.append(Line2D([0], [0], color="#222222", marker="o", ls="none",
                           mfc="white", mew=1.4, ms=5.2, label="FOPI Data"))
     return handles
@@ -405,7 +406,7 @@ def plot_v2_vs_ut0_by_energy(fopi_all: dict, best_dir: Path):
     plt.close(fig)
 
 
-def plot_v2_vs_y0_by_energy(fopi_all: dict, fopi_250: dict, best_dir: Path):
+def plot_v2_vs_y0_by_energy(fopi_all: dict, fopi_250: dict, fopi_v2y: dict, best_dir: Path):
     set_aps_rc()
     fig, axes = plt.subplots(2, 5, figsize=(16.5, 7.1), sharex=True)
     fig.subplots_adjust(left=0.058, right=0.992, bottom=0.095, top=0.895, wspace=0.22, hspace=0.16)
@@ -455,6 +456,19 @@ def plot_v2_vs_y0_by_energy(fopi_all: dict, fopi_250: dict, best_dir: Path):
                     fmt="o", color="#1b2631", mfc="white", mew=1.3, ms=4.7,
                     elinewidth=1.05, capsize=1.7, zorder=6,
                 )
+        elif str(elab) in fopi_v2y:
+            fv_e = fopi_v2y[str(elab)]
+            for sp, _, col, mk in SPECIES_V2:
+                if sp in fv_e:
+                    ep = [p for p in fv_e[sp] if abs(p["y0"]) <= 1.02]
+                    if ep:
+                        ax.errorbar(
+                            [p["y0"] for p in ep[::2]],
+                            [p["v2"] for p in ep[::2]],
+                            yerr=[p["err"] for p in ep[::2]],
+                            fmt=mk, color=col, mfc="white", mew=1.2, ms=4.2,
+                            elinewidth=0.95, capsize=1.5, zorder=6,
+                        )
 
         ax.set_xlim(-1.08, 1.08)
         ax.set_xticks([-1.0, -0.5, 0.0, 0.5, 1.0])
@@ -479,13 +493,14 @@ def plot_v2_vs_y0_by_energy(fopi_all: dict, fopi_250: dict, best_dir: Path):
 def main():
     fopi_all = json.load(open(FOPI_ALL_JSON))["data"]
     fopi_250 = json.load(open(FOPI_250_JSON)) if FOPI_250_JSON.exists() else {}
+    fopi_v2y = json.load(open(FOPI_V2Y_JSON))["data"] if FOPI_V2Y_JSON.exists() else {}
     if not BEST8D_DIR.exists():
         raise FileNotFoundError(f"Missing Best-8D FOPI output directory: {BEST8D_DIR}")
 
     plot_yields_by_energy(fopi_all, BEST8D_DIR)
     plot_v1_vs_y0_by_energy(fopi_all, BEST8D_DIR)
     plot_v2_vs_ut0_by_energy(fopi_all, BEST8D_DIR)
-    plot_v2_vs_y0_by_energy(fopi_all, fopi_250, BEST8D_DIR)
+    plot_v2_vs_y0_by_energy(fopi_all, fopi_250, fopi_v2y, BEST8D_DIR)
 
 
 if __name__ == "__main__":

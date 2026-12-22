@@ -727,7 +727,7 @@ inline bool compute_elem_thermo_target(const CooperFryeElement& e, const CfDevic
         }
         // Remove the mean exit-potential energy (~0.5 * v_mf_c, matching the rationalized exit
         // potential shift ekin*vbar/(ekin+vbar) in prepare_cf_elements_fp32_kernel) before
-        // inverting the potential-free HRG EoS so T_hrg and T_eff remain self-consistent (beta_p ~ 1).
+        // inverting the potential-free HRG EoS so T_hrg and T_eff remain self-consistent.
         out_eth_use = fo_detail::fo_dclamp(eth_base - 0.5 * v_mf_c, -0.0070, 0.350);
     }
     return true;

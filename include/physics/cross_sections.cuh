@@ -26,6 +26,8 @@ struct CrossSectionConfig {
     double sigma_nn_max_mb = 250.0;
     double excited_radius_scale = 1.0;
     double density_screen_nu = 0.0;   // Optional Danielewicz (NPA 673, 375) geometric screening sigma_0 = nu * rho^(-2/3) [fm^2] (0 = off)
+    double density_screen_nu_hi = 0.0;// Optional high-p_cm screening scale nu_hi (0 = constant nu; >0: ramps nu -> nu_hi at p_0)
+    double density_screen_p0_gev = 0.80; // Transition scale p_0 [GeV/c] for nu(p_cm) ramp
     double gmat_p0_gev = 0.0;         // Optional Brueckner G-matrix Fermi-overlap screening scale p_0 [GeV/c] (0 = off; m* Jacobian handles default med-xs)
     double urqmd_hi_uc = 0.0;         // Transition u_c = rho_c / rho_0 for Danielewicz (low-rho) -> UrQMD (high-rho) interpolation (0 = off)
     double urqmd_hi_power = 4.0;      // Hill exponent n in w_hi(u) = u^n / (u^n + u_c^n)
@@ -138,8 +140,15 @@ HD_INLINE Real elastic_cross_section_fm2(int id1, int id2,
                 sig_fm2 *= (floor_g + x6) / (Real(1.0) + x6);
             }
             if (cfg.density_screen_nu > 0.0) {
-                // Pure Danielewicz (NPA 673, 375) geometric inter-particle spacing ceiling sigma_0 = nu * rho^(-2/3)
-                const Real sig0_fm2 = static_cast<Real>(cfg.density_screen_nu) * std::pow(rho_med_fm3, Real(-2.0 / 3.0));
+                // Pure Danielewicz (NPA 673, 375) geometric inter-particle spacing ceiling sigma_0 = nu(p_cm) * rho^(-2/3)
+                Real nu_eff = static_cast<Real>(cfg.density_screen_nu);
+                if (cfg.density_screen_nu_hi > 0.0 && cfg.density_screen_p0_gev > 1.0e-4) {
+                    const Real xp = kin.p_cm / static_cast<Real>(cfg.density_screen_p0_gev);
+                    const Real x2 = xp * xp;
+                    const Real x6 = x2 * x2 * x2;
+                    nu_eff += (static_cast<Real>(cfg.density_screen_nu_hi) - nu_eff) * (x6 / (Real(1.0) + x6));
+                }
+                const Real sig0_fm2 = nu_eff * std::pow(rho_med_fm3, Real(-2.0 / 3.0));
                 sig_fm2 = sig0_fm2 * std::tanh(sig_fm2 / sig0_fm2);
             }
             const Real w_hi = eval_urqmd_hi_weight(rho_med_fm3, cfg);

@@ -36,22 +36,42 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from run_fopi_qmd_all_energies import B_MAX_AUAU, ENERGY_TIME_GRID, FOPI_ENERGIES, N_FR, merge_ensemble
 
 BIN_FP32 = ROOT / "build" / "cluster_transport_fp32"
-OUT_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best8d_posterior"
+OUT_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best_unified_posterior"
 RUNS_DIR = OUT_DIR / "runs"
 
-# Exact 8D Bayesian posterior-median EoS & saturating MDI CLI flags (Clusters-Only red. v1 + N3LO chiEFT)
+# Unified Best Extracted Model:
+#   - Mean Field (6D MAP Soft -> Peak -> Conformal c_s^2=1/3, causal max c_s^2=0.905):
+#     K0=224.96 MeV, Q0=-415.05 MeV, A_step=12.0 MeV, u_t=2.7413, w_t=0.1064, u_c=3.0073
+#   - Momentum Dependence (4D MDI Bayesian posterior with Hama prior):
+#     m*_0/m_N=0.794 (C_md=-115.054 MeV), Lambda_0=0.650 GeV/c, kappa_md=0.558, beta_Lambda=-0.121
+#   - Symmetry Energy (N3LO chiEFT): E_sym=31.198, L=52.80, K_sym=-187.00, C_md,iso=9.687 MeV
+#   - In-Medium Cross Sections (4D XS Bayesian posterior + FOPI Fig. 23 v2(y0)):
+#     nu_lo=2.15, nu_hi=3.08, p0_nu=0.74 GeV/c, p0_gmat=0.65 GeV/c
 BEST_8D_EOS_CLI = [
     "--eos", "chieft",
-    "--k0-mev", "212.66",
-    "--q0-mev", "-269.48",
-    "--cmd-mev", "-73.221",
-    "--lam-md-gev", "0.4450",
-    "--md-sat-kappa", "0.1090",
-    "--md-lam-beta", "0.0530",
+    "--k0-mev", "224.96",
+    "--q0-mev", "-415.05",
+    "--eos-step-mev", "12.00",
+    "--eos-step-ut", "2.7413",
+    "--eos-step-wt", "0.1064",
+    "--eos-conformal-uc", "3.0073",
+    "--cmd-mev", "-115.054",
+    "--lam-md-gev", "0.6500",
+    "--md-sat-kappa", "0.5580",
+    "--md-lam-beta", "-0.1210",
     "--esym-mev", "31.198",
     "--lsym-mev", "52.80",
     "--ksym-mev", "-187.00",
     "--md-iso-mev", "9.687",
+]
+
+BEST_XS_CLI = [
+    "--in-medium-ec", "on",
+    "--in-medium-xs", "on",
+    "--xs-screen-nu", "2.15",
+    "--xs-screen-nu-hi", "3.08",
+    "--xs-screen-p0-gev", "0.74",
+    "--gmat-p0-gev", "0.65",
 ]
 
 MASS_N_GEV = 0.9389187
@@ -227,8 +247,7 @@ def run_c2_job(elab: int, b2_fm: float, nev_c2: int, seed: int) -> tuple[str, fl
             "--elab-amev", f"{float(elab):.1f}", "--impact-b", f"{b2_fm:.4f}",
             "--nevents", str(nev_c2), "--box", "68.0", "--grid", "56",
             "--steps", str(steps), "--dt", f"{dt_fm:.2f}", "--substeps", str(substeps),
-        ] + BEST_8D_EOS_CLI + [
-            "--in-medium-ec", "on", "--in-medium-xs", "on", "--xs-screen-nu", "1.40",
+        ] + BEST_8D_EOS_CLI + BEST_XS_CLI + [
             "--inel-model", "huber-aichelin",
             "--pauli", "on", "--antisym", "off", "--lorentz-qmd", "on", "--coulomb", "on",
             "--cluster-mode", "freezeout", "--backflow", "ghost", "--sampling", "gc",
@@ -262,8 +281,7 @@ def run_c2_job(elab: int, b2_fm: float, nev_c2: int, seed: int) -> tuple[str, fl
         "--elab-amev", f"{float(elab):.1f}", "--impact-b", f"{b2_fm:.4f}",
         "--nevents", str(nev_c2), "--box", "68.0", "--grid", "56",
         "--steps", str(steps), "--dt", f"{dt_fm:.2f}", "--substeps", str(substeps),
-    ] + BEST_8D_EOS_CLI + [
-        "--in-medium-ec", "on", "--in-medium-xs", "on", "--xs-screen-nu", "1.40",
+    ] + BEST_8D_EOS_CLI + BEST_XS_CLI + [
         "--inel-model", "huber-aichelin",
         "--pauli", "on", "--antisym", "off", "--lorentz-qmd", "on", "--coulomb", "on",
         "--cluster-mode", "freezeout", "--backflow", "ghost", "--sampling", "gc",
@@ -301,8 +319,7 @@ def run_c1_subjob(elab: int, sub_k: int, b1_fm: float, nev_sub: int, m_over: int
         "--elab-amev", f"{float(elab):.1f}", "--impact-b", f"{b1_fm:.4f}",
         "--nevents", str(nev_sub), "--box", "68.0", "--grid", "56",
         "--steps", str(steps), "--dt", f"{dt_fm:.2f}", "--substeps", str(substeps),
-    ] + BEST_8D_EOS_CLI + [
-        "--in-medium-ec", "on", "--in-medium-xs", "on", "--xs-screen-nu", "1.40",
+    ] + BEST_8D_EOS_CLI + BEST_XS_CLI + [
         "--inel-model", "huber-aichelin",
         "--pauli", "on", "--antisym", "off", "--lorentz-qmd", "on", "--coulomb", "on",
         "--cluster-mode", "freezeout", "--backflow", "ghost", "--sampling", "gc",

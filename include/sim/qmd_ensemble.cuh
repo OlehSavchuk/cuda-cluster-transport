@@ -90,6 +90,15 @@ struct QmdEosParams {
     double sigma_exp = 1.26;
     double C_sk_gev = 0.0;                 // Extended 3-body Skyrme u^2 single-particle coeff (e_loc += (1/3) C_sk u^2)
     double D_sk_gev = 0.0;                 // Extended 4-body Skyrme u^3 single-particle coeff (e_loc += (1/4) D_sk u^3)
+    double step_A_gev = 0.0;               // Optional localized threshold step stiffening amplitude [GeV] (default 0 = off)
+    double step_ut = 1.85;                 // Threshold onset density u_t = n_t / n_0 for step stiffening
+    double step_wt = 0.20;                 // Transition width w_t in u = n / n_0 for step stiffening
+    double c5_sk_gev = 0.0;                // Optional higher-power u^5 term in e_loc [GeV] (default 0 = off)
+    double conformal_uc = 0.0;             // Optional conformal c_s^2=1/3 matching density u_c > 0 (default 0 = off)
+    double conf_a_gev = 0.0;               // Precomputed A_conf/rho_0 [GeV] for e_tot(u>u_c) = conf_a*u^(1/3) + conf_b/u - mN
+    double conf_b_gev = 0.0;               // Precomputed B_conf/rho_0 [GeV]
+    double conf_ek_c = 0.0;                // Precomputed e_kmp(u_c) [GeV]
+    double conf_dek_c = 0.0;               // Precomputed de_kmp/du(u_c) [GeV]
     bool extended_skyrme = false;
     double Q0_mev = -350.0;                // Nuclear saturation skewness Q_0 = 27 rho_0^3 d^3(E/A)/drho^3|_{rho_0} [MeV]
     double S_pot_gev = 0.0185;
@@ -314,12 +323,24 @@ inline void recalibrate_qmd_skyrme_from_md(QmdEosParams& p) {
     constexpr double E_BIND_GEV = -0.0160;
     const double h = p.pauli_potential_enabled ? 1.0e-3 : 1.0e-4;
     auto eval_kmp = [&](double u_val) {
-        return p.pauli_potential_enabled
+        double e_base = p.pauli_potential_enabled
             ? qmd_pqmd_stationary_kmp_gev(u_val, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev,
                                           p.V_pauli_gev, p.q0_pauli_fm, p.p0_pauli_gev, p.covariant_md,
                                           p.md_sat_kappa, p.md_lam_beta)
             : qmd_cold_kin_plus_md_gev(u_val, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev, p.covariant_md,
                                        p.md_sat_kappa, p.md_lam_beta);
+        if (p.step_A_gev != 0.0 && p.step_wt > 1.0e-6) {
+            const double z = (u_val - p.step_ut) / p.step_wt;
+            const double z0 = -p.step_ut / p.step_wt;
+            const double sp = (z > 30.0) ? z : std::log1p(std::exp(std::max(z, -50.0)));
+            const double sp0 = std::log1p(std::exp(std::max(z0, -50.0)));
+            e_base += p.step_A_gev * p.step_wt * (sp - sp0);
+        }
+        if (p.c5_sk_gev != 0.0) {
+            const double u2 = u_val * u_val;
+            e_base += p.c5_sk_gev * (u2 * u2 * u_val);
+        }
+        return e_base;
     };
     const double e0 = eval_kmp(1.0);
     const double ep = eval_kmp(1.0 + h);
@@ -344,12 +365,24 @@ inline void calibrate_qmd_extended_skyrme(QmdEosParams& p, double K0_mev, double
     constexpr double E_BIND_GEV = -0.0160;
     constexpr double h = 2.0e-3;
     auto eval_kmp = [&](double u_val) {
-        return p.pauli_potential_enabled
+        double e_base = p.pauli_potential_enabled
             ? qmd_pqmd_stationary_kmp_gev(u_val, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev,
                                           p.V_pauli_gev, p.q0_pauli_fm, p.p0_pauli_gev, p.covariant_md,
                                           p.md_sat_kappa, p.md_lam_beta)
             : qmd_cold_kin_plus_md_gev(u_val, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev, p.covariant_md,
                                        p.md_sat_kappa, p.md_lam_beta);
+        if (p.step_A_gev != 0.0 && p.step_wt > 1.0e-6) {
+            const double z = (u_val - p.step_ut) / p.step_wt;
+            const double z0 = -p.step_ut / p.step_wt;
+            const double sp = (z > 30.0) ? z : std::log1p(std::exp(std::max(z, -50.0)));
+            const double sp0 = std::log1p(std::exp(std::max(z0, -50.0)));
+            e_base += p.step_A_gev * p.step_wt * (sp - sp0);
+        }
+        if (p.c5_sk_gev != 0.0) {
+            const double u2 = u_val * u_val;
+            e_base += p.c5_sk_gev * (u2 * u2 * u_val);
+        }
+        return e_base;
     };
     const double em2 = eval_kmp(1.0 - 2.0 * h), em1 = eval_kmp(1.0 - h), e0 = eval_kmp(1.0);
     const double ep1 = eval_kmp(1.0 + h),       ep2 = eval_kmp(1.0 + 2.0 * h);
@@ -382,6 +415,33 @@ inline void calibrate_qmd_extended_skyrme(QmdEosParams& p, double K0_mev, double
     p.C_sk_gev = 3.0 * c3;
     p.D_sk_gev = 4.0 * c4;
     p.extended_skyrme = true;
+
+    // Optional exact conformal (c_s^2 = 1/3) continuation for u > conformal_uc:
+    // Match (eps_c, P_c) continuously at u_c to eps(u) = A*u^(4/3) + B => dP/deps = 1/3 identically.
+    if (p.conformal_uc > 1.05) {
+        const double uc = p.conformal_uc;
+        const double hc = 2.0e-3;
+        auto eval_kmp_only = [&](double uv) {
+            return p.pauli_potential_enabled
+                ? qmd_pqmd_stationary_kmp_gev(uv, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev,
+                                              p.V_pauli_gev, p.q0_pauli_fm, p.p0_pauli_gev, p.covariant_md,
+                                              p.md_sat_kappa, p.md_lam_beta)
+                : qmd_cold_kin_plus_md_gev(uv, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev, p.covariant_md,
+                                           p.md_sat_kappa, p.md_lam_beta);
+        };
+        auto eval_tot_below = [&](double uv) {
+            return eval_kmp(uv) + c1 * uv + c2 * std::pow(uv, 4.0 / 3.0) + c3 * uv * uv + c4 * uv * uv * uv;
+        };
+        const double et_c = eval_tot_below(uc);
+        const double det_c = (eval_tot_below(uc + hc) - eval_tot_below(uc - hc)) / (2.0 * hc);
+        const double mN = phys::MASS_NUCLEON_AVG;
+        const double eps_c = p.rho0_fm3 * uc * (mN + et_c);
+        const double p_c   = p.rho0_fm3 * uc * uc * det_c;
+        p.conf_a_gev = 0.75 * (eps_c + p_c) / (p.rho0_fm3 * std::pow(uc, 4.0 / 3.0));
+        p.conf_b_gev = (eps_c - 0.75 * (eps_c + p_c)) / p.rho0_fm3;
+        p.conf_ek_c  = eval_kmp_only(uc);
+        p.conf_dek_c = (eval_kmp_only(uc + hc) - eval_kmp_only(uc - hc)) / (2.0 * hc);
+    }
 }
 
 inline void calibrate_qmd_chieft_symmetry_eos(QmdEosParams& p,
@@ -424,8 +484,20 @@ inline double qmd_cold_eos_energy_per_nucleon_gev(double u, const QmdEosParams& 
                                       p.md_sat_kappa, p.md_lam_beta)
         : qmd_cold_kin_plus_md_gev(u, p.rho0_fm3, p.C_md_gev, p.Lambda_md_gev, p.covariant_md,
                                    p.md_sat_kappa, p.md_lam_beta);
+    double e_ex = 0.0;
+    if (p.step_A_gev != 0.0 && p.step_wt > 1.0e-6) {
+        const double z = (u - p.step_ut) / p.step_wt;
+        const double z0 = -p.step_ut / p.step_wt;
+        const double sp = (z > 30.0) ? z : std::log1p(std::exp(std::max(z, -50.0)));
+        const double sp0 = std::log1p(std::exp(std::max(z0, -50.0)));
+        e_ex += p.step_A_gev * p.step_wt * (sp - sp0);
+    }
+    if (p.c5_sk_gev != 0.0) {
+        const double u2 = u * u;
+        e_ex += p.c5_sk_gev * (u2 * u2 * u);
+    }
     return e_kmp + 0.5 * p.A_sk_gev * u + (p.B_sk_gev / (p.sigma_exp + 1.0)) * std::pow(u, p.sigma_exp)
-                 + (p.C_sk_gev / 3.0) * u * u + (p.D_sk_gev / 4.0) * u * u * u;
+                 + (p.C_sk_gev / 3.0) * u * u + (p.D_sk_gev / 4.0) * u * u * u + e_ex;
 }
 
 // Cold nuclear matter symmetry energy E_sym(u = rho / rho_0) [GeV] including relativistic Fermi kinetic energy,
@@ -725,38 +797,70 @@ HD_INLINE Real baryon_t3_iso(int sp_id) {
     return wn - wp;
 }
 
-// Local Skyrme energy per baryon e_sk(u) [GeV] and density derivative de_sk/du [GeV] for 2-term or 4-term Skyrme.
+// Local Skyrme energy per baryon e_sk(u) [GeV] and density derivative de_sk/du [GeV] for 2-term, 4-term, or step/u^5 Skyrme.
 template <typename T>
 HD_INLINE T eval_qmd_skyrme_e_per_baryon(T u, const QmdEosParams& eos) {
     if (!eos.enabled || u <= T(0)) return T(0);
+    if (eos.conformal_uc > 1.05 && u > static_cast<T>(eos.conformal_uc)) {
+        const T uc = static_cast<T>(eos.conformal_uc);
+        const T mN = static_cast<T>(phys::MASS_NUCLEON_AVG);
+        const T e_conf = static_cast<T>(eos.conf_a_gev) * std::cbrt(u) + static_cast<T>(eos.conf_b_gev) / u - mN;
+        const T e_kmp_lin = static_cast<T>(eos.conf_ek_c) + static_cast<T>(eos.conf_dek_c) * (u - uc);
+        return e_conf - e_kmp_lin;
+    }
     const T sig = static_cast<T>(eos.sigma_exp);
-    return T(0.5) * static_cast<T>(eos.A_sk_gev) * u +
-           (static_cast<T>(eos.B_sk_gev) / (sig + T(1))) * std::pow(u, sig) +
-           (static_cast<T>(eos.C_sk_gev) / T(3)) * (u * u) +
-           T(0.25) * static_cast<T>(eos.D_sk_gev) * (u * u * u);
+    T e = T(0.5) * static_cast<T>(eos.A_sk_gev) * u +
+          (static_cast<T>(eos.B_sk_gev) / (sig + T(1))) * std::pow(u, sig) +
+          (static_cast<T>(eos.C_sk_gev) / T(3)) * (u * u) +
+          T(0.25) * static_cast<T>(eos.D_sk_gev) * (u * u * u);
+    if (eos.step_A_gev != 0.0 && eos.step_wt > 1.0e-6) {
+        const T wt = static_cast<T>(eos.step_wt);
+        const T ut = static_cast<T>(eos.step_ut);
+        const T z = (u - ut) / wt;
+        const T z0 = -ut / wt;
+        const T sp = (z > T(30)) ? z : ((z < T(-30)) ? T(0) : std::log(T(1) + std::exp(z)));
+        const T sp0 = (z0 < T(-30)) ? T(0) : std::log(T(1) + std::exp(z0));
+        e += static_cast<T>(eos.step_A_gev) * wt * (sp - sp0);
+    }
+    if (eos.c5_sk_gev != 0.0) {
+        const T u2 = u * u;
+        e += static_cast<T>(eos.c5_sk_gev) * (u2 * u2 * u);
+    }
+    return e;
 }
 
 template <typename T>
 HD_INLINE T eval_qmd_skyrme_de_du(T u, const QmdEosParams& eos) {
     if (!eos.enabled) return T(0);
     const T us = (u > T(1.0e-10)) ? u : T(1.0e-10);
+    if (eos.conformal_uc > 1.05 && us > static_cast<T>(eos.conformal_uc)) {
+        const T de_conf = (static_cast<T>(eos.conf_a_gev) / T(3)) * std::pow(us, T(-2) / T(3))
+                        - static_cast<T>(eos.conf_b_gev) / (us * us);
+        return de_conf - static_cast<T>(eos.conf_dek_c);
+    }
     const T sig = static_cast<T>(eos.sigma_exp);
-    return T(0.5) * static_cast<T>(eos.A_sk_gev) +
+    T de = T(0.5) * static_cast<T>(eos.A_sk_gev) +
            static_cast<T>(eos.B_sk_gev) * (sig / (sig + T(1))) * std::pow(us, sig - T(1)) +
            (T(2) / T(3)) * static_cast<T>(eos.C_sk_gev) * us +
            T(0.75) * static_cast<T>(eos.D_sk_gev) * (us * us);
+    if (eos.step_A_gev != 0.0 && eos.step_wt > 1.0e-6) {
+        const T z = (us - static_cast<T>(eos.step_ut)) / static_cast<T>(eos.step_wt);
+        const T sigm = (z > T(30)) ? T(1) : ((z < T(-30)) ? T(0) : (T(1) / (T(1) + std::exp(-z))));
+        de += static_cast<T>(eos.step_A_gev) * sigm;
+    }
+    if (eos.c5_sk_gev != 0.0) {
+        const T u2 = us * us;
+        de += T(5) * static_cast<T>(eos.c5_sk_gev) * (u2 * u2);
+    }
+    return de;
 }
 
 // Excess nonlinear Skyrme pressure P_sk,corr = rho_0 u (u de_sk/du - e_sk) [GeV/fm^3] for covariant HCGF T^{mu nu}.
 template <typename T>
 HD_INLINE T eval_qmd_skyrme_pressure_corr(T u, const QmdEosParams& eos) {
     if (!eos.enabled || u <= T(0)) return T(0);
-    const T sig = static_cast<T>(eos.sigma_exp);
     const T rho0 = static_cast<T>(eos.rho0_fm3);
-    const T u2 = u * u, u3 = u2 * u;
-    return (((sig - T(1)) / (sig + T(1))) * static_cast<T>(eos.B_sk_gev) * std::pow(u, sig + T(1)) +
-            (static_cast<T>(eos.C_sk_gev) / T(3)) * u3 +
-            T(0.5) * static_cast<T>(eos.D_sk_gev) * (u3 * u)) * rho0;
+    return rho0 * u * (u * eval_qmd_skyrme_de_du(u, eos) - eval_qmd_skyrme_e_per_baryon(u, eos));
 }
 
 // Exact Hugenholtz-Van Hove & spectator-rearrangement Skyrme pair+environment insertion energy [GeV]:
@@ -3871,9 +3975,6 @@ __global__ void finalize_qmd_hcgf_kernel(const float* __restrict__ d_raw, float*
             txx += w_int * ux * ux + p_int; txy += w_int * ux * uy; txz += w_int * ux * uz;
             tyy += w_int * uy * uy + p_int; tyz += w_int * uy * uz; tzz += w_int * uz * uz + p_int;
 
-            // Use the exact total Skyrme + Symmetry + MDI interaction energy density v_int = n_B * v_bar
-            // matching T_tot^{mu nu} (no fmax(v_bar, v_mf_coarse) clamp) so HRG EoS inversion includes full
-            // attractive Skyrme + MDI binding energy when solving for freeze-out temperature T_fr.
             eps_e += v_int;
             P_e += p_int;
         }

@@ -317,6 +317,7 @@ int main(int argc, char** argv) {
     bool init_thermal_pions = false, gc_box_init = false, fermi_box_init = false, amd_box_init = false, local_anisotropy = true, only_print_species = false;
     bool ntest_explicit = false, antisym_qmd = false, lorentz_qmd = false, forbid_alpha_cond = true, subcell_deconv = true, wigner_hcgf = false;
     bool fo_potential_on = true, test_single_cf_elem = false, cf_grid_halo = false;
+    double eos_step_mev = 0.0, eos_step_ut = 1.85, eos_step_wt = 0.20, eos_c5_mev = 0.0, eos_conformal_uc = 0.0;
 
     CrossSectionConfig xs_cfg{};
     StepperConfig step_cfg{};
@@ -425,6 +426,11 @@ int main(int argc, char** argv) {
         else if (arg == "--min-T-fr" || arg == "--min-T-mev") min_T_fr_mev = std::max(0.5, std::stod(next_str()));
         else if (arg == "--forbid-alpha-cond") forbid_alpha_cond = parse_on(next_str());
         else if (arg == "--alpha-bshift-mev") fo_detail::alpha_bshift_gev_ref() = std::stod(next_str()) * 1.0e-3;
+        else if (arg == "--eos-step-mev") eos_step_mev = std::stod(next_str());
+        else if (arg == "--eos-step-ut") eos_step_ut = std::stod(next_str());
+        else if (arg == "--eos-step-wt") eos_step_wt = std::max(0.02, std::stod(next_str()));
+        else if (arg == "--eos-c5-mev") eos_c5_mev = std::stod(next_str());
+        else if (arg == "--eos-conformal-uc") eos_conformal_uc = std::stod(next_str());
         else if (arg == "--freezeout-every") freezeout_every = std::stoi(next_str());
         else if (arg == "--freezeout-tmin") freezeout_tmin = std::stod(next_str());
         else if (arg == "--freezeout-cells-csv") freezeout_cells_csv = next_str();
@@ -468,6 +474,8 @@ int main(int argc, char** argv) {
         else if (arg == "--xs") xs_cfg.model = (next_str() == "const") ? CrossSectionModel::ConstantIsotropic : CrossSectionModel::ParametricGlauber;
         else if (arg == "--sigma-mb") xs_cfg.sigma_const_mb = std::stod(next_str());
         else if (arg == "--xs-screen-nu") xs_cfg.density_screen_nu = std::max(0.0, std::stod(next_str()));
+        else if (arg == "--xs-screen-nu-hi") xs_cfg.density_screen_nu_hi = std::max(0.0, std::stod(next_str()));
+        else if (arg == "--xs-screen-p0-gev") xs_cfg.density_screen_p0_gev = std::max(0.05, std::stod(next_str()));
         else if (arg == "--xs-urqmd-hi") {
             const std::string vs = next_str();
             if (vs == "on" || vs == "true") xs_cfg.urqmd_hi_uc = 1.35;
@@ -547,7 +555,13 @@ int main(int argc, char** argv) {
     qeos.lorentz_wavepackets = lorentz_qmd;
     mf_cfg.md_sat_kappa = qeos.md_sat_kappa = md_sat_kappa;
     mf_cfg.md_lam_beta  = qeos.md_lam_beta  = md_lam_beta;
-    if (qeos.enabled && (k0_override_mev > 0.0 || q0_explicit || cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0 || md_ddep_explicit)) {
+    qeos.step_A_gev = eos_step_mev * 1.0e-3;
+    qeos.step_ut = eos_step_ut;
+    qeos.step_wt = eos_step_wt;
+    qeos.c5_sk_gev = eos_c5_mev * 1.0e-3;
+    qeos.conformal_uc = eos_conformal_uc;
+    const bool eos_extra_explicit = (eos_step_mev != 0.0 || eos_c5_mev != 0.0 || eos_conformal_uc > 1.05);
+    if (qeos.enabled && (k0_override_mev > 0.0 || q0_explicit || cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0 || md_ddep_explicit || eos_extra_explicit)) {
         if (k0_override_mev > 0.0) qeos.K0_mev = k0_override_mev;
         if (cmd_override_mev < 1.0e8) qeos.C_md_gev = cmd_override_mev * 1.0e-3;
         if (lam_md_override_gev > 0.0) qeos.Lambda_md_gev = lam_md_override_gev;
