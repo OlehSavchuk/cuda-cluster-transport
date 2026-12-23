@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FOPI_ALL_JSON = ROOT / "scripts" / "fopi_exp_auau_all.json"
 FOPI_250_JSON = ROOT / "scripts" / "fopi_exp_auau250.json"
 FOPI_V2Y_JSON = ROOT / "scripts" / "fopi_exp_v2_y0_ut04.json"
-BEST8D_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best_unified_posterior"
+BEST8D_DIR = ROOT / "output" / "fopi_qmd_sm_hm_final" / "best_11d_map_posterior"
 PAPER_FIG_DIR = ROOT / "paper" / "figures"
 ASSETS_DIR = ROOT / "assets"
 DEFAULT_BRAIN_DIR = Path("/home/olehs/.gemini/antigravity/brain/b742a01c-4a84-4699-ba24-1609314dddf7")
@@ -206,8 +206,8 @@ def plot_yields_by_energy(fopi_all: dict, best_dir: Path):
 
     legend_handles = [
         Patch(facecolor="#2471a3", edgecolor="#154360", lw=0.85, alpha=0.88,
-              label=(r"Unified Best Model ($K_0=225\;\mathrm{MeV},\;c_s^2\to 1/3,\;"
-                     r"m^*_0/m_N=0.79,\;\kappa_{\mathrm{md}}=0.56,\;G\text{-mat XS}$)")),
+              label=(r"11D Master MAP ($K_0=218\;\mathrm{MeV},\;A_{\mathrm{step}}=18\;\mathrm{MeV},\;"
+                     r"m^*_0/m_N=0.85,\;\kappa_{\mathrm{md}}=0.30,\;G\text{-mat XS}$)")),
         Line2D([0], [0], color="#111111", marker="o", ls="none", ms=5.6,
                mfc="#ffffff", mew=1.5, label=r"FOPI $\mathrm{Au}+\mathrm{Au}$ ($b_0 < 0.15$)"),
     ]
@@ -263,7 +263,7 @@ def build_flow_legend_handles(species_list):
         for _, lbl, col, mk in species_list
     ]
     handles.append(Line2D([0], [0], color="#222222", ls="-", lw=2.0,
-                          label=r"Unified Best Model (Peak EoS + 4D MDI + $G$-mat XS)"))
+                          label=r"11D Master MAP (Peak EoS + 4D MDI + $G$-mat XS)"))
     handles.append(Line2D([0], [0], color="#222222", marker="o", ls="none",
                           mfc="white", mew=1.4, ms=5.2, label="FOPI Data"))
     return handles
