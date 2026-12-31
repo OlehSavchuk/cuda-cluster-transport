@@ -7,8 +7,8 @@
 [![CPC Manuscript](https://img.shields.io/badge/paper-CPC%20Manuscript-b31b1b)](paper/cpc_manuscript.tex)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> [!IMPORTANT]
-> **Disclaimer & AI-Built Physics Playground:** This codebase is a **Gemini 4 Carbon** product (thanks Google!) and **requires independent testing and physics validation** before production or publication use. At the same time, it is remarkable that with AI we can interactively build, debug, and play with such an advanced, self-contained CUDA C++17 heavy-ion laboratory on a single desktop GPU — uniting **both Grid Vlasov–BUU and Batched Ensemble QMD**, momentum-dependent Skyrme + Coulomb interactions, 6D Pauli blocking, 58 hadronic & nuclear species ($A \le 6$), and an exact **4D Cornelius Cooper–Frye** hypersurface particlizer, turning multi-day single-core CPU campaigns into two-minute interactive experiments.
+> [!NOTE]
+> **`cuda-cluster-transport` v1.0.0:** A self-contained, zero-external-dependency CUDA C++17 heavy-ion transport framework uniting **Grid Vlasov–BUU** and **Batched Ensemble QMD**, momentum-dependent Skyrme + symmetry + Coulomb mean fields, 6D Slater/Wigner Pauli blocking, 58 hadronic & light-nuclear species ($A \le 6$), and an exact **4D Cornelius Cooper–Frye** hypersurface particlizer (`238×–398×` single-GPU speedup over one CPU core). See [`BUILD.md`](BUILD.md) for compilation and [`configs/README.md`](configs/README.md) for ready-to-run `.toml` input decks.
 
 ## GPU vs. Single-Core CPU Performance Scaling (`RTX 3060 12 GB` vs. `Ryzen 5 5600X 1-Core`, Native `FP32`)
 

@@ -626,7 +626,7 @@ Simulations are configured via declarative TOML/INI input decks (\texttt{include
     \label{fig:qmd_hcgf}
 \end{figure}
 
-Table~\ref{tab:tests} summarizes the 36-test automated GPU verification suite (\texttt{./build/cluster\_transport\_tests}), and Figs.~\ref{fig:tmep}--\ref{fig:qmd_hcgf} illustrate the TMEP periodic-box ($L = 20\;\text{fm}, V = 8{,}000\;\text{fm}^3, N_B = 1{,}280$ at $\rho_0 = 0.16\;\text{fm}^{-3}$), 1D colliding-slab, and 3+1D \texttt{HCGF} verification benchmarks:
+Table~\ref{tab:tests} summarizes the 37-test automated GPU verification suite (\texttt{./build/cluster\_transport\_tests}), and Figs.~\ref{fig:tmep}--\ref{fig:qmd_hcgf} illustrate the TMEP periodic-box ($L = 20\;\text{fm}, V = 8{,}000\;\text{fm}^3, N_B = 1{,}280$ at $\rho_0 = 0.16\;\text{fm}^{-3}$), 1D colliding-slab, and 3+1D \texttt{HCGF} verification benchmarks:
 \begin{enumerate}
     \item \textbf{TMEP Collision Rate \& Antisymmetrized Pauli Box \cite{Zhang2018TMEP}:} At $T = 60\;\text{MeV}$ without Pauli blocking ($\sigma_{NN} = 40\;\text{mb}$), Batched QMD measures $210.2\;\text{fm}^{-1}$ versus the exact relativistic Boltzmann rate $213.4\;\text{fm}^{-1}$ ($1.5\%$). At $T = 5\;\text{MeV}$ (Fig.~\ref{fig:tmep}a), standard Wigner blocking develops classical pile-up $f_W(0) \approx 1.38 > 1$, whereas Slater+CoMD antisymmetrization (\texttt{--antisym on}) preserves a flat Fermi core $f_{\text{AS}}(0) \approx 1.094$ (periodic-torus Bloch trace $125.000/125$, Fig.~\ref{fig:qmd_hcgf}a).
     \item \textbf{TMEP Pion--$\Delta(1232)$ Chemical Box \cite{Ono2019TMEP} \& Zero-Sound Dispersion \cite{Colonna2021TMEP}:} At $T_0 = 60\;\text{MeV}$ and $\delta = 0.2$ ($Y_p = 0.40$, Fig.~\ref{fig:tmep}b), QMD relaxes under both Huber--Aichelin OBE and TMEP-Ono cross sections to the identical equilibrium plateau $N_\pi + N_\Delta \approx 47\text{--}51$ and $\pi^-/\pi^+ \approx 2.50$ ($|\Delta E|/E < 10^{-12}$), while zero-sound oscillations (Fig.~\ref{fig:tmep}c) cleanly separate \texttt{HM} ($K_0 = 380\;\text{MeV}$) from \texttt{SM} ($K_0 = 215\;\text{MeV}$) according to $\omega_{\text{HM}}/\omega_{\text{SM}} \approx \sqrt{380/215}$.
@@ -748,6 +748,9 @@ The complete CUDA C++17 source code, 37-test automated GPU verification suite, T
 
 \section*{Declaration of Competing Interest}
 The author declares that he has no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Declaration of Generative AI and AI-Assisted Technologies}
+During the preparation of the software infrastructure and manuscript, the author used generative AI coding and editing assistants to accelerate CUDA boilerplate implementation, automated unit-test scaffolding, and prose refinement. After using these tools, the author reviewed, verified, and edited the physics derivations, numerical algorithms, benchmark results, and manuscript text, and takes full responsibility for the content of the software and publication.
 
 \bibliographystyle{elsarticle-num}
 \bibliography{references}
