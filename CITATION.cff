@@ -6,7 +6,7 @@ authors:
   - given-names: Oleh
     family-names: Savchuk
     email: savchuk@frib.msu.edu
-    affiliation: "Facility for Rare Isotope Beams, Michigan State University, East Lansing, MI 48824, USA"
+    affiliation: "International Research Laboratory on Nuclear Physics and Nuclear Astrophysics (IRL-NPA), CNRS/IN2P3 & Facility for Rare Isotope Beams, Michigan State University, East Lansing, MI 48824, USA"
 repository-code: "https://github.com/OlehSavchuk/cuda-cluster-transport"
 license: MIT
 version: "1.0.0"
