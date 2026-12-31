@@ -318,6 +318,8 @@ int main(int argc, char** argv) {
     bool ntest_explicit = false, antisym_qmd = false, lorentz_qmd = false, forbid_alpha_cond = true, subcell_deconv = true, wigner_hcgf = false;
     bool fo_potential_on = true, test_single_cf_elem = false, cf_grid_halo = false;
     double eos_step_mev = 0.0, eos_step_ut = 1.85, eos_step_wt = 0.20, eos_c5_mev = 0.0, eos_conformal_uc = 0.0;
+    bool eos_cs2_peak_explicit = false;
+    double eos_cs2_peak_amp = 0.0, eos_cs2_peak_up = 3.0, eos_cs2_peak_wp = 0.60;
 
     CrossSectionConfig xs_cfg{};
     StepperConfig step_cfg{};
@@ -431,6 +433,9 @@ int main(int argc, char** argv) {
         else if (arg == "--eos-step-wt") eos_step_wt = std::max(0.02, std::stod(next_str()));
         else if (arg == "--eos-c5-mev") eos_c5_mev = std::stod(next_str());
         else if (arg == "--eos-conformal-uc") eos_conformal_uc = std::stod(next_str());
+        else if (arg == "--eos-cs2-peak-amp") { eos_cs2_peak_amp = std::stod(next_str()); eos_cs2_peak_explicit = true; }
+        else if (arg == "--eos-cs2-peak-up")  { eos_cs2_peak_up  = std::stod(next_str()); eos_cs2_peak_explicit = true; }
+        else if (arg == "--eos-cs2-peak-wp")  { eos_cs2_peak_wp  = std::max(0.08, std::stod(next_str())); eos_cs2_peak_explicit = true; }
         else if (arg == "--freezeout-every") freezeout_every = std::stoi(next_str());
         else if (arg == "--freezeout-tmin") freezeout_tmin = std::stod(next_str());
         else if (arg == "--freezeout-cells-csv") freezeout_cells_csv = next_str();
@@ -560,13 +565,15 @@ int main(int argc, char** argv) {
     qeos.step_wt = eos_step_wt;
     qeos.c5_sk_gev = eos_c5_mev * 1.0e-3;
     qeos.conformal_uc = eos_conformal_uc;
-    const bool eos_extra_explicit = (eos_step_mev != 0.0 || eos_c5_mev != 0.0 || eos_conformal_uc > 1.05);
+    const bool eos_extra_explicit = (eos_step_mev != 0.0 || eos_c5_mev != 0.0 || eos_conformal_uc > 1.05 || eos_cs2_peak_explicit);
     if (qeos.enabled && (k0_override_mev > 0.0 || q0_explicit || cmd_override_mev < 1.0e8 || lam_md_override_gev > 0.0 || md_ddep_explicit || eos_extra_explicit)) {
         if (k0_override_mev > 0.0) qeos.K0_mev = k0_override_mev;
         if (cmd_override_mev < 1.0e8) qeos.C_md_gev = cmd_override_mev * 1.0e-3;
         if (lam_md_override_gev > 0.0) qeos.Lambda_md_gev = lam_md_override_gev;
-        if (q0_explicit) calibrate_qmd_extended_skyrme(qeos, qeos.K0_mev, q0_override_mev);
-        else             recalibrate_qmd_skyrme_from_md(qeos);
+        if (eos_cs2_peak_explicit) calibrate_qmd_cs2_peak_eos(qeos, qeos.K0_mev, q0_explicit ? q0_override_mev : qeos.Q0_mev,
+                                                              eos_cs2_peak_amp, eos_cs2_peak_up, eos_cs2_peak_wp);
+        else if (q0_explicit) calibrate_qmd_extended_skyrme(qeos, qeos.K0_mev, q0_override_mev);
+        else                  recalibrate_qmd_skyrme_from_md(qeos);
         if (eos_preset == EOSPreset::ChiEFT) calibrate_qmd_chieft_symmetry_eos(qeos);
     }
     if (qeos.enabled && (ksym_explicit || lsym_explicit || sym_gamma_explicit || md_iso_explicit || esym_mev > 0.0 || (md_ddep_explicit && eos_preset != EOSPreset::ChiEFT))) {

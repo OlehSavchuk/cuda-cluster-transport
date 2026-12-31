@@ -1,0 +1,77 @@
+# ==============================================================================
+# FOPI Au + Au @ 1.5 A GeV — Direct Analytic c_s^2-Peak + Sym + MDI (11D MAP)
+#   Deterministic GPU Cooper-Frye Grid Output (ideal for fast Bayesian / flow scans)
+#
+# Run:
+#   ./build/cluster_transport_fp32 configs/auau_1500_cs2peak_best.toml
+# ==============================================================================
+
+[run]
+mode         = "qmd"
+transport    = "qmd"
+nevents      = 100
+steps        = 160
+dt_fm        = 0.25
+substeps     = 2
+box_fm       = 68.0
+grid         = 56
+qmd_sigma_fm = 0.85
+seed         = 20261231
+
+[system]
+A_nuc        = 197
+Z_nuc        = 79
+elab_amev    = 1500.0
+impact_b_fm  = 4.70
+
+[physics]
+eos              = "chieft"
+k0_mev           = 195.4
+q0_mev           = -308.9
+eos_cs2_peak_amp = 0.492
+eos_cs2_peak_up  = 2.863
+eos_cs2_peak_wp  = 0.451
+cmd_mev          = -81.84
+lam_md_gev       = 0.621
+md_sat_kappa     = 0.260
+md_lam_beta      = -0.018
+esym_mev         = 31.70
+lsym_mev         = 54.04
+ksym_mev         = -157.5
+md_iso_mev       = 8.00
+coulomb          = true
+pauli            = true
+antisym          = false
+lorentz_qmd      = true
+reactions        = "all"
+inel_model       = "huber-aichelin"
+in_medium_ec     = "on"
+in_medium_xs     = true
+xs_screen_nu     = 1.424
+xs_screen_nu_hi  = 3.08
+xs_screen_p0_gev = 0.74
+gmat_p0_gev      = 0.698
+
+[freezeout]
+cluster_mode      = "freezeout"
+fo_surface        = "cooper-frye"
+cf_mode           = "integrate"     # Deterministic signed 4D Cooper-Frye grid integration
+hcgf_split        = "off"
+wigner_hcgf       = true
+wigner_sigma      = 0.85
+wigner_samples    = 12
+fo_potential      = true
+n_fr_fm3          = 0.020
+min_t_fr          = 3.0
+forbid_alpha_cond = true
+backflow          = "ghost"
+sampling          = "gc"
+fo_oversample     = 1
+anisotropy        = true
+max_cluster_a     = 6
+freezeout_every   = 4
+decay_final       = true
+
+[output]
+output_dir  = "runs/auau_1500_cs2peak"
+out_cf_grid = "runs/auau_1500_cs2peak/cf_grid.json"

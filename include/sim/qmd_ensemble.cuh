@@ -99,6 +99,15 @@ struct QmdEosParams {
     double conf_b_gev = 0.0;               // Precomputed B_conf/rho_0 [GeV]
     double conf_ek_c = 0.0;                // Precomputed e_kmp(u_c) [GeV]
     double conf_dek_c = 0.0;               // Precomputed de_kmp/du(u_c) [GeV]
+    static constexpr int CS2_TAB_N = 128;
+    static constexpr double CS2_U_MAX = 9.0;
+    bool cs2_peak_mode = false;            // Direct analytic c_s^2(u) -> 1/3 + Gaussian peak for u >= 1
+    double cs2_peak_amp = 0.0;             // Gaussian peak height A_peak in c_s^2(u)
+    double cs2_peak_up = 3.0;              // Gaussian peak density u_peak = n_peak / n_0
+    double cs2_peak_wp = 0.60;             // Gaussian peak width w_peak in u
+    double cs2_peak_lam = 0.30;            // Calibrated baseline relaxation rate lambda
+    float cs2_e_tab[CS2_TAB_N]{};          // Precomputed e_loc(u) [GeV] for u in [1.0, CS2_U_MAX]
+    float cs2_de_tab[CS2_TAB_N]{};         // Precomputed de_loc/du(u) [GeV] for u in [1.0, CS2_U_MAX]
     bool extended_skyrme = false;
     double Q0_mev = -350.0;                // Nuclear saturation skewness Q_0 = 27 rho_0^3 d^3(E/A)/drho^3|_{rho_0} [MeV]
     double S_pot_gev = 0.0185;
@@ -442,6 +451,92 @@ inline void calibrate_qmd_extended_skyrme(QmdEosParams& p, double K0_mev, double
         p.conf_ek_c  = eval_kmp_only(uc);
         p.conf_dek_c = (eval_kmp_only(uc + hc) - eval_kmp_only(uc - hc)) / (2.0 * hc);
     }
+}
+
+// Calibrate Direct Analytic Speed-of-Sound Peak EoS for u >= 1:
+//   c_s^2(u) = 1/3 - (1/3 - c_{s,1}^2) exp(-lam*(u-1)) + A_peak * [g(u) - g(1)*exp(-lam*(u-1))]
+//   with g(u) = exp(-0.5 * ((u - u_peak)/w_peak)^2), matching E_0=-16 MeV, P(1)=0, K_0, Q_0 at u=1
+//   and approaching c_s^2 -> 1/3 smoothly at high density without any piecewise matching.
+inline void calibrate_qmd_cs2_peak_eos(QmdEosParams& p, double K0_mev, double Q0_mev,
+                                       double A_peak, double u_peak, double w_peak) {
+    if (!p.enabled) return;
+    p.step_A_gev = 0.0;
+    p.c5_sk_gev = 0.0;
+    p.conformal_uc = 0.0;
+    p.cs2_peak_mode = false;
+    calibrate_qmd_extended_skyrme(p, K0_mev, Q0_mev);
+
+    constexpr double E_BIND_GEV = -0.0160;
+    const double mN = phys::MASS_NUCLEON_AVG;
+    const double rho0 = p.rho0_fm3;
+    const double e1_tot = mN + E_BIND_GEV;
+    const double cs2_1 = (K0_mev * 1.0e-3) / (9.0 * e1_tot);
+    const double s1 = ((4.0 * K0_mev / 9.0 + Q0_mev / 27.0) * 1.0e-3) / e1_tot - cs2_1 * cs2_1;
+
+    const double wp = std::max(0.08, w_peak);
+    const double z1 = (1.0 - u_peak) / wp;
+    const double g1 = std::exp(-0.5 * z1 * z1);
+    const double dg1 = g1 * ((u_peak - 1.0) / (wp * wp));
+    const double denom = (1.0 / 3.0 - cs2_1) + A_peak * g1;
+    const double lam = std::max(0.05, (s1 - A_peak * dg1) / std::max(0.05, denom));
+
+    auto eval_cs2 = [&](double u) {
+        const double du = std::max(0.0, u - 1.0);
+        const double ex = std::exp(-lam * du);
+        const double z = (u - u_peak) / wp;
+        const double g = std::exp(-0.5 * z * z);
+        const double v = (1.0 / 3.0) - (1.0 / 3.0 - cs2_1) * ex + A_peak * (g - g1 * ex);
+        return std::min(0.985, std::max(0.005, v));
+    };
+    auto eval_kmp = [&](double uv) {
+        return p.pauli_potential_enabled
+            ? qmd_pqmd_stationary_kmp_gev(uv, rho0, p.C_md_gev, p.Lambda_md_gev,
+                                          p.V_pauli_gev, p.q0_pauli_fm, p.p0_pauli_gev, p.covariant_md,
+                                          p.md_sat_kappa, p.md_lam_beta)
+            : qmd_cold_kin_plus_md_gev(uv, rho0, p.C_md_gev, p.Lambda_md_gev, p.covariant_md,
+                                       p.md_sat_kappa, p.md_lam_beta);
+    };
+
+    const int N = QmdEosParams::CS2_TAB_N;
+    const double du_grid = (QmdEosParams::CS2_U_MAX - 1.0) / static_cast<double>(N - 1);
+    constexpr int SUB = 8;
+    const double h_rk = du_grid / static_cast<double>(SUB);
+    constexpr double h_fd = 2.0e-3;
+
+    double eps = rho0 * e1_tot;
+    double pr  = 0.0;
+    for (int k = 0; k < N; ++k) {
+        const double uk = 1.0 + static_cast<double>(k) * du_grid;
+        const double etot = eps / (rho0 * uk) - mN;
+        const double detot = pr / (rho0 * uk * uk);
+        const double ek = eval_kmp(uk);
+        const double dek = (eval_kmp(uk + h_fd) - eval_kmp(uk - h_fd)) / (2.0 * h_fd);
+        p.cs2_e_tab[k]  = static_cast<float>(etot - ek);
+        p.cs2_de_tab[k] = static_cast<float>(detot - dek);
+        if (k + 1 < N) {
+            double u = uk;
+            for (int s = 0; s < SUB; ++s) {
+                auto rhs = [&](double uu, double ee, double pp, double& de, double& dp) {
+                    const double hh = (ee + pp) / uu;
+                    de = hh;
+                    dp = eval_cs2(uu) * hh;
+                };
+                double k1e, k1p, k2e, k2p, k3e, k3p, k4e, k4p;
+                rhs(u, eps, pr, k1e, k1p);
+                rhs(u + 0.5 * h_rk, eps + 0.5 * h_rk * k1e, pr + 0.5 * h_rk * k1p, k2e, k2p);
+                rhs(u + 0.5 * h_rk, eps + 0.5 * h_rk * k2e, pr + 0.5 * h_rk * k2p, k3e, k3p);
+                rhs(u + h_rk, eps + h_rk * k3e, pr + h_rk * k3p, k4e, k4p);
+                eps += (h_rk / 6.0) * (k1e + 2.0 * k2e + 2.0 * k3e + k4e);
+                pr  += (h_rk / 6.0) * (k1p + 2.0 * k2p + 2.0 * k3p + k4p);
+                u += h_rk;
+            }
+        }
+    }
+    p.cs2_peak_amp = A_peak;
+    p.cs2_peak_up  = u_peak;
+    p.cs2_peak_wp  = wp;
+    p.cs2_peak_lam = lam;
+    p.cs2_peak_mode = true;
 }
 
 inline void calibrate_qmd_chieft_symmetry_eos(QmdEosParams& p,
@@ -797,10 +892,32 @@ HD_INLINE Real baryon_t3_iso(int sp_id) {
     return wn - wp;
 }
 
-// Local Skyrme energy per baryon e_sk(u) [GeV] and density derivative de_sk/du [GeV] for 2-term, 4-term, or step/u^5 Skyrme.
+// Local Skyrme energy per baryon e_sk(u) [GeV] and density derivative de_sk/du [GeV] for 2-term, 4-term, step/u^5, or direct cs2-peak EoS.
 template <typename T>
 HD_INLINE T eval_qmd_skyrme_e_per_baryon(T u, const QmdEosParams& eos) {
     if (!eos.enabled || u <= T(0)) return T(0);
+    if (eos.cs2_peak_mode && u > T(1)) {
+        constexpr int N = QmdEosParams::CS2_TAB_N;
+        const T u_max = static_cast<T>(QmdEosParams::CS2_U_MAX);
+        const T du = (u_max - T(1)) / static_cast<T>(N - 1);
+        if (u >= u_max) {
+            return static_cast<T>(eos.cs2_e_tab[N - 1]) + static_cast<T>(eos.cs2_de_tab[N - 1]) * (u - u_max);
+        }
+        const T pos = (u - T(1)) / du;
+        int idx = static_cast<int>(pos);
+        if (idx < 0) idx = 0;
+        if (idx >= N - 1) idx = N - 2;
+        const T t = pos - static_cast<T>(idx);
+        const T t2 = t * t, t3 = t2 * t;
+        const T e0 = static_cast<T>(eos.cs2_e_tab[idx]);
+        const T e1 = static_cast<T>(eos.cs2_e_tab[idx + 1]);
+        const T d0 = static_cast<T>(eos.cs2_de_tab[idx]) * du;
+        const T d1 = static_cast<T>(eos.cs2_de_tab[idx + 1]) * du;
+        return (T(2) * t3 - T(3) * t2 + T(1)) * e0
+             + (t3 - T(2) * t2 + t) * d0
+             + (T(-2) * t3 + T(3) * t2) * e1
+             + (t3 - t2) * d1;
+    }
     if (eos.conformal_uc > 1.05 && u > static_cast<T>(eos.conformal_uc)) {
         const T uc = static_cast<T>(eos.conformal_uc);
         const T mN = static_cast<T>(phys::MASS_NUCLEON_AVG);
@@ -833,6 +950,27 @@ template <typename T>
 HD_INLINE T eval_qmd_skyrme_de_du(T u, const QmdEosParams& eos) {
     if (!eos.enabled) return T(0);
     const T us = (u > T(1.0e-10)) ? u : T(1.0e-10);
+    if (eos.cs2_peak_mode && us > T(1)) {
+        constexpr int N = QmdEosParams::CS2_TAB_N;
+        const T u_max = static_cast<T>(QmdEosParams::CS2_U_MAX);
+        const T du = (u_max - T(1)) / static_cast<T>(N - 1);
+        if (us >= u_max) {
+            return static_cast<T>(eos.cs2_de_tab[N - 1]);
+        }
+        const T pos = (us - T(1)) / du;
+        int idx = static_cast<int>(pos);
+        if (idx < 0) idx = 0;
+        if (idx >= N - 1) idx = N - 2;
+        const T t = pos - static_cast<T>(idx);
+        const T t2 = t * t;
+        const T e0 = static_cast<T>(eos.cs2_e_tab[idx]);
+        const T e1 = static_cast<T>(eos.cs2_e_tab[idx + 1]);
+        const T d0 = static_cast<T>(eos.cs2_de_tab[idx]);
+        const T d1 = static_cast<T>(eos.cs2_de_tab[idx + 1]);
+        return ((T(6) * t2 - T(6) * t) / du) * (e0 - e1)
+             + (T(3) * t2 - T(4) * t + T(1)) * d0
+             + (T(3) * t2 - T(2) * t) * d1;
+    }
     if (eos.conformal_uc > 1.05 && us > static_cast<T>(eos.conformal_uc)) {
         const T de_conf = (static_cast<T>(eos.conf_a_gev) / T(3)) * std::pow(us, T(-2) / T(3))
                         - static_cast<T>(eos.conf_b_gev) / (us * us);

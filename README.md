@@ -1,6 +1,6 @@
 # CUDA Relativistic Hadron & Light-Cluster ($A \le 6$) Transport
 
-[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-35%2F35%20passing-brightgreen)](#build--verification)
+[![Build & Physics Verification Suite](https://img.shields.io/badge/tests-37%2F37%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
 [![Technical & Physics Guide](https://img.shields.io/badge/docs-TECHNICAL__AND__PHYSICS__GUIDE-0969da)](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)
 [![8D EoS & Neutron Stars](https://img.shields.io/badge/paper-8D%20EoS%20%26%20Neutron%20Stars-991b1b)](paper/fopi_8d_eos_and_neutron_stars.pdf)
@@ -189,29 +189,21 @@ run.to_hdf5("runs/auau_1200/particles.h5")
 
 ## Build & Verification
 
-```bash
-# Configure and build (auto-detects nvcc; pass -DUSE_CUDA=OFF to force CPU host build)
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
+Full compilation instructions (desktop GPU, HPC modules, `CMAKE_CUDA_ARCHITECTURES`, CPU-only fallback, and troubleshooting) are in **[`BUILD.md`](BUILD.md)**, and ready-to-run simulation input decks are documented in **[`configs/README.md`](configs/README.md)**.
 
-# Run all 35 physics, TMEP box/slab & numerical conservation tests
+```bash
+# 1. Configure and build (auto-detects nvcc; set CMAKE_CUDA_ARCHITECTURES for faster builds,
+#    or pass -DUSE_CUDA=OFF for portable C++17 CPU host build)
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=86
+cmake --build build -j4
+
+# 2. Run the automated GPU physics, TMEP box/slab & conservation test suite
 ctest --test-dir build --output-on-failure -V
 
-# Generate the 4-panel TMEP Box & Colliding-Slab verification figure
-python3 scripts/run_tmep_benchmarks.py
+# 3. Launch a simulation directly from a TOML input deck (with optional CLI overrides)
+./build/cluster_transport_fp32 configs/auau_1000_cs2peak_best.toml --nevents 100 --out runs/auau_1000
+./build/cluster_transport_fp32 configs/auau_400_sm_md.toml --nevents 200 --out runs/auau_400_sm
 
-# Inspect the 58-species table and cross sections
-./build/cluster_transport_fp32 --print-species
-
-# Batched GPU Ensemble QMD (1,000 events) + 3+1D Cooper-Frye hypersurface freeze-out (Au+Au @ 400 A MeV)
-./build/cluster_transport_fp32 --mode qmd --A-nuc 197 --Z-nuc 79 --elab-amev 400 --impact-b 4.55 \
-  --eos md-soft --coulomb on --pauli on --fo-surface cooper-frye --anisotropy on --max-cluster-A 6 \
-  --nfr 0.02 --nevents 1000 --fo-oversample 10 --box 68 --grid 68 --steps 200 --dt 0.25 \
-  --flow-csv output/qmd_auau400_flow.csv
-
-# FOPI Au+Au @ 400 A MeV (b = 5.5 fm) BUU in FP32 with MD-Soft EoS, Coulomb, Pauli, and GC HCGF freeze-out
-./build/cluster_transport_fp32 --mode hic --A-nuc 197 --Z-nuc 79 --elab-amev 400 --impact-b 5.5 \
-  --eos md-soft --coulomb on --pauli on --cluster-mode freezeout --sampling gc --backflow remelt \
-  --anisotropy on --max-cluster-A 6 --nfr 0.02 --ntest 1000 --box 68 --grid 68 --steps 200 --dt 0.25 \
-  --flow-csv output/auau400_flow.csv
+# 4. Inspect yields, <pT>, and mid-rapidity v2 via Python Polars/Pandas
+python3 python/cluster_transport_io.py runs/auau_1000
 ```

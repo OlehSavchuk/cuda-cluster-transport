@@ -1,0 +1,89 @@
+# ==============================================================================
+# FOPI Au + Au @ 1.0 A GeV — Direct Analytic c_s^2-Peak + Sym + MDI (11D MAP)
+#   Single causal EoS (c_s^2 -> 1/3 + Gaussian peak) + Wigner-HCGF 4D Cooper-Frye
+#
+# Run:
+#   ./build/cluster_transport_fp32 configs/auau_1000_cs2peak_best.toml
+# Override any key on the CLI:
+#   ./build/cluster_transport_fp32 configs/auau_1000_cs2peak_best.toml --nevents 500 --out runs/auau_1000_500ev
+# Analyze:
+#   python3 python/cluster_transport_io.py runs/auau_1000_cs2peak
+# ==============================================================================
+
+[run]
+mode         = "qmd"
+transport    = "qmd"
+nevents      = 100              # Parallel QMD events on GPU (100-5000)
+steps        = 180              # Total time steps (t_max = steps * dt_fm = 45 fm/c)
+dt_fm        = 0.25             # Time step [fm/c]
+substeps     = 2                # Collision substeps per mean-field step
+box_fm       = 68.0             # Cubic HCGF freeze-out grid size [fm]
+grid         = 56               # Grid resolution (56^3 cells)
+qmd_sigma_fm = 0.85             # Gaussian wavepacket width sigma_r [fm] (L = 0.7225 fm^2)
+seed         = 20261230
+
+[system]
+A_nuc        = 197              # 197Au + 197Au
+Z_nuc        = 79
+elab_amev    = 1000.0           # Lab beam kinetic energy [A MeV]
+impact_b_fm  = 4.70             # Semi-central FOPI (0.25 < b0 < 0.45)
+
+[physics]
+# Direct analytic c_s^2(u) -> 1/3 + Gaussian peak (11D Bayesian posterior median)
+eos              = "chieft"
+k0_mev           = 195.4
+q0_mev           = -308.9
+eos_cs2_peak_amp = 0.492        # Supraconformal Gaussian peak height above 1/3
+eos_cs2_peak_up  = 2.863        # Peak density u_peak = n_peak / n_0
+eos_cs2_peak_wp  = 0.451        # Gaussian width w_peak in u
+
+# 4-parameter saturating Lorentzian Momentum-Dependent Interaction (MDI)
+cmd_mev          = -81.84       # m*_0 / m_N = 0.846 at saturation
+lam_md_gev       = 0.621        # Lorentzian momentum scale Lambda_0 [GeV/c]
+md_sat_kappa     = 0.260        # Density saturation psi(u) = (1+kap)/(1+kap*u)
+md_lam_beta      = -0.018       # Density dependence of Lambda(u)
+
+# Extended 3-term nuclear symmetry energy
+esym_mev         = 31.70
+lsym_mev         = 54.04
+ksym_mev         = -157.5
+md_iso_mev       = 8.00
+
+# In-medium NN cross sections (Danielewicz geometric + G-matrix Fermi overlap)
+coulomb          = true
+pauli            = true
+antisym          = false
+lorentz_qmd      = true
+reactions        = "all"
+inel_model       = "huber-aichelin"
+in_medium_ec     = "on"
+in_medium_xs     = true
+xs_screen_nu     = 1.424        # Low-p_rel screening factor nu_lo
+xs_screen_nu_hi  = 3.08         # High-p_rel screening factor nu_hi
+xs_screen_p0_gev = 0.74         # Screening transition momentum [GeV/c]
+gmat_p0_gev      = 0.698        # G-matrix Pauli-overlap scale [GeV/c]
+
+[freezeout]
+cluster_mode      = "freezeout"
+fo_surface        = "cooper-frye"   # 4D Cornelius marching-hypercube isosurface
+cf_mode           = "sample"        # "sample" for CTRP particles, "integrate" for deterministic grid JSON
+hcgf_split        = "off"
+wigner_hcgf       = true            # Persistent 12-point Wigner phase-space HCGF deposition
+wigner_sigma      = 0.85
+wigner_samples    = 12
+fo_potential      = true            # Exact Skyrme + MDI energy conservation on freeze-out surface
+n_fr_fm3          = 0.020           # Freeze-out baryon density rho_0 / 8 [fm^-3]
+min_t_fr          = 3.0             # Minimum freeze-out temperature floor [MeV]
+forbid_alpha_cond = true            # Non-condensing A <= 6 quantum HRG
+backflow          = "ghost"
+sampling          = "gc"
+fo_oversample     = 10              # 10x Cooper-Frye oversampling (stored in CTRP weight column)
+anisotropy        = true            # Unimodular Pratt-Torrieri viscous shear (det Lambda = 1)
+max_cluster_a     = 6
+freezeout_every   = 4
+decay_final       = true
+
+[output]
+output_dir   = "runs/auau_1000_cs2peak"
+frames_every = 45
+tmunu_every  = 30

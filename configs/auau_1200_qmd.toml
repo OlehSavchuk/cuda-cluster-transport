@@ -9,52 +9,71 @@
 # ==============================================================================
 
 [run]
-mode      = "qmd"
-transport = "qmd"
-nevents   = 200          # Parallel QMD events on GPU (set 5000 for full FOPI precision)
-steps     = 180
-dt_fm     = 0.25
-substeps  = 2
-box_fm    = 60.0
-grid         = 48
-qmd_sigma_fm = 0.85      # Gaussian wavepacket spatial RMS width sigma_r [fm] (L = sigma_r^2 = 0.7225 fm^2)
+mode         = "qmd"
+transport    = "qmd"
+nevents      = 200          # Parallel QMD events on GPU (set 5000 for full FOPI precision)
+steps        = 180
+dt_fm        = 0.25
+substeps     = 2
+box_fm       = 68.0
+grid         = 56
+qmd_sigma_fm = 0.85         # Gaussian wavepacket width sigma_r [fm] (L = 0.7225 fm^2)
 seed         = 20261209
 
 [system]
-A_nuc        = 197       # 197Au + 197Au
+A_nuc        = 197          # 197Au + 197Au
 Z_nuc        = 79
-elab_amev    = 1200.0    # Lab kinetic energy [A MeV]
-impact_b_fm  = 5.5       # Semi-central FOPI b0 < 0.45
+elab_amev    = 1200.0       # Lab kinetic energy [A MeV]
+impact_b_fm  = 4.70         # Semi-central FOPI (0.25 < b0 < 0.45)
 
 [physics]
-# 8D Bayesian FOPI (0.4-1.5 A GeV) Posterior-Median EoS & Saturating Lorentzian MDI
-eos          = "chieft"
-k0_mev       = 228.82
-q0_mev       = -395.98
-cmd_mev      = -104.462          # m*_0 / m_N = 0.7887 at saturation
-lam_md_gev   = 0.5777            # pass --md-sat-kappa 0.4982 --md-lam-beta 0.0568 on CLI or after rebuild
-esym_mev     = 31.273
-lsym_mev     = 53.84
-ksym_mev     = -130.80
-md_iso_mev   = 9.437
-coulomb      = true
-pauli        = true
-lorentz_qmd  = true
-reactions    = "all"
-inel_model   = "huber-aichelin"  # Huber-Aichelin (1994) OBE NN <-> NDelta + anisotropic cosh(b cos theta)
-in_medium_ec = "on"
-in_medium_xs = true              # Danielewicz + Landau-m* in-medium cross-section screening
-xs_screen_nu = 1.40
+eos              = "chieft"
+k0_mev           = 195.4
+q0_mev           = -308.9
+eos_cs2_peak_amp = 0.492
+eos_cs2_peak_up  = 2.863
+eos_cs2_peak_wp  = 0.451
+cmd_mev          = -81.84
+lam_md_gev       = 0.621
+md_sat_kappa     = 0.260
+md_lam_beta      = -0.018
+esym_mev         = 31.70
+lsym_mev         = 54.04
+ksym_mev         = -157.5
+md_iso_mev       = 8.00
+coulomb          = true
+pauli            = true
+lorentz_qmd      = true
+reactions        = "all"
+inel_model       = "huber-aichelin"
+in_medium_ec     = "on"
+in_medium_xs     = true
+xs_screen_nu     = 1.424
+xs_screen_nu_hi  = 3.08
+xs_screen_p0_gev = 0.74
+gmat_p0_gev      = 0.698
 
 [freezeout]
-cluster_mode  = "freezeout"
-fo_surface    = "cooper-frye"    # 4D Cornelius marching-hypercube isosurface
-n_fr_fm3      = 0.080            # Freeze-out baryon density [fm^-3]
-fo_oversample = 10               # 10x Cooper-Frye oversampling (stored in CTRP `weight` column)
-anisotropy    = true             # Pratt-Torrieri shear-stress momentum deformation
-decay_final   = true             # Decay unstable A<=6 & Delta resonances into detector yields
+cluster_mode      = "freezeout"
+fo_surface        = "cooper-frye"
+cf_mode           = "sample"
+hcgf_split        = "off"
+wigner_hcgf       = true
+wigner_sigma      = 0.85
+wigner_samples    = 12
+fo_potential      = true
+n_fr_fm3          = 0.020
+min_t_fr          = 3.0
+forbid_alpha_cond = true
+backflow          = "ghost"
+sampling          = "gc"
+fo_oversample     = 10
+anisotropy        = true
+max_cluster_a     = 6
+freezeout_every   = 4
+decay_final       = true
 
 [output]
 output_dir   = "runs/auau_1200_qmd"
-frames_every = 45                # Save intermediate 64B-aligned CTRP frames in runs/auau_1200_qmd/frames/
-tmunu_every  = 30                # Save 24-field HCGF T^munu & Eckart velocity grids for streamlines
+frames_every = 45
+tmunu_every  = 30
