@@ -1,5 +1,6 @@
 # CUDA Relativistic Hadron & Light-Cluster ($A \le 6$) Transport
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25856387.svg)](https://doi.org/10.5281/zenodo.25856387)
 [![Build & Physics Verification Suite](https://img.shields.io/badge/tests-37%2F37%20passing-brightgreen)](#build--verification)
 [![CUDA C++17](https://img.shields.io/badge/CUDA-C%2B%2B17-76B900?logo=nvidia&logoColor=white)](#build--verification)
 [![Technical & Physics Guide](https://img.shields.io/badge/docs-TECHNICAL__AND__PHYSICS__GUIDE-0969da)](docs/TECHNICAL_AND_PHYSICS_GUIDE.md)

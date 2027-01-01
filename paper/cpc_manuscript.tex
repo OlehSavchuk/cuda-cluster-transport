@@ -76,7 +76,7 @@ Relativistic heavy-ion collisions \sep Quantum Molecular Dynamics (QMD) \sep Mom
 \noindent
 {\em Program Title:} \texttt{cuda-cluster-transport} \\
 {\em CPC Library link to program files:} (to be assigned by CPC) \\
-{\em Developer's repository link:} \url{https://github.com/OlehSavchuk/cuda-cluster-transport} \\
+{\em Developer's repository link:} \url{https://github.com/OlehSavchuk/cuda-cluster-transport} (archived on Zenodo: \url{https://doi.org/10.5281/zenodo.25856387}) \\
 {\em Code Ocean capsule:} (to be assigned by CPC) \\
 {\em Licensing provisions:} MIT \\
 {\em Programming language:} CUDA C++17 (with OpenMP-free \texttt{std::thread} CPU fallback) and Python 3 analysis/visualization SDK \\
@@ -749,7 +749,7 @@ verifies ppm-level QMD conservation, machine-precision surface $(B, Q)$ quadratu
 We have introduced \texttt{cuda-cluster-transport}, a self-contained CUDA C++17 code that couples relativistic Quantum Molecular Dynamics to covariant 4D Cooper--Frye light-cluster and pion particlization. By keeping one full QMD event per CUDA thread block in on-chip shared memory, the code achieves $238\times\text{--}398\times$ end-to-end speedup over a single CPU core, reducing multi-thousand-event heavy-ion simulations from many hours to a few minutes on a desktop GPU. The framework passes 37 automated GPU verification tests, reproduces standard TMEP box benchmarks, and describes FOPI $\text{Au}+\text{Au}$ multiplicities and collective flow across $0.09\text{--}1.50\,A\;\text{GeV}$. Together with its declarative TOML input decks, zero-copy binary output, and portable CPU fallback, \texttt{cuda-cluster-transport} provides a practical platform for high-statistics equation-of-state studies and Bayesian transport analyses.
 
 \section*{Data and Code Availability}
-The complete CUDA C++17 source code, 37-test automated GPU verification suite, TOML input decks, compilation guide (\texttt{BUILD.md}), technical reference guide, and Python analysis/benchmark scripts are openly available under the MIT License at \url{https://github.com/OlehSavchuk/cuda-cluster-transport} (with citation metadata in \texttt{CITATION.cff}).
+The complete CUDA C++17 source code, 37-test automated GPU verification suite, TOML input decks, compilation guide (\texttt{BUILD.md}), technical reference guide, and Python analysis/benchmark scripts are openly available under the MIT License at \url{https://github.com/OlehSavchuk/cuda-cluster-transport} and permanently archived on Zenodo at \url{https://doi.org/10.5281/zenodo.25856387} (with citation metadata in \texttt{CITATION.cff}).
 
 \section*{Declaration of Competing Interest}
 The author declares that he has no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.

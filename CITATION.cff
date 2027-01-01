@@ -8,6 +8,7 @@ authors:
     email: savchuk@frib.msu.edu
     affiliation: "International Research Laboratory on Nuclear Physics and Nuclear Astrophysics (IRL-NPA), CNRS/IN2P3 & Facility for Rare Isotope Beams, Michigan State University, East Lansing, MI 48824, USA"
 repository-code: "https://github.com/OlehSavchuk/cuda-cluster-transport"
+doi: "10.5281/zenodo.25856387"
 license: MIT
 version: "1.0.0"
 date-released: "2026-12-31"
